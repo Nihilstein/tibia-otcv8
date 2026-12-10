@@ -214,6 +214,7 @@ P.DEFAULT_CONFIG = {
     minHp = 35,
     manualPauseMs = 5000,
     stuckMs = 6000,
+    fightStuckMs = 8000, -- hedefin cani inmiyor ve yaklasamiyorsak birak (ulasilamayan canavar)
     heatHalfLifeMs = 600000,
   },
   -- Oto profil: her karakter kendi buyu/rune'larini ogrenir (55_book) ve kullanir (65_auto).

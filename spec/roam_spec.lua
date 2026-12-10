@@ -175,4 +175,63 @@ describe("Gezgin", function()
     assert.equal("can dusuk, bekliyor", tank.ctx.Party.Roam.status)
     W:cleanup()
   end)
+
+  it("teleport varisi koruma alaninda (PZ): saldiri yerine disari, canavara yurur ve saldirir", function()
+    local W, tank = world()
+    for x = 38, 42 do
+      for y = 48, 52 do
+        W.pzTiles[fake.pk({ x = x, y = y, z = 7 })] = true
+      end
+    end
+    local m = W:creature("Rat", { x = 46, y = 50, z = 7 }, "monster")
+    m.hp = 1e9
+    tank.ctx.Party.setCtl("roam", true)
+    W:run(10000)
+    assert.is_nil(W.pzTiles[fake.pk(tank.player.pos)], "PZ'de kaldi: " .. tank.ctx.Party.Roam.status)
+    assert.equal(m, tank.attacked)
+    W:cleanup()
+  end)
+
+  it("uzak sinir (60 adimdan uzun yol): beklemeden yurur", function()
+    local W = fake.new({ config = config() })
+    for x = 19, 160 do
+      for y = 44, 56 do
+        local k = fake.pk({ x = x, y = y, z = 7 })
+        if x == 19 or y == 44 or y == 56 or x == 160 then
+          W.blocked[k] = true
+        end
+        if x <= 115 then
+          W.seen[k] = true -- bu kisim zaten acik (minimapte goruldu)
+        end
+      end
+    end
+    math.randomseed(tonumber(os.getenv("ROAM_SEED")) or 7)
+    local tank = W:client("Tank", { x = 22, y = 50, z = 7 })
+    W:bootAll()
+    W:run(1000)
+    tank.ctx.Party.setCtl("roam", true)
+    local maxX = 0
+    W:run(40000, function()
+      maxX = math.max(maxX, tank.player.pos.x) -- harita bitince ava doner (geri gelebilir)
+    end)
+    assert.is_true(maxX >= 150, "en uzak x " .. maxX .. " " .. tank.ctx.Party.Roam.status)
+    W:cleanup()
+  end)
+
+  it("ulasilamayan hedefte takilmaz: 8 sn ilerleme yoksa birakir, gezmeye devam eder", function()
+    local W, tank = world()
+    W.blocked[fake.pk({ x = 54, y = 45, z = 7 })] = nil
+    -- B odasinda, A'dan gorunen ama gecidi kapali (y=45 duvar) canavar
+    W.blocked[fake.pk({ x = 55, y = 45, z = 7 })] = true
+    local m = W:creature("Rat", { x = 57, y = 50, z = 7 }, "monster")
+    m.hp = 1e9
+    tank.ctx.Party.setCtl("roam", true)
+    W:run(1000)
+    tank.ctx.g_game.attack(m)
+    local p0 = fake.pk(tank.player.pos)
+    W:run(20000)
+    assert.is_nil(tank.attacked)
+    assert.are_not.equal(p0, fake.pk(tank.player.pos))
+    W:cleanup()
+  end)
 end)
