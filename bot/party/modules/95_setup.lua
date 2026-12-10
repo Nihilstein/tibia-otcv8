@@ -6,8 +6,6 @@ P.Setup = S
 
 local ROLES = { "knight", "druid", "paladin", "sorcerer" }
 local ROLE_TR = { knight = "Knight", druid = "Druid", paladin = "Paladin", sorcerer = "Sorcerer" }
--- eski varsayilan config'teki yer tutucu isimler
-local PLACEHOLDER = { tank = true, support = true, mage = true, pala = true }
 S.SLOTS = 4
 
 -- meslek id -> rol. Eldervale: 1/5/9/13 MS, 2/6/10/14 ED, 3/7/11/15 RP, 4/8/12/16 EK (sunucu vBot/extras.lua)
@@ -18,8 +16,9 @@ function S.vocRole(v)
   return ({ "sorcerer", "druid", "paladin", "knight" })[((v - 1) % 4) + 1]
 end
 
+-- yer tutucu isim yok: "Tank" gibi gercek karakter adlari olabilir (bos = "")
 local function isEmpty(name)
-  return name == nil or name == "" or PLACEHOLDER[P.key(name)] == true
+  return name == nil or name == ""
 end
 
 -- dosyadaki guncel config (baska client az once kaydetmis olabilir)

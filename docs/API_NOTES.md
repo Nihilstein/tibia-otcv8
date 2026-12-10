@@ -77,6 +77,8 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `:isRemoved` | `otcv8-dev/src/client/luafunctions_client.cpp:540` |
 | `:isWalkable` | `otcv8-dev/src/client/luafunctions_client.cpp:807` |
 | `:isWalking` | `otcv8-dev/src/client/luafunctions_client.cpp:537` |
+| `:setBackgroundColor` | `otcv8-dev/src/framework/luafunctions.cpp:572` |
+| `:setColor` | `otcv8-dev/src/client/luafunctions_client.cpp:715` |
 | `:setText` | `otcv8-dev/src/client/luafunctions_client.cpp:549` |
 | `:setTextAlign` | `otcv8-dev/src/framework/luafunctions.cpp:705` |
 | `:setTextWrap` | `otcv8-dev/src/framework/luafunctions.cpp:707` |
@@ -109,6 +111,7 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `HTTP` | `otclientv8/modules/game_bot/executor.lua:138` |
 | `onKeyDown` | `otclientv8/modules/game_bot/functions/callbacks.lua:49` |
 | `onKeyPress` | `otclientv8/modules/game_bot/functions/callbacks.lua:54` |
+| `addIcon` | `otclientv8/modules/game_bot/functions/icon.lua:5` |
 | `UI.Label` | `otclientv8/modules/game_bot/functions/ui_elements.lua:205` |
 | `UI.Button` | `otclientv8/modules/game_bot/functions/ui_elements.lua:7` |
 | `UI.Separator` | `otclientv8/modules/game_bot/functions/ui_elements.lua:211` |

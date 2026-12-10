@@ -31,6 +31,7 @@ P.DEFAULT_CONFIG = {
     { name = "", role = "sorcerer" },
   },
   targetCaller = "", -- bos = lider
+  ui = { icons = true }, -- liderde oyun ekraninda kontrol ikonlari (Ctrl+surukle ile tasinir)
   -- Karakter ozel: chars.<karakter adi> = { herhangi bir ayar } -> sadece o karakter icin gecerli.
   -- Ornek isim hicbir karaktere uymaz; kopyalayip adi degistir.
   chars = {

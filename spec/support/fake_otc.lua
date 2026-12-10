@@ -487,6 +487,25 @@ function M.new(opts)
         end
       end,
     })
+    -- addIcon: tiklama ve yazi/renk kaydi (testler icin)
+    cl.icons = {}
+    ctx.addIcon = function(id, iconOpts, cb)
+      local w = { id = id, opts = iconOpts, cb = cb }
+      w.text = {
+        setText = function(_, t)
+          w.label = t
+        end,
+        setColor = function(_, c)
+          w.color = c
+        end,
+      }
+      w.setBackgroundColor = function() end
+      w.click = function()
+        cb(w, true)
+      end
+      cl.icons[id] = w
+      return w
+    end
     ctx.hotkey = function(k, fn)
       cl.hotkeys = cl.hotkeys or {}
       cl.hotkeys[k] = fn

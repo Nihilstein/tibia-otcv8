@@ -53,3 +53,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: sunucu yuksek statli, manayi yuzde gonderebilir (sunucunun `vBot/vlib.lua` yamasi); `mana < sioMana(140)` hep dogru.
 - Cozum: `P.hasMana(cost)`: max<=100 ve maliyet>100 ise kontrol etme (sunucu "not enough mana" derse tekrar dener). `50_heal.lua`, `60_spells.lua`.
 - Test: `spec/eldervale_spec.lua` (once kirmizi).
+
+### Yer tutucu isim gercek karakteri sildi
+- Belirti: (yakalandi, oyunda olmadan) kullanicinin karakteri gercekten "Tank"; baska client "Bu karakteri ekle" deyince Tank listeden silinir, lider degisir.
+- Sebep: kurulum ekrani eski ornek isimleri (Tank/Support/Mage) bos sayiyordu.
+- Cozum: yer tutucu isim mantigi yok; bos = "" (`bot/party/modules/95_setup.lua`). Varsayilan config'te isimler bos.
+- Test: `spec/setup_spec.lua` "gercek karakter adi 'Tank'" (once kirmizi).

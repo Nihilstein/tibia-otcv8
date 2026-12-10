@@ -30,7 +30,7 @@ def main():
         rows.append((f":{m}", loc)); loc or missing.append(f":{m}")
     ctx = ["macro", "hotkey", "schedule", "onPlayerPositionChange", "onCreaturePositionChange", "onCreatureHealthPercentChange",
            "onTextMessage", "onTalk", "onUse", "onUseWith", "onTurn", "findPath", "findItem", "getPlayerByName", "walk", "say",
-           "isInPz", "isInFight", "setDefaultTab", "storage", "configDir", "info", "warn", "dofile", "reload", "HTTP", "onKeyDown", "onKeyPress"]
+           "isInPz", "isInFight", "setDefaultTab", "storage", "configDir", "info", "warn", "dofile", "reload", "HTTP", "onKeyDown", "onKeyPress", "addIcon"]
     for name in ctx:
         if re.search(rf"\b{name}\b", code):
             loc = find([rf"context\.{name}\s*="], BOT)
