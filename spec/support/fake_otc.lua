@@ -40,6 +40,7 @@ function M.new(opts)
     seen = {}, -- minimapte gorulmus kareler
     items = {}, -- items[pk] = { id, ... } yerdeki esyalar
     picked = {},
+    nocolor = {},
     remoteUrl = "https://raw.githubusercontent.com/Nihilstein/tibia-otcv8/main/bot/",
   }
   W.tmp = os.tmpname()
@@ -238,7 +239,9 @@ function M.new(opts)
           -- map.cpp findEveryPath: merdiven (renk 210-213) ignoreStairs yoksa, pathable olmayan
           -- ignoreNonPathable yoksa yasak; hedef karenin kendisi haric
           and not (W.stairs[k] and not params.ignoreStairs and k ~= pk(to))
-          and not ((W.stairs[k] or W.portals[k]) and not params.ignoreNonPathable and k ~= pk(to))
+          and not ((W.stairs[k] or W.portals[k] or (W.itemNotPathable and W.items[k])) and not params.ignoreNonPathable and k ~= pk(
+            to
+          ))
           and (params.ignoreCreatures or not creatureAt(np) or (goal(np) and prec > 0))
         then
           prev[k] = { k = pk(p), d = d }
@@ -440,7 +443,8 @@ function M.new(opts)
             return walkable(p) and (ignoreCreatures or not creatureAt(p))
           end,
           isPathable = function()
-            return not (W.stairs[pk(p)] or W.portals[pk(p)])
+            -- W.itemNotPathable: Box/Orb karesi "pathable" degil (Eldervale'de oyle gorunuyor: yanina kadar gelip duruyordu)
+            return not (W.stairs[pk(p)] or W.portals[pk(p)] or (W.itemNotPathable and W.items[pk(p)]))
           end,
           getCreatures = function()
             local c = creatureAt(p)
@@ -481,13 +485,14 @@ function M.new(opts)
         end
         return r
       end,
-      -- minimap: gorulen kare renkli (yurunur 121, duvar 186), gorulmeyen 0 (map.cpp:1014)
+      -- minimap: gorulen kare renkli (yurunur 121, duvar 186). Gorulmeyen kare 255 (minimap.h:46 MinimapTile
+      -- varsayilan color(255)); renksiz zemin de 255 (tile.cpp:472) -> W.nocolor
       getMinimapColor = function(p)
         if W.stairs[pk(p)] then
           return 210
         end
-        if not W.seen[pk(p)] then
-          return 0
+        if not W.seen[pk(p)] or W.nocolor[pk(p)] then
+          return 255
         end
         return walkable(p) and 121 or 186
       end,

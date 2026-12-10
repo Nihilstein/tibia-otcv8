@@ -55,7 +55,8 @@ local function scan(my)
   for dx = -r, r do
     for dy = -r, r do
       local p = { x = my.x + dx, y = my.y + dy, z = my.z }
-      if hasItem(p) then
+      -- merdiven/ogrenilmis portal karesindeki esyaya gitme (ustune basinca kat/yer degisir)
+      if hasItem(p) and not (P.Follow and P.Follow.isUnsafe and P.Follow.isUnsafe(p, true)) then
         local cost
         if dx == 0 and dy == 0 then
           cost = 0
@@ -156,6 +157,7 @@ P.every("pickup", 250, function(t)
   end
   if P.Follow and P.Follow.goTo then
     K.walkAt = t
-    P.Follow.goTo(t, best.pos, { precision = 0 })
+    -- Box/Orb karesi "pathable" degil: son adim kesilmesin (yoksa yanina gelip durur)
+    P.Follow.goTo(t, best.pos, { precision = 0, allowUnsafeLast = true })
   end
 end)

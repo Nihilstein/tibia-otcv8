@@ -114,6 +114,50 @@ describe("Gezgin", function()
     W:cleanup()
   end)
 
+  it("baslangica bagli sinir yok: uzun alani sonuna kadar acar, renksiz zeminde takilmaz", function()
+    -- 20..140 x 40..60 uzun alan; ortada sutunlar; x=70..85 renksiz zemin (minimap 255)
+    local W = fake.new({ config = config() })
+    for x = 19, 141 do
+      for y = 39, 61 do
+        local k = fake.pk({ x = x, y = y, z = 7 })
+        if x == 19 or x == 141 or y == 39 or y == 61 or (x % 12 == 0 and y % 6 == 0) then
+          W.blocked[k] = true
+        elseif x >= 70 and x <= 85 then
+          W.nocolor[k] = true
+        end
+      end
+    end
+    math.randomseed(tonumber(os.getenv("ROAM_SEED")) or 7)
+    local tank = W:client("Tank", { x = 22, y = 50, z = 7 })
+    W:bootAll()
+    W:run(1000)
+    tank.ctx.Party.setCtl("roam", true)
+    local maxX, turns, lastDir = 0, 0, 0
+    local lastX = tank.player.pos.x
+    W:run(150000, function()
+      if W.now % 1000 == 0 then
+        local x = tank.player.pos.x
+        maxX = math.max(maxX, x)
+        local dir = x > lastX + 1 and 1 or (x < lastX - 1 and -1 or 0)
+        if dir ~= 0 and lastDir ~= 0 and dir ~= lastDir and maxX < 130 then
+          turns = turns + 1
+        end
+        if dir ~= 0 then
+          lastDir = dir
+        end
+        lastX = x
+      end
+    end)
+    assert.is_true(
+      maxX >= 135,
+      "en uzak x " .. maxX .. " " .. tank.ctx.Party.Roam.status .. " @" .. fake.pk(tank.player.pos)
+    )
+    -- alan ekrandan yuksek: ust/alt seritleri acmak icin arada geri donmesi normal
+    assert.is_true(turns <= 10, "ileri-geri donus " .. turns)
+    assert.are.same({}, W.failures)
+    W:cleanup()
+  end)
+
   it("tusa basinca bekler, can dusukse bekler", function()
     local W, tank = world()
     tank.ctx.Party.setCtl("roam", true)

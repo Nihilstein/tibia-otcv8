@@ -201,7 +201,9 @@ P.DEFAULT_CONFIG = {
   pickup = { ids = { 32612, 35575 }, radius = 8, maxPath = 30, leader = true, leaderIdleMs = 1500 },
   -- Gezgin (lider, 80_roam): haritayi kendi acar, sonra canavari bol bolgelere gider. Varsayilan kapali.
   roam = {
-    radius = 50,
+    radius = 30, -- once bu cevrede sinir ara, yoksa 2x, sonra maxRadius (baslangica bagli degil)
+    maxRadius = 150,
+    backPenalty = 8, -- geldigi yone donmeme egilimi (kare)
     step = 2,
     cell = 8,
     maxPath = 60,
