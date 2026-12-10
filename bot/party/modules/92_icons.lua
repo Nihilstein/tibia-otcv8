@@ -100,6 +100,23 @@ end
 
 local n = #defs
 local size = math.max(24, math.min(50, tonumber(P.cfg.ui.iconSize) or 38))
+
+-- icon.lua ilk yeri storage._icons[id]'de saklar, sonraki varsayilanlari yok sayar: ikon seti ya da
+-- boyutu degisince (yeni surumde ikon eklendi) kayitli yerleri sil -> yeni dizilim. Ayni sette
+-- kullanicinin Ctrl+surukle ile tasidigi yerler korunur.
+local ids = {}
+for _, d in ipairs(defs) do
+  table.insert(ids, d.id)
+end
+local layout = table.concat(ids, ",") .. "@" .. size
+if storage.partyIconLayout ~= layout then
+  if type(storage._icons) == "table" then
+    for _, d in ipairs(defs) do
+      storage._icons["party_" .. d.id] = nil
+    end
+  end
+  storage.partyIconLayout = layout
+end
 local step = 0.06 * size / 50 -- ikonlar arasi (harita genisligi orani)
 for i, d in ipairs(defs) do
   -- alt kenar boyunca ortalanmis sira (0..1 harita panelinin orani)

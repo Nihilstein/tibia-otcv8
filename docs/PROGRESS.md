@@ -36,3 +36,4 @@
 - 5.0.0-489a300f (PR #8): NPC senkronu (70_npc): lider NPC konusmasi takipcilerde tekrarlanir, cevaplar lider panelinde. Oyunda test bekleniyor.
 - 5.0.0-7203ac0a (PR #9): Box/Orb toplama (75_pickup, once Tank sonra en yakin takipci), koridorda zincirleme yer acma. Oyunda test bekleniyor.
 - 5.0.0-62f81643 (PR #11): Gezgin (80_roam): lider haritayi kendi acar (minimap renk ogrenme), isi haritasiyla canavarli bolgeye gider. Varsayilan kapali. Oyunda test bekleniyor.
+- PR #12: ekran ikonlari ust uste binme duzeltmesi (ikon seti degisince kayitli yerler sifirlanir).

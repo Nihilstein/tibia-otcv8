@@ -68,4 +68,31 @@ describe("ekran ikonlari", function()
     W:bootAll()
     assert.is_nil(next(tank.icons))
   end)
+
+  it("yeni ikon eklenince eski kayitli yerler sifirlanir, ikonlar ust uste binmez", function()
+    W:cleanup()
+    -- onceki surum: 8 ikon, kendi (8'li) yerleri storage'da kayitli
+    local old = { _icons = {} }
+    for i, id in ipairs({ "mode", "spread", "chain", "stop", "targetSync", "buffs", "exeta", "heal" }) do
+      old._icons["party_" .. id] = { x = 0.5 + (i - 4.5) * 0.0456, y = 0.97 }
+    end
+    W = fake.new({ config = fake.PARTY_CONFIG })
+    local t = W:client("Tank", { x = 50, y = 50, z = 7 }, { storage = old })
+    W:boot(t)
+    local xs = {}
+    for _, w in pairs(t.icons) do
+      table.insert(xs, w.x)
+    end
+    table.sort(xs)
+    for i = 2, #xs do
+      assert.is_true(xs[i] - xs[i - 1] > 0.04, "ust uste: " .. xs[i - 1] .. " " .. xs[i])
+    end
+    -- ayni ikon seti: kullanicinin tasidigi yer korunur
+    t.ctx.storage._icons.party_mode.x = 0.1
+    W:cleanup()
+    W = fake.new({ config = fake.PARTY_CONFIG })
+    local t2 = W:client("Tank", { x = 50, y = 50, z = 7 }, { storage = t.ctx.storage })
+    W:boot(t2)
+    assert.equal(0.1, t2.icons.party_mode.x)
+  end)
 end)
