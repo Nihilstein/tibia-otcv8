@@ -65,6 +65,7 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `:getPosition` | `otcv8-dev/src/client/luafunctions_client.cpp:382` |
 | `:getShield` | `otcv8-dev/src/client/luafunctions_client.cpp:513` |
 | `:getTopUseThing` | `otcv8-dev/src/client/luafunctions_client.cpp:797` |
+| `:getVocation` | `otcv8-dev/src/client/luafunctions_client.cpp:768` |
 | `:hasCreature` | `otcv8-dev/src/client/luafunctions_client.cpp:813` |
 | `:isAutoWalking` | `otcv8-dev/src/client/luafunctions_client.cpp:774` |
 | `:isDead` | `otcv8-dev/src/client/luafunctions_client.cpp:539` |
@@ -79,6 +80,7 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `:setText` | `otcv8-dev/src/client/luafunctions_client.cpp:549` |
 | `:setTextAlign` | `otcv8-dev/src/framework/luafunctions.cpp:705` |
 | `:setTextWrap` | `otcv8-dev/src/framework/luafunctions.cpp:707` |
+| `:setVisible` | `otcv8-dev/src/framework/luafunctions.cpp:484` |
 | `:stopAutoWalk` | `otcv8-dev/src/client/luafunctions_client.cpp:776` |
 | `macro` | `otclientv8/modules/game_bot/functions/main.lua:9` |
 | `hotkey` | `otclientv8/modules/game_bot/functions/main.lua:132` |
