@@ -493,9 +493,10 @@ function F.goTo(t, dest, opts)
   end
 
   -- ignoreNonPathable YOK: yol portal/alan uzerinden gecmesin (hedef karenin kendisi serbest)
-  local path = findPath(my, dest, cfg.maxPath, { precision = prec })
+  local maxPath = opts.maxPath or cfg.maxPath -- gezgin uzak hedef: kendi siniri
+  local path = findPath(my, dest, maxPath, { precision = prec })
   if not path then
-    path = findPath(my, dest, cfg.maxPath, { ignoreCreatures = true, precision = math.max(prec, 1) })
+    path = findPath(my, dest, maxPath, { ignoreCreatures = true, precision = math.max(prec, 1) })
   end
   if not path then
     if tryDoor(t, my, dest) then

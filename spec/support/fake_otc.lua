@@ -45,6 +45,7 @@ function M.new(opts)
     --   dmg, heal, learn = true (ogrenilmesi gerek; cl.learned[kelime]) }; runeDb[itemId] = { grp, gcd, kind, dmg, heal }
     spellDb = nil,
     runeDb = {},
+    pzTiles = {}, -- koruma alani kareleri (pk -> true): saldiri reddedilir, isInPz
     spellList = nil, -- "!spells" metin penceresi
     casts = {}, -- { by, w, at }
     cdPackets = true, -- sunucu bekleme bildirimi gonderir
@@ -420,10 +421,18 @@ function M.new(opts)
         return cl.attacked
       end,
       attack = function(c)
+        if c and W.pzTiles[pk(cl.player.pos)] then
+          W:fire(cl, "onTextMessage", 17, "You may not attack a person while you are in a protection zone.")
+          cl.attacked = nil
+          return
+        end
         if cl.attacked ~= c then
           cl.attackAt = W.now
         end
         cl.attacked = c
+      end,
+      cancelAttack = function()
+        cl.attacked = nil
       end,
       partyInvite = function(id)
         local c = W.creatures[id]
@@ -749,7 +758,7 @@ function M.new(opts)
       end,
     }
     ctx.isInPz = function()
-      return cl.pz == true
+      return cl.pz == true or W.pzTiles[pk(cl.player.pos)] == true
     end
     ctx.hasManaShield = function()
       return (cl.shieldUntil or 0) > W.now

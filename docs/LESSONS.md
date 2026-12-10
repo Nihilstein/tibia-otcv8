@@ -142,3 +142,11 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Cozum: 8.6 id'leri once; bilinmeyen esya elle kendine kullanilinca can/mana artisindan ogrenilir (potheal/potmana).
 - 8.6'da buyu bekleme paketi yok (onSpellCooldown gelmez): basari kaniti mermi/hasar/mana; haste/kalkan durum ikonuyla dogrulanir (3 kez gelmezse "durum" kapali, retryMin sonra tekrar).
 - Test: spec/rotation_spec.lua.
+
+## Gezgin: PZ'de takilma, uzak hedefte bekleme
+- Belirti: teleport varisi PZ platformunda "You may not attack a person while you are in a protection zone", tank cikmiyor; gezgin yavas, arada bekliyor.
+- Sebep 1: yakinda canavar -> "savas" -> g_game.attack reddedilir -> her 500 ms tekrar, hic yurumez.
+- Cozum 1: isInPz() iken saldirma, en yakin ulasilabilir canavara yuru (canavar PZ'ye giremez -> disari cikar). Hedefin cani inmiyor, yaklasamiyor ve yaninda degilse 8 sn (roam.fightStuckMs) sonra birak (cancelAttack, 30 sn yoksay).
+- Sebep 2: kesif hedefi 150 kareye kadar ama F.goTo follow.maxPath (60) ile yol ariyordu -> yol yok -> stuckMs (6 sn) bekle -> "kotu" say -> yenisi. Ayrica duvar arkasi ulasilamayan sinirlar tek tek (4'er) deneniyordu.
+- Cozum 2: goTo opts.maxPath (gezgin pathLimit verir); ulasilamayan hedefin 3x3 blogu 5 dk elenir.
+- Test: spec/roam_spec.lua "teleport varisi...", "uzak sinir...", "ulasilamayan hedefte...".

@@ -131,11 +131,19 @@ local function reachable(t, my, c)
   return ok
 end
 
+local ignore = {} -- saldirisi ilerlemeyen canavar id -> bu zamana kadar secme
 local function nearestMonster(t, my)
   local list = {}
   for _, c in ipairs(g_map.getSpectators(my, false)) do
     local cp = c:getPosition()
-    if c:isMonster() and not c:isDead() and cp and cp.z == my.z and P.dist(cp, my) <= cfg.fightRange then
+    if
+      c:isMonster()
+      and not c:isDead()
+      and cp
+      and cp.z == my.z
+      and P.dist(cp, my) <= cfg.fightRange
+      and (ignore[c:getId()] or 0) < t
+    then
       table.insert(list, { c = c, d = P.dist(cp, my) })
     end
   end
@@ -176,16 +184,32 @@ local function pathLimit(my, p)
   return math.min(cfg.maxRadius * 2, math.max(cfg.maxPath, P.dist(my, p) * 2 + 10))
 end
 
+-- ulasilamayan hedef: cevresindeki 3x3 blok 5 dk secilmez (duvar arkasi sinir kumesi tek tek denenmesin)
+local badBlock = {}
+local function blockKey(p)
+  return math.floor(p.x / 3) .. "," .. math.floor(p.y / 3) .. "," .. p.z
+end
+local function isBad(t, p)
+  return (bad[P.posKey(p)] or 0) >= t or (badBlock[blockKey(p)] or 0) >= t
+end
+
 local function tryTargets(t, my, cands)
   table.sort(cands, function(a, b)
     return a.s < b.s
   end)
-  for i = 1, math.min(4, #cands) do
+  local tried = 0
+  for i = 1, #cands do
     local p = cands[i].p
-    if findPath(my, p, pathLimit(my, p), { ignoreCreatures = true, precision = 1 }) then
-      return p
+    if not isBad(t, p) then
+      if findPath(my, p, pathLimit(my, p), { ignoreCreatures = true, precision = 1 }) then
+        return p
+      end
+      badBlock[blockKey(p)] = t + 300000
+      tried = tried + 1
+      if tried >= 6 then
+        break
+      end
     end
-    bad[P.posKey(p)] = t + 60000
   end
   return nil
 end
@@ -215,7 +239,7 @@ local function pickFrontier(t, my)
       for x = my.x - ring.r, my.x + ring.r, ring.st do
         for y = my.y - ring.r, my.y + ring.r, ring.st do
           local p = { x = x, y = y, z = my.z }
-          if (bad[P.posKey(p)] or 0) < t and isFrontier(p, ring.st) then
+          if not isBad(t, p) and isFrontier(p, ring.st) then
             local s = P.dist(p, my) + math.random() * 3 + backPenalty(my, p)
             table.insert(cands, { p = p, s = s })
           end
@@ -249,7 +273,7 @@ local function pickHunt(t, my)
           for dy = -rr, rr do
             if not best and (math.abs(dx) == rr or math.abs(dy) == rr) then
               local p = { x = center.x + dx, y = center.y + dy, z = cz }
-              if open(p) and (bad[P.posKey(p)] or 0) < t then
+              if open(p) and not isBad(t, p) then
                 best = p
               end
             end
@@ -310,13 +334,39 @@ P.every("roam", 300, function(t)
     return
   end
 
+  -- koruma alani (teleport varisi gibi): saldiri reddedilir -> en yakin canavara yuruyerek cik
+  if isInPz() then
+    local mob = nearestMonster(t, my)
+    if mob then
+      R.status = "koruma alani: canavara yuruyor"
+      F.goTo(t, mob:getPosition(), { precision = 1 })
+      return
+    end
+  end
+
   -- savas: hedef varsa ya da yakinda ulasilabilir canavar varsa yurume
   local att = g_game.getAttackingCreature()
   if att and not att:isDead() and not att:isRemoved() then
-    R.status = "savas"
-    return
+    -- ilerleme yok (can inmiyor, yaklasamiyoruz, yaninda degiliz) -> ulasilamiyor: birak, gezmeye devam
+    local f = R.fight
+    local ap, ahp = att:getPosition(), att:getHealthPercent()
+    local d = ap and P.dist(my, ap) or 99
+    if not f or f.id ~= att:getId() then
+      f = { id = att:getId(), at = t, hp = ahp, d = d }
+      R.fight = f
+    elseif ahp < f.hp or d < f.d or d <= 1 then -- yanindaysa vuruyordur
+      f.at, f.hp, f.d = t, math.min(f.hp, ahp), math.min(f.d, d)
+    end
+    if t - f.at > cfg.fightStuckMs then
+      ignore[f.id] = t + 30000
+      R.fight = nil
+      pcall(g_game.cancelAttack)
+    else
+      R.status = "savas"
+      return
+    end
   end
-  local mob = nearestMonster(t, my)
+  local mob = not isInPz() and nearestMonster(t, my)
   if mob then
     R.status = "savas"
     if cfg.attack and t - attackAt > 500 then
@@ -364,5 +414,5 @@ P.every("roam", 300, function(t)
     R.target.y,
     R.frontier or 0
   )
-  F.goTo(t, R.target, { precision = 1 })
+  F.goTo(t, R.target, { precision = 1, maxPath = pathLimit(my, R.target) })
 end)

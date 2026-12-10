@@ -23,9 +23,11 @@ GEZGIN (OTO FARM, rota dosyasi yok) - sadece Tank, varsayilan KAPALI
   2) Av: gordugu canavarlari bolgelere gore sayar; en kalabalik ve uzun suredir gidilmeyen yere gider.
      Harita acildiktan sonra da bu sekilde gezmeye devam eder.
   Canavar gorunce durur ve saldirir (takipciler ayni hedefe vurur). Merdiven/portal'a girmez.
+  Koruma alaninda (teleport varis platformu gibi) saldirmaz: en yakin canavara yuruyerek disari cikar.
+  Ulasilamayan hedef (cani inmiyor, yaklasamiyor) 8 sn sonra birakilir, gezmeye devam eder.
   Durur: yon tusuna basinca 5 sn, can %35 altindayken, kat degisince, Box/Orb alinirken, STOP modunda.
   TargetBot aciksa saldiriyi o da yapabilir; CaveBot'u kapali tut (ikisi birden Tank'i yurutur).
-  Ayarlar: config > roam (radius, maxRadius, backPenalty, fightRange, minHp, attack, chase, cell).
+  Ayarlar: config > roam (radius, maxRadius, backPenalty, fightRange, fightStuckMs, minHp, attack, chase, cell).
 
 OTO PROFIL (tam otomatik) - lider (knight) dahil herkes; config profile.leader = false ile sadece takipciler
   Buyu listesi bota gomulu (Eldervale !spells: knight, paladin, druid, sorcerer). Karakter meslegini ve
