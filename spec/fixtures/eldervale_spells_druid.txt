@@ -1,0 +1,103 @@
+Spells for Level 8
+utevo lux - Light : 20
+
+Spells for Level 9
+exura - Light Healing : 20
+
+Spells for Level 12
+exori vis - Energy Strike : 20
+
+Spells for Level 13
+exori tera - Terra Strike : 20
+
+Spells for Level 14
+exori flam - Flame Strike : 20
+
+Spells for Level 15
+exori frigo - Ice Strike : 20
+
+Spells for Level 16
+exori moe ico - Physical Strike : 20
+exori mort - Death Strike : 20
+
+Spells for Level 18
+exevo frigo hur - Ice Wave : 25
+exura sio - Heal Friend : 140
+
+Spells for Level 20
+exura gran - Intense Healing : 70
+utani gran hur - Strong Haste : 100
+
+Spells for Level 23
+utevo res ina - Creature Illusion : 100
+
+Spells for Level 25
+utevo res - Summon Creature : 0
+
+Spells for Level 26
+utevo vis lux - Ultimate Light : 140
+
+Spells for Level 27
+exevo grav vita - Wild Growth : 220
+
+Spells for Level 30
+exura vita - Ultimate Healing : 160
+
+Spells for Level 35
+utana vid - Invisibility : 440
+
+Spells for Level 36
+exura gran mas res - Mass Healing : 150
+
+Spells for Level 38
+exevo tera hur - Terra Wave : 210
+
+Spells for Level 40
+exevo gran frigo hur - Strong Ice Wave : 170
+
+Spells for Level 50
+utori pox - Envenom : 30
+
+Spells for Level 55
+exevo gran mas tera - Wrath of Nature : 800
+
+Spells for Level 60
+exevo gran mas frigo - Eternal Winter : 400
+
+Spells for Level 100
+exevo wild - Exevo Wild : 400
+
+Spells for Level 300
+exevo nature fall - Exevo Nature Fall : 400
+exori vis holy - Exori Vis Holy : 500
+
+Spells for Level 400
+spirit bless - Spirit Bless : 400
+
+Spells for Level 500
+exevo max ice max - Exevo Max Ice Max : 600
+exori vis death - Exori vis death : 800
+
+Spells for Level 600
+utura mas sio - Heal Party : 600
+
+Spells for Level 700
+utito mage - Utito Mage : 1000
+
+Spells for Level 800
+exevo mas roots - Exevo Mas Roots : 800
+
+Spells for Level 1000
+exori max flam vis - Exori Max Flam Vis : 600
+
+Spells for Level 1200
+exevo nature barrage - Exevo Nature Barrage : 800
+
+Spells for Level 1500
+exori naturis - Exori Naturis : 1000
+
+Spells for Level 2000
+Exevo Max Frostquake - Exevo Max Frostquake : 2250
+
+Spells for Level 2500
+exori mas naturis - Exori Mas Naturis : 5000

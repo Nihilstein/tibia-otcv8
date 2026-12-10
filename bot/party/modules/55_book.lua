@@ -1,13 +1,13 @@
 -- Buyu defteri (her karakterin kendi): hangi buyu/rune var, ne ise yarar, ne kadar bekler.
 -- Kaynaklar:
---   1) istemci tablosu /modules/gamelib/spells.lua (standart buyuler: kelime, ms, mana, seviye, meslek)
---   2) sunucunun "!spells" listesi (custom buyuler dahil): metin penceresi (onGameEditText) ya da mesaj
+--   1) bota gomulu Eldervale meslek listesi (54_spelllist): oyundaki meslege gore, seviye/mana ile
+--   2) istege bagli: "!spells" cevabi (profile.askSpells) ya da istemci tablosu (B.importClient)
 --   3) oyunda atilan buyu (bot ya da sen yazdin) -> 700 ms icinde gelen sunucu bilgisi:
 --      onSpellCooldown(id, ms) = bekleme, onGroupSpellCooldown(grup, ms) = 1 saldiri / 2 iyilestirme / 3 destek,
 --      onMissle (benden hedefe) = tek hedef, mana dususu = mana, can artisi = kendi heal'i,
 --      hata mesajlari: ogrenilmemis / meslek / seviye / magic level / mana / hedef gerek.
 --   Sunucu bekleme bildirimi gonderiyorsa ve buyu sonrasi hic gelmediyse (2 kez) -> "etkisiz" (yanlis kelime).
--- Defter storage'da karakter basina kalici (P.store.book). Sifirlama: panel > "Buyu defteri sifirla".
+-- Defter storage'da karakter basina kalici (P.store.book); panelde gosterilmez (sadece "Oto:" satiri).
 local P = Party
 if not P.isMember then
   return
@@ -21,10 +21,11 @@ local book = P.store.book
 B.book = book
 -- defter surumu: eski surumun yanlis kapattiklarini (gevsek "level" eslesmesi, bildirimsiz custom buyu
 -- "etkisiz", yuzde manada "mana yok") bir kez temizle; ogrenilen bekleme/grup/tur kalir
-local BOOK_VER = 2
+-- surum 3: meslek listesi bota gomulu (54_spelllist) -> eski defter tamamen silinir, listeden yeniden kurulur
+local BOOK_VER = 3
 if P.store.bookVer ~= BOOK_VER then
-  for _, e in pairs(book) do
-    e.off, e.miss, e.needMana = nil, 0, nil
+  for k in pairs(book) do
+    book[k] = nil
   end
   P.store.bookVer = BOOK_VER
 end
@@ -65,9 +66,22 @@ local function norm(words)
 end
 B.norm = norm
 
+-- saldiri olmayan buyuler (grup 1 gorunse de oto saldirida atilmaz):
+-- parti buyuleri (utori/utura mas sio), Wild Growth / alan olusturma (exevo grav), yiyecek/ok (exevo pan/con)
+local function notAttack(w)
+  return w:find("sio") ~= nil
+    or w:find("^exevo grav") ~= nil
+    or w:find("^exevo pan") ~= nil
+    or w:find("^exevo con") ~= nil
+end
+B.notAttack = notAttack
+
 -- kelimeden tahmin (sunucu bilgisi gelince duzelir): dalga/isin yon ister, exevo ... alan, exori <element> tek
 -- (Eldervale: "exori fury" alan, "exori gran mas hur" alan, "utori kor" tek; ilk atislarda dogrulanir)
 local function guessKind(w)
+  if notAttack(w) then
+    return "?"
+  end
   if w:find("^exevo") and (w:find(" hur$") or w:find(" lux$")) then
     return "yon"
   end
@@ -87,6 +101,12 @@ local function guessKind(w)
   return "?"
 end
 local function guessGroup(w)
+  if w:find("^exura") then
+    return 2
+  end
+  if notAttack(w) then
+    return nil
+  end
   if
     w:find("^exori")
     or w:find("^utori")
@@ -246,7 +266,7 @@ function B.parseList(text)
   end
   if n > 0 then
     B.listAt = os.time()
-    P.log(string.format("Buyu listesi okundu: %d buyu", n), "booklist")
+    P.log(string.format("Buyu listesi okundu: %d buyu", n), "booklist:" .. n)
   end
   return n
 end
@@ -553,11 +573,35 @@ function B.usable(e)
   return e.off == nil
 end
 
+-- meslek: oyundaki vocation (Eldervale 16 meslek, 95_setup ile ayni), yoksa config rolu
+function B.myRole()
+  local v = tonumber(P.me():getVocation()) or 0
+  if v > 0 then
+    return ({ "sorcerer", "druid", "paladin", "knight" })[((v - 1) % 4) + 1]
+  end
+  return nil
+end
+
+-- gomulu meslek listesi (54_spelllist): seviye/mana buradan; "!spells" gerekmez
+function B.loadBuiltin()
+  if cfg.builtin == false or type(P.SPELL_LISTS) ~= "table" then
+    return 0
+  end
+  local role = B.myRole()
+  local text = role and P.SPELL_LISTS[role]
+  if not text or B.builtinRole == role then
+    return 0
+  end
+  B.builtinRole = role
+  return B.parseList(text)
+end
+
 function B.reset()
   for k in pairs(book) do
     book[k] = nil
   end
-  B.importClient()
+  B.builtinRole = nil
+  B.loadBuiltin()
   B.asked = false
 end
 
@@ -592,7 +636,7 @@ function B.summary()
   )
 end
 
--- konsola dok (panel > "Buyu defterim")
+-- konsola dok (hata ayiklama: Party.Book.dump())
 function B.dump()
   local keys = {}
   for k in pairs(book) do
@@ -617,7 +661,7 @@ function B.dump()
   end
 end
 
-B.importClient()
+B.loadBuiltin()
 
 P.on("beforeWrite", function(st)
   st.bk = B.summary()
@@ -629,7 +673,10 @@ P.every("book", 100, function(t)
     B.cast = nil
     finish(c)
   end
-  -- oturum basinda bir kez "!spells"
+  if not B.builtinRole then
+    B.loadBuiltin() -- meslek yuklemede henuz gelmemis olabilir
+  end
+  -- oturum basinda bir kez "!spells" (config profile.askSpells; varsayilan kapali)
   if not B.asked and (cfg.askSpells or "") ~= "" and t - (B.bootAt or t) >= (cfg.askDelayMs or 4000) then
     B.asked, B.askedAt = true, t
     say(cfg.askSpells)
