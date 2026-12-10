@@ -649,13 +649,34 @@ function M.new(opts)
     self.remoteVersion = version or ("test-" .. tostring(self.now))
     writeAll(self.remoteDir .. "/party/manifest.json", dkjson.encode({ version = self.remoteVersion, files = files }))
   end
+  -- GitHub: dal adresi CDN'de 5 dk eski kalabilir (sorgu parametresi yok sayilir);
+  -- commit sha'li adres degismez. W.sha = dalin son commit'i, W.stale = CDN'deki eski manifest.
+  W.apiRef = "https://api.github.com/repos/Nihilstein/tibia-otcv8/git/ref/heads/main"
+  W.sha = "0123456789abcdef0123456789abcdef01234567"
   local function respond(req)
     local path = req.url:gsub("%?.*$", "")
     table.insert(W.httpLog, path)
-    if not W.remoteDir or path:sub(1, #W.remoteUrl) ~= W.remoteUrl then
+    if not W.remoteDir then
       return req.cb(nil, "offline")
     end
-    local rel = path:sub(#W.remoteUrl + 1)
+    if path == W.apiRef then
+      if W.apiDown then
+        return req.cb("", "Invalid http status code (403)")
+      end
+      return req.cb('{"ref":"refs/heads/main","object":{"sha":"' .. W.sha .. '","type":"commit"}}', nil)
+    end
+    local shaUrl = W.remoteUrl:gsub("/main/", "/" .. W.sha .. "/")
+    local rel
+    if path:sub(1, #shaUrl) == shaUrl then
+      rel = path:sub(#shaUrl + 1)
+    elseif path:sub(1, #W.remoteUrl) == W.remoteUrl then
+      rel = path:sub(#W.remoteUrl + 1)
+      if W.stale and W.stale[rel] then
+        return req.cb(W.stale[rel], nil)
+      end
+    else
+      return req.cb(nil, "offline")
+    end
     local d = (W.corrupt and W.corrupt[rel]) or readAll(W.remoteDir .. "/" .. rel)
     if not d then
       if W.http404AsError then -- gercek istemci (ekran goruntusu): hata metni

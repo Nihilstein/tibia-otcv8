@@ -31,3 +31,4 @@
 4. Eldervale buyu listesi / kurallar (site metni).
 - 5.0.0-ef7ab168 (PR #5): takipci portala girer (uzak + duvar arkasi). Oyunda test bekleniyor.
 - 5.0.0-f4f51caa (PR #6): LINE izi isinlanmada kesilir, uzun yol yerine portal, panelde gecis teshisi.
+- 5.0.0-277e789b (PR #7): updater sha'li adres (CDN 5 dk eski manifest sorunu).
