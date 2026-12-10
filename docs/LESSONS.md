@@ -17,3 +17,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Belirti: `luarocks install busted` 403.
 - Cozum: busted'i Ubuntu paketinden sabit surumle kur (`lua-busted=2.2.0-1`, `scripts/versions.env`).
 - Test: `scripts/setup-cloud.sh` temiz ortamda.
+
+### Yanlis API adi (g_game.atack) kontrolden geciyordu
+- Belirti: `scripts/check.sh` yesil ama oyunda `attempt to call field 'atack' (a nil value)`.
+- Sebep: tip ureticisi `g_game` sinifini sandbox degeri olarak `---@type any` ile eziyordu; luacheck `g_game`'i serbest global sayiyordu.
+- Cozum: `scripts/gen-types.py` siniflari ezmez + `.luacheckrc` icine `g_*` alan listeleri (read_globals) uretir.
+- Test: gecici `g_game.atack` ornegi -> luacheck W143 + LuaLS undefined-field; duzeltince CHECK OK.
