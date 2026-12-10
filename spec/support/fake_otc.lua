@@ -32,6 +32,10 @@ function M.new(opts)
     clients = {},
     failures = {},
     logs = {},
+    http = {}, -- bekleyen HTTP.get istekleri
+    httpLog = {}, -- istenen url'ler (sorgu haric)
+    httpDelay = 100,
+    remoteUrl = "https://raw.githubusercontent.com/Nihilstein/tibia-otcv8/main/bot/",
   }
   W.tmp = os.tmpname()
   os.remove(W.tmp)
@@ -302,6 +306,9 @@ function M.new(opts)
         f:close()
         return true
       end,
+      deleteFile = function(p)
+        return os.remove(fsPath(p)) ~= nil
+      end,
       listDirectoryFiles = function(p)
         local r, h = {}, io.popen("ls '" .. fsPath(p) .. "' 2>/dev/null")
         for l in h:lines() do
@@ -507,6 +514,18 @@ function M.new(opts)
         table.insert(cl.cb[ev], fn)
       end
     end
+    ctx.HTTP = {
+      get = function(url, cb)
+        table.insert(W.http, { at = W.now + W.httpDelay, url = url, cb = cb })
+        return #W.http
+      end,
+    }
+    cl.reloads = 0
+    ctx.reload = function()
+      cl.reloads = cl.reloads + 1
+      cl.macros, cl.cb = {}, {}
+      W:boot(cl)
+    end
     ctx.dofile = function(rel)
       local f = assert(io.open(W.tmp .. "/bot/cfg/" .. rel))
       local code = f:read("*a")
@@ -531,6 +550,75 @@ function M.new(opts)
     end
   end
 
+  ------------------------------------------------------------ sahte uzak sunucu (online guncelleme)
+  local function djb2(str)
+    local h = 5381
+    for i = 1, #str do
+      h = (h * 33 + str:byte(i)) % 4294967296
+    end
+    return h
+  end
+  W.djb2 = djb2
+  local function readAll(path)
+    local f = io.open(path, "rb")
+    if not f then
+      return nil
+    end
+    local d = f:read("*a")
+    f:close()
+    return d
+  end
+  W.readAll = readAll
+  local function writeAll(path, d)
+    os.execute("mkdir -p '" .. path:match("^(.*)/[^/]+$") .. "'")
+    local f = assert(io.open(path, "wb"))
+    f:write(d)
+    f:close()
+  end
+  -- uzak sunucuyu repo'daki bot/ ile baslat (manifest dahil)
+  function W:serve()
+    self.remoteDir = self.tmp .. "/remote"
+    os.execute("mkdir -p " .. self.remoteDir .. " && cp -r " .. ROOT .. "/bot/. " .. self.remoteDir .. "/")
+    os.execute("rm -rf " .. self.remoteDir .. "/party/sync " .. self.remoteDir .. "/party/config.json")
+  end
+  -- uzakta dosya degistir/ekle (false = sil) ve manifest'i yeniden uret
+  function W:publish(changes, version)
+    for rel, data in pairs(changes) do
+      if data == false then
+        os.remove(self.remoteDir .. "/" .. rel)
+      else
+        writeAll(self.remoteDir .. "/" .. rel, data)
+      end
+    end
+    local files = {}
+    local h = io.popen(
+      "cd '" .. self.remoteDir .. "' && find . -type f \\( -name '*.lua' -o -name '*.otui' -o -name '*.txt' \\)"
+    )
+    for l in h:lines() do
+      local rel = l:sub(3)
+      if not rel:find("^party/sync/") and not rel:find("^party/backup/") then
+        local d = readAll(self.remoteDir .. "/" .. rel)
+        files[rel] = { h = djb2(d), n = #d }
+      end
+    end
+    h:close()
+    self.remoteVersion = version or ("test-" .. tostring(self.now))
+    writeAll(self.remoteDir .. "/party/manifest.json", dkjson.encode({ version = self.remoteVersion, files = files }))
+  end
+  local function respond(req)
+    local path = req.url:gsub("%?.*$", "")
+    table.insert(W.httpLog, path)
+    if not W.remoteDir or path:sub(1, #W.remoteUrl) ~= W.remoteUrl then
+      return req.cb(nil, "offline")
+    end
+    local rel = path:sub(#W.remoteUrl + 1)
+    local d = (W.corrupt and W.corrupt[rel]) or readAll(W.remoteDir .. "/" .. rel)
+    if not d then
+      return req.cb("404: Not Found", nil) -- raw.githubusercontent gibi: govde doner, hata yok
+    end
+    req.cb(d, nil)
+  end
+
   -- sahte saat: 10 ms adimlarla ilerle, yuruyus kuyruklari + macro'lar
   function W:run(ms, each)
     local stop = self.now + ms
@@ -542,6 +630,18 @@ function M.new(opts)
           if not self:step(c, d) then
             c.queue = {}
           end
+        end
+      end
+      local due = {}
+      for i = #self.http, 1, -1 do
+        if self.http[i].at <= self.now then
+          table.insert(due, 1, table.remove(self.http, i))
+        end
+      end
+      for _, req in ipairs(due) do
+        local ok, err = pcall(respond, req)
+        if not ok then
+          table.insert(self.failures, "http callback: " .. tostring(err))
         end
       end
       for _, cl in ipairs(self.clients) do

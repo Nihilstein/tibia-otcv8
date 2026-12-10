@@ -18,6 +18,9 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 - Config yalniz ust seviye `.lua` dosyalarini otomatik yukler (`listDirectoryFiles` ozyinelemesiz, `executor.lua`).
 - `/bot/` altindaki dosyalar sifre cozme kontrolunden muaf, okuma cache'siz (`otcv8-dev/src/framework/core/resourcemanager.cpp: readFileContents`).
 - Write dir = `PHYSFS_getPrefDir(product, app)`: ayni istemcinin tum pencereleri ayni klasoru paylasir (`resourcemanager.cpp: setupWriteDir`).
+- `error()` sandbox'ta **firlatmaz**, sadece mesaj yazar (`executor.lua:145` `context.error = msgCallback("error")`). Akisi durdurmak icin `return`; test icin gercek calisma hatasi kullan.
+- `HTTP.get(url, cb(data, err))` (`corelib/http.lua:10`, sandbox'a `executor.lua:138`): baslik/kimlik dogrulama gonderemez -> sadece herkese acik adresler. `reload()` = `executor.lua:27` (vBot `ingame_editor.lua:6` kullaniyor).
+- Isimsiz `macro(ms, fn)` UI anahtari olusturmaz ve varsayilan acik (`functions/main.lua:103`).
 - Kalkan degerleri: `.refs/otclientv8/modules/gamelib/const.lua:14-25` (ShieldWhiteYellow=1 ... ShieldYellowNoSharedExp=10).
 
 ## Kodda kullanilan API -> kaynak satiri
@@ -42,6 +45,7 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `g_map.getCreatureById` | `otcv8-dev/src/client/luafunctions_client.cpp:134` |
 | `g_map.getSpectators` | `otcv8-dev/src/client/luafunctions_client.cpp:136` |
 | `g_map.getTile` | `otcv8-dev/src/client/luafunctions_client.cpp:129` |
+| `g_resources.deleteFile` | `otcv8-dev/src/framework/luafunctions.cpp:250` |
 | `g_resources.directoryExists` | `otcv8-dev/src/framework/luafunctions.cpp:240` |
 | `g_resources.fileExists` | `otcv8-dev/src/framework/luafunctions.cpp:239` |
 | `g_resources.listDirectoryFiles` | `otcv8-dev/src/framework/luafunctions.cpp:244` |
@@ -99,6 +103,8 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `info` | `otclientv8/modules/game_bot/executor.lua:143` |
 | `warn` | `otclientv8/modules/game_bot/executor.lua:144` |
 | `dofile` | `otclientv8/modules/game_bot/executor.lua:102` |
+| `reload` | `otclientv8/modules/game_bot/executor.lua:27` |
+| `HTTP` | `otclientv8/modules/game_bot/executor.lua:138` |
 | `UI.Label` | `otclientv8/modules/game_bot/functions/ui_elements.lua:205` |
 | `UI.Button` | `otclientv8/modules/game_bot/functions/ui_elements.lua:7` |
 | `UI.Separator` | `otclientv8/modules/game_bot/functions/ui_elements.lua:211` |
@@ -109,4 +115,5 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `CaveBot.setOff` | `otclientv8/modules/game_bot/default_configs/cavebot_1.3/cavebot/cavebot.lua:181` |
 | `TargetBot.setOff` | `otclientv8/modules/game_bot/default_configs/cavebot_1.3/targetbot/target.lua:182` |
 | `modules.game_cooldown.isGroupCooldownIconActive` | `otclientv8/modules/game_cooldown/cooldown.lua:164` |
+| `HTTP.get` | `otclientv8/modules/corelib/http.lua:10` |
 <!-- /API-TABLE -->

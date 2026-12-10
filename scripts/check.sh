@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tek komut kontrol: StyLua (bicim) + luacheck (sandbox globalleri) + LuaLS (statik/API) + busted (davranis).
+# Tek komut kontrol: StyLua (bicim) + manifest + luacheck (sandbox globalleri) + LuaLS (statik/API) + busted (davranis).
 # Kullanim: scripts/check.sh [--fix]   (--fix: StyLua ile bicimlendir)
 # Cikti kisa: her adim tek satir; hata varsa sadece ilgili satirlar.
 set -uo pipefail
@@ -18,6 +18,10 @@ done
 if [ "${1:-}" = "--fix" ]; then stylua "${LUA_DIRS[@]}"; fi
 if out=$(stylua --check "${LUA_DIRS[@]}" 2>&1); then step stylua OK; else
   step stylua "FAIL ($(echo "$out" | grep -c '^Diff in') dosya) -> scripts/check.sh --fix"; echo "$out" | grep '^Diff in'; fail=1; fi
+
+# 1b) online guncelleme manifest'i (bot/ degisince surum + hash'ler)
+if [ "${1:-}" = "--fix" ]; then python3 scripts/manifest.py --write >/dev/null; fi
+if out=$(python3 scripts/manifest.py 2>&1); then step manifest OK; else step manifest "FAIL: $out"; fail=1; fi
 
 # 2) luacheck
 out=$(luacheck --no-color --codes -q "${LUA_DIRS[@]}" 2>&1); rc=$?

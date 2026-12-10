@@ -7,3 +7,11 @@ PARTY CONTROLLER 5 - KURULUM
 3) 4 clientta botu kapat/ac. Panelde "Senk: dosya" ve diger 3 uye HP/MP ile gorunmeli.
 Lider: kendin oynarsin (CaveBot/TargetBot acik olabilir). Takipcilerde CaveBot/TargetBot otomatik kapanir,
 HealBot/AttackBot acik kalsin. Kisayollar (lider): F6 mod, F7 spread, F8 stop, F9 buff, F10 hedef, F11 chain.
+
+ONLINE GUNCELLEME (zip'i bir kez kur, sonra elle dosya kopyalama yok)
+- Girisinden 5 sn sonra ve 10 dk'da bir yeni surum kontrol edilir (tek client indirir, digerleri
+  ortak klasordeki degisikligi gorup kendini yeniden yukler). Savastayken bekler, savas bitince uygular.
+- Panel: "Guncelle (simdi kontrol et)" = hemen indir. "Son guncellemeyi geri al" = bir onceki surum
+  (geri alinan surum tekrar otomatik inmez; elle "Guncelle" basarsan iner).
+- Sadece degisen dosyalar iner; hash tutmazsa hicbir dosyaya dokunulmaz. Internet yoksa eski surumle calisir.
+- Adres/ayar (istege bagli) party/update.json:  {"url": ".../bot/", "auto": true, "interval": 600}

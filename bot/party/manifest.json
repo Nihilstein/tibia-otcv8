@@ -1,0 +1,49 @@
+{
+ "files": {
+  "PARTY_KURULUM.txt": {
+   "h": 2081986009,
+   "n": 1384
+  },
+  "party/core.lua": {
+   "h": 2661475756,
+   "n": 15054
+  },
+  "party/modules/10_sync.lua": {
+   "h": 1593436524,
+   "n": 3148
+  },
+  "party/modules/20_party.lua": {
+   "h": 1217551716,
+   "n": 1093
+  },
+  "party/modules/30_follow.lua": {
+   "h": 2225351579,
+   "n": 16180
+  },
+  "party/modules/40_target.lua": {
+   "h": 65848076,
+   "n": 1804
+  },
+  "party/modules/50_heal.lua": {
+   "h": 4214628764,
+   "n": 2765
+  },
+  "party/modules/60_spells.lua": {
+   "h": 205234349,
+   "n": 3420
+  },
+  "party/modules/90_ui.lua": {
+   "h": 3428937786,
+   "n": 4036
+  },
+  "party/updater.lua": {
+   "h": 1903675512,
+   "n": 9471
+  },
+  "party_controller.lua": {
+   "h": 147738173,
+   "n": 1498
+  }
+ },
+ "version": "5.0.0-98ccc26c"
+}

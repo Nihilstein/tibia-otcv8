@@ -23,3 +23,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: tip ureticisi `g_game` sinifini sandbox degeri olarak `---@type any` ile eziyordu; luacheck `g_game`'i serbest global sayiyordu.
 - Cozum: `scripts/gen-types.py` siniflari ezmez + `.luacheckrc` icine `g_*` alan listeleri (read_globals) uretir.
 - Test: gecici `g_game.atack` ornegi -> luacheck W143 + LuaLS undefined-field; duzeltince CHECK OK.
+
+### Sandbox'ta error() kodu durdurmaz
+- Belirti: `error("...")` sonrasi kod calismaya devam eder; "bozuk dosya" testi beklenen hatayi vermez.
+- Sebep: `context.error` mesaj yazicidir (`.refs/otclientv8/modules/game_bot/executor.lua:145`), Lua `error` degil.
+- Cozum: akisi `return` ile kes; testte bozuk dosyayi gercek calisma hatasiyla (`local x=nil; x.y=1`) taklit et.
+- Test: `spec/update_spec.lua` "core bozuk olsa bile updater duzeltmeyi indirip yeniden yukler".
