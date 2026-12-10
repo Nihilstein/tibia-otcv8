@@ -23,6 +23,11 @@ describe("ekran ikonlari", function()
       assert.is_false(w.opts.switchable)
     end
     assert.equal(8, n)
+    assert.equal(38, tank.icons.party_mode.width) -- varsayilandan (50) kucuk
+    assert.equal(38, tank.icons.party_mode.height)
+    assert.equal("verdana-9px", tank.icons.party_mode.font)
+    local dx = tank.icons.party_spread.opts.x - tank.icons.party_mode.opts.x
+    assert.is_true(math.abs(dx - 0.0456) < 0.001) -- boyutla orantili aralik
     assert.is_nil(next(druid.icons))
     assert.equal("MOD\nAUTO\n[F6]", tank.icons.party_mode.label)
   end)

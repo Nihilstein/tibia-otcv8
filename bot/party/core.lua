@@ -31,7 +31,8 @@ P.DEFAULT_CONFIG = {
     { name = "", role = "sorcerer" },
   },
   targetCaller = "", -- bos = lider
-  ui = { icons = true }, -- liderde oyun ekraninda kontrol ikonlari (Ctrl+surukle ile tasinir)
+  -- liderde oyun ekraninda kontrol ikonlari (Ctrl+surukle ile tasinir); iconSize piksel (BotIcon varsayilani 50)
+  ui = { icons = true, iconSize = 38, iconFont = "verdana-9px" },
   -- Karakter ozel: chars.<karakter adi> = { herhangi bir ayar } -> sadece o karakter icin gecerli.
   -- Ornek isim hicbir karaktere uymaz; kopyalayip adi degistir.
   chars = {
