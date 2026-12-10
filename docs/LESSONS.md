@@ -150,3 +150,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep 2: kesif hedefi 150 kareye kadar ama F.goTo follow.maxPath (60) ile yol ariyordu -> yol yok -> stuckMs (6 sn) bekle -> "kotu" say -> yenisi. Ayrica duvar arkasi ulasilamayan sinirlar tek tek (4'er) deneniyordu.
 - Cozum 2: goTo opts.maxPath (gezgin pathLimit verir); ulasilamayan hedefin 3x3 blogu 5 dk elenir.
 - Test: spec/roam_spec.lua "teleport varisi...", "uzak sinir...", "ulasilamayan hedefte...".
+
+## Takipci lideri kaybediyor / olunce donmuyor
+- Belirti: lider ekran disinda uzaktayken "lider uzak, gecis yok"; olen takipci tapinakta kaliyor.
+- Sebep: F.goTo findPath(maxPath 60): uzun yol yok -> hic yurumuyordu. Gecis kaydi sadece son 6; olen takipcinin F.done'u eski gecisleri atliyordu.
+- Cozum: yol yoksa ve hedef >7 kare: LocalPlayer:autoWalk(dest) (istemci async findPath, 50000 karmasiklik, 127 adimda kendisi devam eder; localplayer.cpp:257). Gecis kaydi 20. Olum: 25_revive game_playerdeath.reset + client_entergame.CharacterList.doLogin (istemcinin "Ok" dugmesi), F.done sifir. DOGRULANMADI: Eldervale olumde baglantiyi kesiyor mu.
+- Test: spec/lost_spec.lua.

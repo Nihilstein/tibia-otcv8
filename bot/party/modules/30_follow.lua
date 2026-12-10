@@ -139,7 +139,7 @@ P.on("selfMove", function(newPos, oldPos)
   lastStep = nil
   lastUse, lastUseWith = nil, nil
   table.insert(P.state.tr, 1, x)
-  while #P.state.tr > 6 do
+  while #P.state.tr > 20 do -- olup tapinaktan donen takipci uzun gecis zincirini izleyebilsin
     table.remove(P.state.tr)
   end
   if activeTr then
@@ -390,7 +390,7 @@ end
 --------------------------------------------------------------------------
 -- Hareket yoneticisi
 --------------------------------------------------------------------------
-local M = { dest = nil, issuedAt = 0, progPos = nil, progAt = 0, doorAt = 0 }
+local M = { dest = nil, issuedAt = 0, progPos = nil, progAt = 0, doorAt = 0, longDest = nil, longAt = -1e9 }
 F.move = M
 
 local function stopWalking()
@@ -500,6 +500,16 @@ function F.goTo(t, dest, opts)
   end
   if not path then
     if tryDoor(t, my, dest) then
+      return false
+    end
+    -- uzak hedef (lider kayboldu / oldukten sonra donus): istemcinin uzun yol aramasi
+    -- (LocalPlayer:autoWalk: minimap uzerinden, 127 adimlik parcalarla kendisi devam eder)
+    if P.dist(my, dest) > 7 and opts.longWalk ~= false then
+      local same = M.longDest and P.dist(M.longDest, dest) < 3
+      if not same or (not walking and t - M.longAt > 2000) then
+        M.longDest, M.longAt, M.issuedAt = P.copyPos(dest), t, t
+        pcall(me.autoWalk, me, dest)
+      end
       return false
     end
     if stuck then
