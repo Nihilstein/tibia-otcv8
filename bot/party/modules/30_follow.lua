@@ -664,6 +664,12 @@ P.every("follow", cfg.interval, function(t)
   end
   stoppedOnce = false
 
+  -- NPC ile konusuyor (70_npc): hareketi o yonetir
+  if P.Npc and P.Npc.busy then
+    F.status = P.Npc.status
+    return
+  end
+
   local akey = (ctl.mode == "chain") and chainAnchor() or P.leaderKey
   local a = P.memberInfo(akey)
   if not a then

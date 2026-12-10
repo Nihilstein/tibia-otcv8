@@ -65,6 +65,7 @@ for _, f in ipairs({
   { "buffs", "BUFF", HK.buffs },
   { "exeta", "EXETA" },
   { "heal", "HEAL" },
+  { "npcSync", "NPC" },
 }) do
   table.insert(defs, {
     id = f[1],
