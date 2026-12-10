@@ -499,7 +499,16 @@ function M.new(opts)
           w.color = c
         end,
       }
+      w.text.setFont = function(_, f)
+        w.font = f
+      end
       w.setBackgroundColor = function() end
+      w.setWidth = function(_, v)
+        w.width = v
+      end
+      w.setHeight = function(_, v)
+        w.height = v
+      end
       w.click = function()
         cb(w, true)
       end

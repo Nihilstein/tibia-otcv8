@@ -96,15 +96,23 @@ local function refresh()
 end
 
 local n = #defs
+local size = math.max(24, math.min(50, tonumber(P.cfg.ui.iconSize) or 38))
+local step = 0.06 * size / 50 -- ikonlar arasi (harita genisligi orani)
 for i, d in ipairs(defs) do
   -- alt kenar boyunca ortalanmis sira (0..1 harita panelinin orani)
-  local x = 0.5 + (i - (n + 1) / 2) * 0.06
+  local x = 0.5 + (i - (n + 1) / 2) * step
   local w = addIcon("party_" .. d.id, { text = d.id, switchable = false, x = x, y = 0.97 }, function()
     d.click()
     refresh()
   end)
   if w then
     w:setBackgroundColor("#000000aa") -- harita ustunde okunur olsun
+    -- kucult: boyut degisince icon.lua:150 onGeometryChange yerini yeniden hesaplar
+    w:setWidth(size)
+    w:setHeight(size)
+    if P.cfg.ui.iconFont and P.cfg.ui.iconFont ~= "" then
+      w.text:setFont(P.cfg.ui.iconFont)
+    end
     icons[d.id] = w
   end
 end

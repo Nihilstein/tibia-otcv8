@@ -79,10 +79,13 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `:isWalking` | `otcv8-dev/src/client/luafunctions_client.cpp:537` |
 | `:setBackgroundColor` | `otcv8-dev/src/framework/luafunctions.cpp:572` |
 | `:setColor` | `otcv8-dev/src/client/luafunctions_client.cpp:715` |
+| `:setFont` | `otcv8-dev/src/client/luafunctions_client.cpp:714` |
+| `:setHeight` | `otcv8-dev/src/framework/luafunctions.cpp:568` |
 | `:setText` | `otcv8-dev/src/client/luafunctions_client.cpp:549` |
 | `:setTextAlign` | `otcv8-dev/src/framework/luafunctions.cpp:705` |
 | `:setTextWrap` | `otcv8-dev/src/framework/luafunctions.cpp:707` |
 | `:setVisible` | `otcv8-dev/src/framework/luafunctions.cpp:484` |
+| `:setWidth` | `otcv8-dev/src/framework/luafunctions.cpp:567` |
 | `:stopAutoWalk` | `otcv8-dev/src/client/luafunctions_client.cpp:776` |
 | `macro` | `otclientv8/modules/game_bot/functions/main.lua:9` |
 | `hotkey` | `otclientv8/modules/game_bot/functions/main.lua:132` |
