@@ -26,7 +26,7 @@ if [ $rc -eq 0 ]; then step luacheck OK; else
 
 # 3) LuaLS (types/otcv8.lua ile: bilinmeyen OTCv8 API'si = undefined-field/global)
 log=$(mktemp -d)
-out=$(lua-language-server --check="$ROOT" --configpath="$ROOT/.luarc.json" --checklevel=Warning --logpath="$log" 2>&1 | sed 's/\x1b\[[0-9;]*m//g'); rc=$?
+out=$(lua-language-server --check="$ROOT" --configpath="$ROOT/.luarc.json" --checklevel=Warning --logpath="$log" 2>&1 | tr '\r' '\n' | sed 's/\x1b\[[0-9;]*m//g'); rc=$?
 if [ $rc -eq 0 ] && echo "$out" | grep -q "no problems found"; then step luals OK; else
   step luals FAIL; echo "$out" | grep -E '^\S+\.lua:[0-9]+' | head -30; fail=1; fi
 rm -rf "$log"

@@ -76,13 +76,27 @@ def main():
     out.append("-- bot sandbox degerleri")
     for t in SANDBOX_TABLES:
         out.append(f"---@type table\n{t} = {{}}")
+    classes = declared | set(PARENTS)
     for v in values:
-        if v not in SANDBOX_TABLES:
+        # g_game, Creature ... zaten sinif olarak tanimli: 'any' ile ezme (yoksa yanlis API adi yakalanmaz)
+        if v not in SANDBOX_TABLES and v not in classes:
             out.append(f"---@type any\n{v} = nil")
     out += ["---@type integer", "now = 0", "---@type LocalPlayer", "player = nil", "---@type string", "configDir = ''", ""]
     out.append("-- bot sandbox fonksiyonlari (game_bot/functions, vBot vlib)")
     out += funcs
     OUT.write_text("\n".join(out) + "\n")
+
+    # luacheck: g_* singletonlari icin alan listesi (yanlis API adi -> uyari)
+    rc = ROOT / ".luacheckrc"
+    singles = re.findall(r"\*\*(g_\w+)\*\*: (.*)", text)
+    block = ["-- BEGIN OTCV8 READ_GLOBALS (scripts/gen-types.py uretir)", "read_globals = {"]
+    for name, methods in singles:
+        fields = ", ".join(f'"{m}"' for m in methods.split())
+        block.append(f"  {name} = {{ fields = {{ {fields} }} }},")
+    block += ["}", "-- END OTCV8 READ_GLOBALS"]
+    cur = rc.read_text()
+    a, b = cur.index("-- BEGIN OTCV8 READ_GLOBALS"), cur.index("-- END OTCV8 READ_GLOBALS") + len("-- END OTCV8 READ_GLOBALS")
+    rc.write_text(cur[:a] + "\n".join(block) + cur[b:])
     print(f"{OUT.relative_to(ROOT)}: {len(funcs)} fonksiyon, {len(values)} deger")
 
 

@@ -3456,45 +3456,9 @@ isMobile = nil
 ---@type any
 getVersion = nil
 ---@type any
-g_resources = nil
----@type any
-g_game = nil
----@type any
-g_map = nil
----@type any
-g_ui = nil
----@type any
-g_sounds = nil
----@type any
-g_window = nil
----@type any
-g_mouse = nil
----@type any
 g_keyboard = nil
 ---@type any
-g_things = nil
----@type any
 g_settings = nil
----@type any
-g_platform = nil
----@type any
-Item = nil
----@type any
-Creature = nil
----@type any
-ThingType = nil
----@type any
-Effect = nil
----@type any
-Missile = nil
----@type any
-Player = nil
----@type any
-Monster = nil
----@type any
-StaticText = nil
----@type any
-OutputMessage = nil
 ---@type any
 warning = nil
 ---@type any
