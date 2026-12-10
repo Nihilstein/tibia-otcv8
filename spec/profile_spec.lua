@@ -197,19 +197,20 @@ describe("Oto profil", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("lider oto saldirmaz ama defteri dolar; Oto saldiri kapaliyken takipci saldirmaz", function()
+  it("Oto saldiri kapaliyken kimse saldirmaz; acinca lider (knight) de takipci de saldirir", function()
     world()
-    tank.player.voc = 4
+    tank.player.voc, tank.player.level = 4, 100
     local m = monster(0, -3)
     tank.ctx.Party.setCtl("attack", false)
     tank.ctx.g_game.attack(m)
     W:run(10000)
-    assert.equal(0, castsBy(W, "Tank"))
+    assert.equal(0, castsBy(W, "Tank", "exori vis"))
     assert.is_truthy(tank.ctx.Party.Book.book["exori vis"])
     assert.equal(0, castsBy(W, "Mage", "exori vis"))
     tank.ctx.Party.setCtl("attack", true)
     W:run(6000)
     assert.is_true(castsBy(W, "Mage", "exori vis") >= 1)
+    assert.is_true(castsBy(W, "Tank", "exori vis") >= 1)
     assert.are.same({}, W.failures)
   end)
 
@@ -374,12 +375,15 @@ describe("Oto profil", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("gomulu meslek listesi: !spells olmadan druid seviyesine gore haste + saldiri atar", function()
+  it("gomulu meslek listesi: !spells yok; seviyeye gore haste, 1 canavar tek hedef, 2+ alan", function()
     world({
       profile = {}, -- varsayilan: gomulu liste, !spells sorulmaz
       spells = {
-        ["utani gran hur"] = { id = 39, grp = 3, cd = 2000, gcd = 2000, mana = 100, kind = "haste", dur = 5000 },
+        ["utani gran hur"] = { id = 39, grp = 3, cd = 2000, gcd = 2000, mana = 100, kind = "haste", dur = 60000 },
+        ["utamo vita"] = { id = 44, grp = 3, cd = 2000, gcd = 2000, mana = 50, kind = "shield" },
         ["exori tera"] = { id = 113, grp = 1, cd = 2000, gcd = 2000, mana = 20, kind = "tek", dmg = 1 },
+        ["utori pox"] = { id = 142, grp = 1, cd = 2000, gcd = 2000, mana = 30, kind = "tek", dmg = 1 },
+        ["exevo tera hur"] = { id = 120, grp = 1, cd = 4000, gcd = 2000, mana = 210, kind = "alan", dmg = 1 },
         ["exevo gran mas tera"] = { id = 56, grp = 1, cd = 4000, gcd = 2000, mana = 800, kind = "alan", dmg = 1 },
         ["exevo grav vita"] = { id = 105, grp = 1, cd = 2000, gcd = 2000, mana = 220, kind = "alan", dmg = 0 },
       },
@@ -388,25 +392,31 @@ describe("Oto profil", function()
         mage.player.voc, mage.player.level = 2, 50 -- druid (Eldervale 2/6/10/14), Wrath of Nature 55
       end,
     })
+    local function attacks(list)
+      local n = 0
+      for _, w in ipairs(list) do
+        n = n + castsBy(W, "Mage", w)
+      end
+      return n
+    end
     assert.equal(0, said(mage, "!spells"))
-    assert.equal(
-      38,
-      (function()
-        local n = 0
-        for _ in pairs(book()) do
-          n = n + 1
-        end
-        return n
-      end)()
-    )
+    local n = 0
+    for _ in pairs(book()) do
+      n = n + 1
+    end
+    assert.equal(39, n) -- 38 liste + utamo vita
     W:run(3000)
     assert.is_true(castsBy(W, "Mage", "utani gran hur") >= 1, "haste")
+    assert.is_true(castsBy(W, "Mage", "utamo vita") >= 1, "magic shield")
     local m = monster(0, -2)
+    tank.ctx.g_game.attack(m)
+    W:run(8000)
+    assert.is_true(attacks({ "exori tera", "utori pox" }) >= 2, "tek hedef")
+    assert.equal(0, castsBy(W, "Mage", "exevo tera hur"))
     monster(-1, -2)
     monster(1, -2)
-    tank.ctx.g_game.attack(m)
-    W:run(15000)
-    assert.is_true(castsBy(W, "Mage", "exori tera") >= 2, "tek hedef")
+    W:run(8000)
+    assert.is_true(castsBy(W, "Mage", "exevo tera hur") >= 1, "2+ canavar: dalga")
     assert.equal(0, castsBy(W, "Mage", "exevo gran mas tera")) -- seviye 50 < 55
     assert.equal(0, castsBy(W, "Mage", "exevo grav vita"))
     mage.player.level = 60

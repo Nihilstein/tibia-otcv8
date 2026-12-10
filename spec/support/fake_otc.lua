@@ -95,6 +95,9 @@ function M.new(opts)
     self.creatures[c.id] = c
     return c
   end
+  function Creature:isCreature()
+    return true
+  end
   function Creature:getId()
     return self.id
   end
@@ -620,6 +623,10 @@ function M.new(opts)
         fail("You do not have enough mana.")
         return false
       end
+      if sp.onlyVoc and p.voc ~= sp.onlyVoc then
+        fail("This potion can only be consumed by knights of level 80 or higher.")
+        return false
+      end
       if sp.kind == "tek" and (not target or target.dead) then
         fail("You can only use it on creatures.")
         return false
@@ -664,6 +671,12 @@ function M.new(opts)
         p.hp = math.min(100, p.hp + (sp.heal or 0))
       elseif sp.kind == "haste" then
         cl.hasteUntil = W.now + (sp.dur or 30000)
+      elseif sp.kind == "shield" then
+        cl.shieldUntil = W.now + (sp.dur or 200000)
+      elseif sp.kind == "mana" then
+        local old = p.mana
+        p.mana = math.min(p.maxMana, p.mana + (sp.gain or 0))
+        W:fire(cl, "onManaChange", p, p.mana, p.maxMana, old, p.maxMana)
       end
       if sp.after then
         W:fire(cl, "onTextMessage", 19, sp.after) -- buyu sonrasi alakasiz mesaj
@@ -736,7 +749,10 @@ function M.new(opts)
       end,
     }
     ctx.isInPz = function()
-      return false
+      return cl.pz == true
+    end
+    ctx.hasManaShield = function()
+      return (cl.shieldUntil or 0) > W.now
     end
     ctx.hasHaste = function()
       return (cl.hasteUntil or 0) > W.now

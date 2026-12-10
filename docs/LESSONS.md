@@ -135,3 +135,10 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Belirti (druid/sorcerer listesi): `exevo grav vita` "exevo" ile basladigi icin alan saldirisi (grup 1), `utori mas sio` " mas " ve "utori" yuzunden alan saldirisi sanildi -> 3+ canavarda yolu kapatan cali / 600 manalik parti buyusu atilirdi.
 - Cozum: `B.notAttack(w)` (icinde "sio", ^exevo grav/pan/con) -> tahminde grup/tur verilmez; 65_auto grup 1 olsa bile (eski defter, sunucu bildirimi) saldiri listesine almaz.
 - Test: spec/profile_spec.lua "Eldervale !spells (druid + sorcerer)...", "sunucu grup 1 dese bile...".
+
+## Eldervale istemcisi 8.6: 12.x esya id'leri bulunmaz
+- Belirti: rune/potion hic kullanilmiyor. Kullanicinin config.otml: `client-version: 740`, `things: 860/Tibia.dat`, host `...:860`.
+- Sebep: RUNES tablosu 12.x id'leriydi (SD 3155...). 8.6: SD 2268, GFB 2304, UH 2273, IH 2265, potlar 7618/7588/7591/8473 (can), 7620/7589/7590/8472 (mana).
+- Cozum: 8.6 id'leri once; bilinmeyen esya elle kendine kullanilinca can/mana artisindan ogrenilir (potheal/potmana).
+- 8.6'da buyu bekleme paketi yok (onSpellCooldown gelmez): basari kaniti mermi/hasar/mana; haste/kalkan durum ikonuyla dogrulanir (3 kez gelmezse "durum" kapali, retryMin sonra tekrar).
+- Test: spec/rotation_spec.lua.

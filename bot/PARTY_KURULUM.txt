@@ -27,21 +27,25 @@ GEZGIN (OTO FARM, rota dosyasi yok) - sadece Tank, varsayilan KAPALI
   TargetBot aciksa saldiriyi o da yapabilir; CaveBot'u kapali tut (ikisi birden Tank'i yurutur).
   Ayarlar: config > roam (radius, maxRadius, backPenalty, fightRange, minHp, attack, chase, cell).
 
-OTO PROFIL (her karakter kendi buyu/rune'u) - takipcilerde acik, lider (sen) icin kapali
-  Buyu listesi bota gomulu (Eldervale !spells: knight, paladin, druid, sorcerer).
-  Karakter meslegini ve seviyesini kendisi algilar, seviyesinin yettigi buyuleri atar.
-  Attigi buyude sunucunun cevabindan bekleme/grup/tek-alan ayrimini ogrenir (ayar gerekmez).
-  Wild Growth (exevo grav vita) ve parti buyuleri (utori/utura mas sio) saldirida atilmaz.
-  Kullanim:
-    - kendi cani: %35 alti heal rune (UH/IH), %50 alti en guclu heal, %80 alti en ucuz heal
-    - saldiri (lider hedefine): 3+ canavar -> alan buyusu; hedefin etrafinda 3+ -> alan rune (GFB..);
-      hedef 4 kare icinde -> tek hedef buyu (en guclu once); dalga/isin hizadaysa doner atar; yoksa rune (SD..)
-      Baska oyuncu olsa da atar.
-    - haste yoksa haste, savasta utura.
-  Panel: "Oto saldiri" (lider); her uyenin satirinda "Oto: <son buyu>" ya da "Oto: bekliyor, <sebep>".
-    Ayrinti bot konsolunda ("Oto bekliyor: ... | haste utani hur: mana 40<100").
-  Ayarlar: config > profile (healLow, healHigh, healRuneHp, areaMin, singleRange, runeRange, runes, leader).
-  Rune id'leri 12.x istemci id'leri (SD 3155, GFB 3191, UH 3160...); farkliysa profile.runes ile ekle.
+OTO PROFIL (tam otomatik) - lider (knight) dahil herkes; config profile.leader = false ile sadece takipciler
+  Buyu listesi bota gomulu (Eldervale !spells: knight, paladin, druid, sorcerer). Karakter meslegini ve
+  seviyesini kendisi algilar, seviyesinin yettigi buyuleri atar. Ek: paladin utani hur, mage/druid/paladin utamo vita.
+  Sira:
+    - esya (1 sn'de bir, buyuyu beklemez): can %40 alti heal rune, %50 alti can potu, mana %50 alti mana potu.
+      Bilinmeyen esyayi (or. mana rune) bir kez elle kendine kullan: can/mana artisindan ogrenir, sonra kendisi kullanir.
+      Meslegine uymayan pot ("can only be consumed by") birakilir, sonrakine gecer. Id'ler 8.6 (istemci 860).
+    - kendi heal'i: %50 alti en guclu, %80 alti en ucuz
+    - utamo vita: mage + druid hep acik, paladin can %30 altinda (profile.shield)
+    - haste yoksa utani
+    - knight: yaninda canavar varsa taunt (exeta)
+    - saldiri (lider hedefine): 1 canavar -> tek hedef; 2+ canavar (yaninda ya da hedefin etrafinda) -> alan,
+      dalga/isin (hizaya doner), alan rune. Baska oyuncu olsa da atar.
+    - buff (savasta): kendine utito/bless/tempo (10 sn), takima "... mas sio" (2 dk, yakinda uye varken), utura
+    - druid: lazim olana sio, birden cok yarali -> toplu heal (heal ayarlari)
+    Wild Growth (exevo grav vita) ve parti buyuleri saldirida atilmaz. Haste/kalkan atilip gelmiyorsa 30 dk birakir.
+  Panel: "Oto saldiri"; her uyenin satirinda "Oto: <son eylem>" ya da "Oto: bekliyor, <sebep>".
+    Ayrinti bot konsolunda ("Oto bekliyor: ... | haste utani hur: seviye 10<14").
+  Ayarlar: config > profile (healLow, healHigh, healRuneHp, potHp, manaPct, shield, areaMin, singleRange, runes, leader).
 
 BOX / ORB TOPLAMA
   Yere dusen Box (32612) ve Orb (35575) ustune basilarak alinir.

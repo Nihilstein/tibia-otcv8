@@ -34,9 +34,33 @@ local GROUP_NAME = { [1] = "saldiri", [2] = "heal", [3] = "destek" }
 B.DEF_GCD = { [1] = 2000, [2] = 1000, [3] = 2000 } -- standart Tibia grup beklemesi (bildirim gelmezse)
 B.GROUP_NAME = GROUP_NAME
 
--- Bilinen rune'lar (istemci item id, 10.98+/12.x) -- DOGRULANMADI: Eldervale id'leri farkli olabilir;
--- config profile.runes ile eklenir, elle kullanilan rune'lar da ogrenilir.
+-- Bilinen rune/potion'lar. Eldervale istemcisi 8.6 (860/Tibia.dat) -> once 8.6 id'leri; 12.x id'leri de
+-- duruyor (baska sunucu). p = guc (yuksek once). Elle kullandigin eslya (kendine ya da yaratiga) de ogrenilir:
+-- kendine kullaninca can artti -> potheal, mana artti -> potmana (or. sunucunun mana rune'u).
 local RUNES = {
+  -- 8.6
+  [2268] = { n = "sudden death", k = "tek" },
+  [2311] = { n = "heavy magic missile", k = "tek" },
+  [2271] = { n = "icicle", k = "tek" },
+  [2302] = { n = "fireball", k = "tek" },
+  [2292] = { n = "stalagmite", k = "tek" },
+  [2295] = { n = "holy missile", k = "tek" },
+  [2304] = { n = "great fireball", k = "alan" },
+  [2274] = { n = "avalanche", k = "alan" },
+  [2315] = { n = "thunderstorm", k = "alan" },
+  [2288] = { n = "stone shower", k = "alan" },
+  [2313] = { n = "explosion", k = "alan" },
+  [2273] = { n = "ultimate healing", k = "heal", p = 2 },
+  [2265] = { n = "intense healing", k = "heal", p = 1 },
+  [8473] = { n = "ultimate health potion", k = "potheal", p = 4 },
+  [7591] = { n = "great health potion", k = "potheal", p = 3 },
+  [7588] = { n = "strong health potion", k = "potheal", p = 2 },
+  [7618] = { n = "health potion", k = "potheal", p = 1 },
+  [8472] = { n = "great spirit potion", k = "potmana", p = 4 },
+  [7590] = { n = "great mana potion", k = "potmana", p = 3 },
+  [7589] = { n = "strong mana potion", k = "potmana", p = 2 },
+  [7620] = { n = "mana potion", k = "potmana", p = 1 },
+  -- 12.x
   [3155] = { n = "sudden death", k = "tek" },
   [3198] = { n = "heavy magic missile", k = "tek" },
   [3158] = { n = "icicle", k = "tek" },
@@ -48,8 +72,17 @@ local RUNES = {
   [3202] = { n = "thunderstorm", k = "alan" },
   [3175] = { n = "stone shower", k = "alan" },
   [3200] = { n = "explosion", k = "alan" },
-  [3160] = { n = "ultimate healing", k = "heal" },
-  [3152] = { n = "intense healing", k = "heal" },
+  [3160] = { n = "ultimate healing", k = "heal", p = 2 },
+  [3152] = { n = "intense healing", k = "heal", p = 1 },
+  [23375] = { n = "supreme health potion", k = "potheal", p = 5 },
+  [7643] = { n = "ultimate health potion", k = "potheal", p = 4 },
+  [239] = { n = "great health potion", k = "potheal", p = 3 },
+  [236] = { n = "strong health potion", k = "potheal", p = 2 },
+  [266] = { n = "health potion", k = "potheal", p = 1 },
+  [23373] = { n = "ultimate mana potion", k = "potmana", p = 5 },
+  [238] = { n = "great mana potion", k = "potmana", p = 3 },
+  [237] = { n = "strong mana potion", k = "potmana", p = 2 },
+  [268] = { n = "mana potion", k = "potmana", p = 1 },
 }
 for id, k in pairs(cfg.runes or {}) do
   local n = tonumber(id)
@@ -419,6 +452,8 @@ local FAIL = {
   { "target is too far", "uzak" },
   { "out of reach", "uzak" },
   { "you are exhausted", "bekleme" },
+  { "can only be consumed by", "meslek" }, -- potion meslek/seviye kisiti (TFS 0.4: "...of level 80 or higher")
+  { "can only be used by", "meslek" },
 }
 P.on("text", function(_, text)
   local l = tostring(text or ""):lower()
@@ -476,13 +511,14 @@ P.on("talk", function(name, _, mode, text)
   end
 end)
 
--- rune'u elle kullandin (yaratik ya da kendin): defterde yoksa ekle
+-- rune/potion'u elle kullandin (yaratik ya da kendin): defterde yoksa ekle
+-- kendine: etkisi (can/mana artisi) finish'te ogrenilir -> oto profil gerekince kendisi kullanir
 P.on("useWith", function(_, itemId, target)
   if not itemId or (B.cast and P.now() - B.cast.at < 200) then
     return
   end
-  local ok, isCreature = pcall(function()
-    return target:isCreature()
+  local ok, isCreature, isMe = pcall(function()
+    return target:isCreature(), target:getId() == P.me():getId()
   end)
   if not ok or not isCreature then
     return
@@ -491,7 +527,11 @@ P.on("useWith", function(_, itemId, target)
   local e = B.entry(key, true)
   e.rune = itemId
   e.w = e.w ~= key and e.w or ((RUNES[itemId] and RUNES[itemId].n) or key)
-  B.noteCast(key, { target = P.copyPos(target:getPosition()) })
+  e.have = true
+  B.noteCast(key, { target = P.copyPos(target:getPosition()), self = isMe })
+  if isMe and B.cast then
+    B.cast.self = true
+  end
 end)
 
 finish = function(c)
@@ -502,6 +542,14 @@ finish = function(c)
   local me = P.me()
   if c.fail then
     return
+  end
+  -- kendine kullanilan esya: can/mana artisi -> ne ise yaradigi
+  if c.self and e.rune and not (RUNES[e.rune] and RUNES[e.rune].k) then
+    if me:getMana() > (c.mana0 or 1e9) then
+      e.kind, e.grp = "potmana", nil
+    elseif me:getHealth() > (c.hp0 or 1e9) then
+      e.kind, e.grp = "potheal", nil
+    end
   end
   local hasHit = false
   for _ in pairs(c.hits or {}) do
@@ -567,7 +615,10 @@ function B.usable(e)
     e.off = nil
   elseif e.off == "ml" and me:getMagicLevel() > (e.offMl or 0) then
     e.off = nil
-  elseif e.off == "ogrenilmemis" and os.time() - (e.offAt or 0) > (cfg.retryMin or 30) * 60 then
+  elseif
+    (e.off == "ogrenilmemis" or e.off == "meslek" or e.off == "durum")
+    and os.time() - (e.offAt or 0) > (cfg.retryMin or 30) * 60
+  then
     e.off = nil
   end
   return e.off == nil
@@ -593,7 +644,12 @@ function B.loadBuiltin()
     return 0
   end
   B.builtinRole = role
-  return B.parseList(text)
+  local n = B.parseList(text)
+  local extra = type(P.SPELL_EXTRA) == "table" and P.SPELL_EXTRA[role]
+  if extra then
+    n = n + B.parseList(extra)
+  end
+  return n
 end
 
 function B.reset()
@@ -690,15 +746,23 @@ P.every("book", 100, function(t)
       if findItem(id) then
         local e = B.entry(key, true)
         e.rune, e.w = id, r.n
-        e.kind = e.kind or r.k
+        e.kind, e.pow = r.k, r.p
         if r.k == "heal" then
           e.grp = 2
+        elseif r.k == "potheal" or r.k == "potmana" then
+          e.grp = nil
         elseif not e.grp then
           e.grp = 1
         end
         e.have = true
       elseif book[key] then
         book[key].have = false
+      end
+    end
+    -- elle ogrenilen esyalar (listede olmayan id: sunucunun mana rune'u gibi)
+    for _, e in pairs(book) do
+      if e.rune and not RUNES[e.rune] then
+        e.have = findItem(e.rune) ~= nil
       end
     end
   end

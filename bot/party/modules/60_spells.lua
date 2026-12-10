@@ -84,6 +84,14 @@ local function ready(r, t, ctl, ctx)
   if r.level and ctx.lvl < r.level then
     return false
   end
+  local B = P.Book
+  if B then
+    -- meslek listesi: seviyesi yetmeyen / kapali buyu kurali beklesin (or. exeta max res)
+    local e = B.entry(B.norm(r.spell))
+    if e and ((e.lvl and ctx.lvl < e.lvl) or not B.usable(e)) then
+      return false
+    end
+  end
   if r.mana and not P.hasMana(r.mana) then
     return false
   end
