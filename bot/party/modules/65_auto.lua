@@ -1,17 +1,18 @@
--- Oto kullanim (55_book defterinden, karakterin kendi buyuleri):
---   1) kendi cani: healRuneHp altinda heal rune, healLow altinda en guclu, healHigh altinda en ucuz heal
---   2) saldiri (panel "Oto saldiri"): etrafta areaMin+ canavar -> alan buyusu; hedefin etrafinda
---      areaMin+ -> alan rune; hedef menzilde -> tek hedef buyu (en guclu once), dalga/isin hedef
---      duz hizadaysa (once doner), yoksa tek hedef rune. Baska oyuncu olsa da atar (kullanici istegi).
---   3) haste yoksa haste, savasta recovery (utura).
--- Lider (sen oynuyorsun) icin kapali: profile.leader = true ile acilir.
+-- Oto profil: her karakter kendi kendini surdurur (55_book defteri: meslek listesi + ogrenilenler).
+-- Esya sirasi (kendi araligi, buyuyu beklemez): can < healRuneHp heal rune, can < potHp can potu,
+--   mana < manaPct mana potu / mana rune (elle bir kez kullandigin esya da ogrenilir).
+-- Buyu sirasi (gap ms): kendi heal'i -> utamo vita (shield: mage/druid hep, paladin %30) -> haste ->
+--   taunt (exeta, knight) -> saldiri: 1 canavar tek hedef, areaMin+ canavar alan (dalga/isin hizadaysa doner)
+--   -> buff (kendine: utito/bless/tempo; takima: "... mas sio" yakinda uye varken) -> recovery (utura).
+-- Druid'in takim heal'i (sio / toplu) 50_heal'de. 60_spells kurali olan buff/taunt/haste'i oraya birakir.
+-- Lider de yapar (profile.leader = false ile sadece takipciler). Baska oyuncu olsa da atar (kullanici istegi).
 local P = Party
 if not P.isMember then
   return
 end
 local cfg = P.cfg.profile or {}
 local B = P.Book
-if not B or cfg.enabled == false or (P.isLeader and not cfg.leader) then
+if not B or cfg.enabled == false or (P.isLeader and cfg.leader == false) then
   if not P.isLeader then
     P.warn(
       not B and "Oto profil calismiyor: buyu defteri (55_book) yuklenemedi" or "Oto profil kapali (profile.enabled)"
@@ -48,15 +49,32 @@ local function ready(e, t)
   if e.grp and (B.gcdUntil[e.grp] or 0) > t then
     return false, "grup bekleme"
   end
-  if e.rune and e.have == false then
-    return false, "rune yok"
+  if e.rune and e.have ~= true then
+    return false, "esya yok"
   end
   return true
 end
 A.ready = ready
 
+-- 60_spells kurali olan kelimeler: o kategori (buff/taunt/haste) kurallara birakilir
+local ruled = {}
+do
+  local sc = P.cfg.spells or {}
+  for _, list in ipairs({ sc.all or {}, sc[P.role] or {} }) do
+    for _, r in ipairs(list) do
+      if type(r.spell) == "string" then
+        ruled[B.norm(r.spell)] = true
+      end
+    end
+  end
+end
+local hasteRuled = false
+for w in pairs(ruled) do
+  hasteRuled = hasteRuled or (w:find("^utani") ~= nil)
+end
+
 local function isSelfHeal(e)
-  if e.rune or e.grp ~= 2 then
+  if e.grp ~= 2 then
     return false
   end
   if e.selfHeal then
@@ -66,7 +84,47 @@ local function isSelfHeal(e)
   return w:find("^exura") ~= nil and not w:find("sio") and not w:find(" mas")
 end
 
+-- defter girdisinin kategorisi (kelimeden / esya turunden)
+local function category(e)
+  local w = e.w or ""
+  if e.rune then
+    if e.kind == "potheal" or e.kind == "potmana" then
+      return e.kind
+    elseif e.kind == "heal" or e.grp == 2 then
+      return "healrune"
+    elseif e.kind == "alan" then
+      return "arune"
+    end
+    return "srune"
+  end
+  if w:find('"') then
+    return nil
+  end
+  if w == "utamo vita" then
+    return "shield"
+  elseif w:find("^utani") and w:find("hur") then
+    return "haste"
+  elseif w:find("^exeta") then
+    return "taunt"
+  elseif w:find("mas sio$") then
+    return "party"
+  elseif w:find("^utito") or w:find("^utamo tempo") or w:find(" bless$") then
+    return "buff"
+  elseif w:find("^utura") then
+    return "recov"
+  elseif isSelfHeal(e) then
+    return "heal"
+  elseif e.grp == 1 and not B.notAttack(w) then
+    return (e.kind == "alan" and "area") or (e.kind == "yon" and "line") or "single"
+  end
+  return nil
+end
+A.category = category
+
 local function byPower(a, b)
+  if (a.pow or 0) ~= (b.pow or 0) then
+    return (a.pow or 0) > (b.pow or 0)
+  end
   if (a.lvl or 0) ~= (b.lvl or 0) then
     return (a.lvl or 0) > (b.lvl or 0)
   end
@@ -90,7 +148,17 @@ local function lineDir(my, tp)
   return nil
 end
 
-local function act(e, t, target, what)
+local function state(fn)
+  if type(fn) ~= "function" then
+    return nil
+  end
+  local ok, res = pcall(fn)
+  return ok and res == true
+end
+
+-- haste/kalkan: atildiktan sonra durum gelmediyse (3 kez) bu buyu calismiyor -> retryMin kapali
+local verify = nil
+local function act(e, t, target, what, check)
   if e.rune then
     if not B.useRune(e.rune, target) then
       e.have = false
@@ -99,177 +167,253 @@ local function act(e, t, target, what)
   else
     B.say(e.w)
   end
+  if check then
+    verify = { e = e, at = t, fn = check }
+  end
   A.status, A.at = what .. ": " .. (e.w or "?"), t
   P.log("Oto " .. A.status, "auto:" .. what, 15000)
   return true
 end
 
-P.every("auto", 100, function(t)
-  if t - B.lastSay < (cfg.gap or 250) then
-    return
+local function best(list)
+  table.sort(list, byPower)
+  return list[1]
+end
+
+-- yakinda (7 kare) online parti uyesi var mi (parti buff'i icin)
+local function mateNear(my)
+  for _, m in ipairs(P.members) do
+    if m.key ~= P.myKey then
+      local c = P.creatureOf(m.key)
+      local cp = c and not c:isDead() and c:getPosition()
+      if cp and cp.z == my.z and P.dist(cp, my) <= 7 then
+        return true
+      end
+    end
   end
+  return false
+end
+
+P.every("auto", 100, function(t)
   local me = P.me()
   local my = me:getPosition()
   if not my then
     return
   end
-  local hp = P.hpPercent(me)
-  local heals, healRunes, area, single, line, aRunes, sRunes, haste, recov = {}, {}, {}, {}, {}, {}, {}, {}, {}
-  local why = {} -- en guclu haste / saldiri buyusu neden hazir degil
+  local hp, mp = P.hpPercent(me), P.manaPercent()
+  local role = B.myRole() or P.role
+
+  -- haste/kalkan dogrulama
+  if verify and t - verify.at > 1200 then
+    local e = verify.e
+    if state(verify.fn) == false then
+      e.stateMiss = (e.stateMiss or 0) + 1
+      if e.stateMiss >= 3 then
+        e.off, e.offAt, e.stateMiss = "durum", os.time(), 0
+        P.log("Oto: " .. (e.w or "?") .. " etki etmiyor, " .. (cfg.retryMin or 30) .. " dk sonra yeniden", "auto:off")
+      end
+    else
+      e.stateMiss = 0
+    end
+    verify = nil
+  end
+
+  local L = {}
+  local why = {} -- kategori -> en dusuk seviyeli hazir olmayanin sebebi (konsol teshisi)
   for _, e in pairs(B.book) do
-    local ok, reason = ready(e, t)
-    local w0 = e.w or ""
-    if not ok and not e.rune then
-      local kind = (w0:find("^utani") and w0:find("hur")) and "haste"
-        or (e.grp == 1 and not B.notAttack(w0) and not w0:find('"')) and "saldiri"
-        or nil
-      if kind and (not why[kind] or (e.lvl or 0) < (why[kind].lvl or 0)) then
-        why[kind] = { lvl = e.lvl, text = w0 .. ": " .. reason }
-      end
-    end
-    if ok then
-      local w = e.w or ""
-      if e.rune then
-        if e.kind == "heal" or e.grp == 2 then
-          table.insert(healRunes, e)
-        elseif e.kind == "alan" then
-          table.insert(aRunes, e)
-        else
-          table.insert(sRunes, e)
-        end
-      elseif isSelfHeal(e) then
-        table.insert(heals, e)
-      elseif e.grp == 1 and not w:find('"') and not B.notAttack(w) then
-        if e.kind == "alan" then
-          table.insert(area, e)
-        elseif e.kind == "yon" then
-          table.insert(line, e)
-        else
-          table.insert(single, e)
-        end
-      elseif w:find("^utani") and w:find("hur") then
-        table.insert(haste, e)
-      elseif w:find("^utura") then
-        table.insert(recov, e)
+    local cat = category(e)
+    if cat then
+      local ok, reason = ready(e, t)
+      if ok then
+        L[cat] = L[cat] or {}
+        table.insert(L[cat], e)
+      elseif not e.rune and (not why[cat] or (e.lvl or 0) < (why[cat].lvl or 0)) then
+        why[cat] = { lvl = e.lvl, text = (e.w or "?") .. ": " .. reason }
       end
     end
   end
-
-  -- 1) kendi cani
-  if hp < (cfg.healRuneHp or 35) and healRunes[1] and act(healRunes[1], t, me, "heal") then
-    return
+  local function has(cat)
+    return L[cat] ~= nil and #L[cat] > 0
   end
-  if hp < (cfg.healHigh or 80) and #heals > 0 then
-    table.sort(heals, byPower)
-    local e = hp < (cfg.healLow or 50) and heals[1] or heals[#heals]
-    act(e, t, me, "heal")
-    return
-  end
-
-  -- 2) saldiri
   local ctl = P.ctl()
+  local pz = isInPz()
   local att = g_game.getAttackingCreature()
   local tp = att and not att:isDead() and att:getPosition() or nil
-  if ctl.attack ~= false and not isInPz() then
-    if tp and tp.z ~= my.z then
-      tp = nil
+  if tp and tp.z ~= my.z then
+    tp = nil
+  end
+  local near = P.countMonsters(cfg.areaRange or 3)
+  local fight = tp ~= nil or P.countMonsters(5) > 0
+
+  -- 1) esya (kendi araligi)
+  if t - (A.itemAt or -1e9) >= (cfg.itemGap or 1000) then
+    local e, what
+    if hp < (cfg.healRuneHp or 40) and has("healrune") then
+      e, what = best(L.healrune), "heal rune"
+    elseif hp < (cfg.potHp or 50) and has("potheal") then
+      e, what = best(L.potheal), "can potu"
+    elseif mp < (cfg.manaPct or 50) and has("potmana") then
+      e, what = best(L.potmana), "mana"
     end
-    if #area > 0 and P.countMonsters(cfg.areaRange or 3) >= (cfg.areaMin or 3) then
-      table.sort(area, byPower)
-      act(area[1], t, nil, "alan")
+    if e and act(e, t, me, what) then
+      A.itemAt = t
       return
     end
-    if tp then
-      local d = P.dist(my, tp)
-      local clear = sight(my, tp)
-      if
-        #aRunes > 0
-        and d <= (cfg.runeRange or 7)
-        and clear
-        and P.countMonsters(cfg.runeArea or 2, tp) >= (cfg.areaMin or 3)
-      then
-        act(aRunes[1], t, att, "alan rune")
-        return
+  end
+
+  if t - B.lastSay < (cfg.gap or 250) then
+    return
+  end
+
+  -- 2) kendi cani
+  if hp < (cfg.healHigh or 80) and has("heal") then
+    table.sort(L.heal, byPower)
+    act(hp < (cfg.healLow or 50) and L.heal[1] or L.heal[#L.heal], t, me, "heal")
+    return
+  end
+
+  -- 3) magic shield
+  local shieldHp = (cfg.shield or {})[role or ""]
+  if shieldHp and hp < shieldHp and has("shield") and state(hasManaShield) ~= true then
+    act(best(L.shield), t, me, "shield", hasManaShield)
+    return
+  end
+
+  -- 4) haste
+  local hasted = state(hasHaste) == true
+  if not hasted and not hasteRuled and has("haste") then
+    act(best(L.haste), t, me, "haste", hasHaste)
+    return
+  end
+
+  -- 5) taunt (knight): yanimda canavar
+  if ctl.exeta ~= false and not pz and has("taunt") and P.countMonsters(cfg.tauntRange or 2) > 0 then
+    local list = {}
+    for _, e in ipairs(L.taunt) do
+      if not ruled[e.w] then
+        table.insert(list, e)
       end
-      table.sort(single, byPower)
-      for _, e in ipairs(single) do
-        if d <= (e.range or cfg.singleRange or 4) and clear then
-          act(e, t, att, "tek")
-          return
-        end
-      end
-      local ld = lineDir(my, tp)
-      if #line > 0 and ld and d <= 5 then
-        table.sort(line, byPower)
+    end
+    if #list > 0 then
+      act(best(list), t, nil, "taunt")
+      return
+    end
+  end
+
+  -- 6) saldiri: 1 canavar tek hedef, areaMin+ alan
+  if ctl.attack ~= false and not pz then
+    local d = tp and P.dist(my, tp) or 99
+    local clear = tp ~= nil and sight(my, tp)
+    local function tryArea()
+      return has("area") and act(best(L.area), t, nil, "alan")
+    end
+    local function tryLine()
+      local ld = tp and lineDir(my, tp)
+      if has("line") and ld and d <= 5 then
         if me:getDirection() ~= ld then
           g_game.turn(ld)
         end
-        act(line[1], t, att, "yon")
-        return
+        return act(best(L.line), t, att, "dalga")
       end
-      if #sRunes > 0 and d <= (cfg.runeRange or 7) and clear then
-        act(sRunes[1], t, att, "rune")
-        return
+      return false
+    end
+    local function tryAreaRune()
+      return has("arune")
+        and clear
+        and d <= (cfg.runeRange or 7)
+        and P.countMonsters(cfg.runeArea or 2, tp) >= (cfg.areaMin or 2)
+        and act(best(L.arune), t, att, "alan rune")
+    end
+    local function trySingle()
+      if not clear or not has("single") then
+        return false
       end
+      table.sort(L.single, byPower)
+      for _, e in ipairs(L.single) do
+        if d <= (e.range or cfg.singleRange or 4) then
+          return act(e, t, att, "tek")
+        end
+      end
+      return false
+    end
+    local function trySingleRune()
+      return has("srune") and clear and d <= (cfg.runeRange or 7) and act(best(L.srune), t, att, "rune")
+    end
+    -- 1'den fazla canavar (etrafimda ya da hedefin etrafinda) -> alan; tek canavar -> tek hedef
+    local cluster = tp and P.countMonsters(cfg.runeArea or 2, tp) or 0
+    local min = cfg.areaMin or 2
+    if near >= min and tryArea() then
+      return
+    end
+    if (near >= min or cluster >= min) and (tryLine() or tryAreaRune()) then
+      return
+    end
+    if tp and (trySingle() or trySingleRune() or tryLine()) then
+      return
     end
   end
 
-  -- 3) haste / recovery
-  local hasted = false
-  if hasHaste then
-    local ok, res = pcall(hasHaste)
-    hasted = ok and res == true
-  end
-  if #haste > 0 and not hasted then
-    table.sort(haste, byPower)
-    act(haste[1], t, me, "haste")
-    return
-  end
-  if #recov > 0 and (tp or P.countMonsters(5) > 0) then
-    table.sort(recov, byPower)
-    act(recov[1], t, me, "recovery")
-    return
-  end
-  -- teshis (panel): neden bir sey atmiyor
-  local n, off = 0, 0
-  for _, e in pairs(B.book) do
-    n = n + 1
-    if not B.usable(e) then
-      off = off + 1
+  -- 7) buff (savasta)
+  if fight and not pz then
+    local list = {}
+    for _, e in ipairs(L.buff or {}) do
+      local w = e.w
+      local mode = true
+      if w == "utito tempo" then
+        mode = hp >= 60 -- saldiri modu: can iyiyken
+      elseif w:find("^utamo tempo") then
+        mode = hp < 60 -- savunma modu: can dusukken
+      end
+      if not ruled[w] and mode and t - (e._last or -1e9) >= math.max(e.cd or 0, cfg.buffSelfMs or 10000) then
+        table.insert(list, e)
+      end
     end
+    if #list > 0 then
+      act(best(list), t, me, "buff")
+      return
+    end
+    if has("party") and mateNear(my) then
+      for _, e in ipairs(L.party) do
+        if not ruled[e.w] and t - (e._last or -1e9) >= math.max(e.cd or 0, cfg.buffPartyMs or 120000) then
+          act(e, t, me, "takim buff")
+          return
+        end
+      end
+    end
+    if has("recov") then
+      act(best(L.recov), t, me, "recovery")
+      return
+    end
+  end
+
+  -- teshis: panel kisa, ayrinti konsolda
+  local n = 0
+  for _ in pairs(B.book) do
+    n = n + 1
   end
   local extra = ""
   if not hasted and why.haste then
     extra = extra .. " | haste " .. why.haste.text
-  elseif not hasted and #haste == 0 then
-    extra = extra .. " | haste buyusu defterde yok"
+  elseif not hasted and not has("haste") and not hasteRuled then
+    extra = extra .. " | haste buyusu yok"
   end
-  if why.saldiri and #single + #area + #line == 0 then
-    extra = extra .. " | " .. why.saldiri.text
+  for _, k in ipairs({ "single", "area" }) do
+    if why[k] and not has(k) then
+      extra = extra .. " | " .. why[k].text
+    end
   end
   if n == 0 then
     A.idle = "buyu listesi yok (meslek?)"
+  elseif pz then
+    A.idle = "koruma alani (PZ)"
   elseif ctl.attack == false then
     A.idle = "oto saldiri kapali"
-  elseif not tp then
+  elseif not tp and near == 0 then
     A.idle = "hedef yok"
   else
-    A.idle = string.format("hedef %d kare, hazir buyu yok", P.dist(my, tp))
+    A.idle = string.format("hedef %s, hazir buyu yok", tp and (P.dist(my, tp) .. " kare") or "-")
   end
-  -- ayrinti sadece bot konsoluna (panel kisa kalsin)
-  P.log(
-    string.format(
-      "Oto bekliyor: %s (tek %d, alan %d, rune %d, kapali %d)%s",
-      A.idle,
-      #single,
-      #area,
-      #sRunes + #aRunes,
-      off,
-      extra
-    ),
-    "auto:idle",
-    20000
-  )
+  P.log("Oto bekliyor: " .. A.idle .. extra, "auto:idle", 20000)
 end)
 
 P.on("beforeWrite", function(st)

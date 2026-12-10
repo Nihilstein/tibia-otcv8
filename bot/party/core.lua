@@ -221,21 +221,28 @@ P.DEFAULT_CONFIG = {
   -- (bekleme ms, grup saldiri/iyilestirme/destek, tek hedef/alan, mana, hata mesajlari).
   profile = {
     enabled = true,
-    leader = false, -- lider (sen oynuyorsun): ogrenir ama oto saldiri/heal/rune yapmaz
+    leader = true, -- lider de (knight) heal/potion/taunt/saldiri/buff yapar; false = sadece takipciler
     builtin = true, -- meslege gore gomulu Eldervale buyu listesi (54_spelllist)
     askSpells = "", -- "!spells" yazip cevabini okumak icin doldur (varsayilan: gerek yok)
     askDelayMs = 4000,
     healLow = 50, -- bunun altinda en guclu kendi heal'i
     healHigh = 80, -- bunun altinda en ucuz kendi heal'i
-    healRuneHp = 35, -- bunun altinda heal rune (UH/IH)
-    areaMin = 3, -- alan buyusu/rune icin en az canavar
+    healRuneHp = 40, -- bunun altinda heal rune (UH/IH)
+    potHp = 50, -- bunun altinda can potu
+    manaPct = 50, -- mana % bunun altinda mana potu / mana rune
+    itemGap = 1000, -- iki esya (pot/rune) arasi ms
+    shield = { sorcerer = 101, druid = 101, paladin = 30 }, -- utamo vita: can % bunun altindaysa (101 = hep acik)
+    tauntRange = 2, -- knight: bu mesafede canavar varsa exeta
+    buffSelfMs = 10000, -- kendi buff'ini (utito/bless...) savasta en sik bu kadar
+    buffPartyMs = 120000, -- parti buff'i (... mas sio) yakinda uye varken bu kadar
+    areaMin = 2, -- 1 canavar -> tek hedef, areaMin+ canavar -> alan
     areaRange = 3, -- alan buyusu: etrafimdaki canavar mesafesi
     runeArea = 2, -- alan rune: hedefin etrafi
     singleRange = 4, -- tek hedef buyu menzili (sunucu "too far" derse kendisi kisaltir)
     runeRange = 7,
-    gap = 250, -- iki eylem arasi en az ms
+    gap = 250, -- iki buyu arasi en az ms
     retryMin = 30, -- "ogrenilmemis" buyuyu kac dakika sonra yeniden dene
-    -- ek rune'lar: { [itemId] = "tek" | "alan" | "heal" } (varsayilan liste 55_book RUNES)
+    -- ek rune/potion: { [itemId] = "tek" | "alan" | "heal" | "potheal" | "potmana" } (varsayilanlar 55_book RUNES)
     runes = {},
   },
   hotkeys = { mode = "F6", spread = "F7", stop = "F8", buffs = "F9", targetSync = "F10", chain = "F11" },

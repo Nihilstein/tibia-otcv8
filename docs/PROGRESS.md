@@ -42,3 +42,4 @@
 - 5.0.0-f5565b4c (PR #15): Eldervale !spells bicimi (yuzde mana), tek/alan ayrimi canavar hasarindan. Knight + paladin listeleri spec/fixtures.
 - PR #16: takipciler buyu atmiyor: yuzde mana, bildirimsiz custom buyu etkisiz sayilmasi, gevsek "level" eslesmesi, exhausted yagmuru; panelde "bekliyor:" teshisi. Oyunda test bekleniyor.
 - Druid + sorcerer !spells listeleri spec/fixtures (38'er buyu); Wild Growth ve parti buyuleri (*mas sio) oto saldiridan cikarildi.
+- Tam otomatik rotasyon (65_auto yeniden): pot/rune 8.6 id, utamo vita (mage/druid hep, pala %30), haste herkes, knight taunt, 1 canavar tek / 2+ alan, buff (kendine/takima), lider de; 60_spells ve druid heal'i listeden seviye kontrolu. Oyunda test bekleniyor.

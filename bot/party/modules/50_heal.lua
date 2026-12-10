@@ -33,6 +33,14 @@ local function cast(t, text, mana)
   if not P.hasMana(mana) then
     return false
   end
+  local B = P.Book
+  if B then
+    -- meslek listesi: seviyesi yetmeyen / kapali buyu atilmaz (exura sio 18, exura gran mas res 36)
+    local e = B.entry(B.norm(text))
+    if e and ((e.lvl and P.me():getLevel() < e.lvl) or not B.usable(e)) then
+      return false
+    end
+  end
   if P.Book then
     P.Book.say(text) -- defter: bekleme/grup ogrenilir
   else
@@ -52,6 +60,9 @@ P.every("heal", H.interval, function(t)
   end
   if t - lastCast < H.minGap or P.groupCooldown(H.cooldownGroup) then
     return
+  end
+  if P.Book and t - P.Book.lastSay < 250 then
+    return -- oto profil az once buyu soyledi
   end
   if isInPz() then
     return

@@ -351,3 +351,10 @@ Spells for Level 2500
 exori max soulfire - Exori Max Soulfire : 5000
 ]],
 }
+
+-- Listede olmayan ama kullanicinin istedigi standart buyuler (sunucu reddederse kendiliginden kapanir)
+P.SPELL_EXTRA = {
+  paladin = "Spells for Level 14\nutani hur - Haste : 60\nutamo vita - Magic Shield : 50",
+  druid = "Spells for Level 14\nutamo vita - Magic Shield : 50",
+  sorcerer = "Spells for Level 14\nutamo vita - Magic Shield : 50",
+}
