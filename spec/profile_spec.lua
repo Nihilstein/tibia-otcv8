@@ -17,9 +17,7 @@ local LIST = table.concat({
   "  exori vis - Energy Strike : 20",
   "  exori magia - Magia Strike : 50",
   "",
-  "Spells for Level 20",
-  "  exori yalan - Bozuk Buyu : 10",
-  "",
+
   "Spells for Level 30",
   "  exura vita - Ultimate Healing : 160",
   "",
@@ -126,14 +124,34 @@ describe("Oto profil", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("sunucunun tanimadigi kelime 2-3 denemede 'etkisiz' olur, sonra denenmez", function()
+  it("istemci tablosundaki ama sunucuda olmayan kelime 2-3 denemede 'etkisiz' olur; listedeki hic kapanmaz", function()
     world()
+    -- listede degil, istemci tablosundan (standart buyu sanildi), sunucu tanimiyor
+    mage.ctx.Party.Book.importClient(
+      "    ['Yalan'] = {id = 999, words = 'exori yalan', exhaustion = 2000, premium = true, type = 'Instant', "
+        .. "icon = 'x', mana = 10, level = 20, soul = 0, group = {[1] = 2000}, vocations = {1, 5}},"
+    )
     local m = monster(0, -3)
     tank.ctx.g_game.attack(m)
     W:run(30000)
     -- ilk deneme sunucunun bekleme bildirimi gonderdigi bilinmeden olabilir (sayilmaz)
     local n = said(mage, "exori yalan")
-    assert.is_true(n >= 2 and n <= 3, "deneme " .. n)
+    local ye = book()["exori yalan"]
+    assert.is_true(
+      n >= 2 and n <= 3,
+      "deneme "
+        .. n
+        .. " src "
+        .. tostring(ye.src)
+        .. " miss "
+        .. tostring(ye.miss)
+        .. " ok "
+        .. tostring(ye.ok)
+        .. " cd "
+        .. tostring(ye.cd)
+        .. " grp "
+        .. tostring(ye.grp)
+    )
     W:run(10000)
     assert.equal(n, said(mage, "exori yalan"))
     assert.equal("etkisiz", book()["exori yalan"].off)
@@ -188,6 +206,47 @@ describe("Oto profil", function()
     assert.is_true(castsBy(W, "Mage", "exori vis") >= 1)
     assert.are.same({}, W.failures)
   end)
+
+  it(
+    "oyundaki kosullar: mana 0-100 gelir, custom buyu bekleme bildirimi yollamaz, araya 'level' mesaji girer",
+    function()
+      world({
+        spells = {
+          ["utani hur"] = { id = 6, grp = 3, cd = 2000, gcd = 2000, mana = 60, kind = "haste", dur = 5000 },
+          ["exori san"] = { grp = 1, mana = 16, kind = "tek", dmg = 1, nocd = true }, -- custom: bildirim yok
+          ["exori con"] = {
+            id = 111,
+            grp = 1,
+            cd = 6000,
+            gcd = 2000,
+            mana = 20,
+            kind = "tek",
+            dmg = 1,
+            after = "Nihil advanced from Level 500 to Level 501.",
+          },
+        },
+        prep = function()
+          W.spellList = "Spells for Level 14\nutani hur - Haste : 60\n\nSpells for Level 40\n"
+            .. "exori san - Divine Missile : 16\n\nSpells for Level 50\nexori con - Strong Spear : 20"
+          mage.player.mana, mage.player.maxMana = 40, 100 -- yuksek statli OTX: istemciye yuzde
+          mage.player.realMana = 1e6
+        end,
+      })
+      local m = monster(0, -3)
+      tank.ctx.g_game.attack(m)
+      W:run(30000, function()
+        mage.player.mana = 40 -- yuzde sabit kalir (gercek mana cok buyuk)
+      end)
+      assert.is_true(castsBy(W, "Mage", "utani hur") >= 2, "haste")
+      assert.is_true(castsBy(W, "Mage", "exori san") >= 5, "exori san " .. castsBy(W, "Mage", "exori san"))
+      assert.is_nil(book()["exori san"].off)
+      assert.is_nil(book()["exori con"].off)
+      -- level mesajindan sonra da atilir; bosuna "exhausted" denemesi az
+      assert.is_true(castsBy(W, "Mage", "exori con") >= 4, "exori con " .. castsBy(W, "Mage", "exori con"))
+      assert.is_true(said(mage, "exori con") <= castsBy(W, "Mage", "exori con") + 3, "exhausted spam")
+      assert.are.same({}, W.failures)
+    end
+  )
 
   local function fixture(name)
     local f = assert(io.open("spec/fixtures/" .. name))

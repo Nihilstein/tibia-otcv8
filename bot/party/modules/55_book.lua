@@ -19,8 +19,18 @@ P.Book = B
 P.store.book = type(P.store.book) == "table" and P.store.book or {}
 local book = P.store.book
 B.book = book
+-- defter surumu: eski surumun yanlis kapattiklarini (gevsek "level" eslesmesi, bildirimsiz custom buyu
+-- "etkisiz", yuzde manada "mana yok") bir kez temizle; ogrenilen bekleme/grup/tur kalir
+local BOOK_VER = 2
+if P.store.bookVer ~= BOOK_VER then
+  for _, e in pairs(book) do
+    e.off, e.miss, e.needMana = nil, 0, nil
+  end
+  P.store.bookVer = BOOK_VER
+end
 
 local GROUP_NAME = { [1] = "saldiri", [2] = "heal", [3] = "destek" }
+B.DEF_GCD = { [1] = 2000, [2] = 1000, [3] = 2000 } -- standart Tibia grup beklemesi (bildirim gelmezse)
 B.GROUP_NAME = GROUP_NAME
 
 -- Bilinen rune'lar (istemci item id, 10.98+/12.x) -- DOGRULANMADI: Eldervale id'leri farkli olabilir;
@@ -105,7 +115,15 @@ local function addSpell(w, info, src)
     return nil
   end
   local e = B.entry(w, true)
-  e.src = e.src or src
+  if src == "liste" then
+    -- sunucu listesi en guvenilir kaynak: daha once "etkisiz" sanildiysa geri ac
+    e.src = "liste"
+    if e.off == "etkisiz" then
+      e.off, e.miss = nil, 0
+    end
+  else
+    e.src = e.src or src
+  end
   if info.name and info.name ~= "" then
     e.name = info.name
   end
@@ -285,6 +303,11 @@ function B.say(words)
   local e = B.entry(key)
   if e then
     e._last = B.lastSay
+    -- grup bekleme tahmini (bildirim gelmeyen custom buyu icin; bildirim gelirse onu yazar)
+    -- (sadece en az bir kez calistigi gorulen buyu: dogrulanmamis kelime gercek buyuleri bekletmesin)
+    if e.grp and (e.ok or 0) > 0 then
+      B.gcdUntil[e.grp] = math.max(B.gcdUntil[e.grp] or 0, B.lastSay + (e.gcd or B.DEF_GCD[e.grp] or 1000))
+    end
   end
   say(words)
 end
@@ -362,17 +385,20 @@ if onGameEditText then
 end
 
 -- hata mesajlari (TFS/OTX getReturnMessage metinleri)
+-- Kalip tam cumle parcasi: "X advanced to Level 501" gibi alakasiz mesaj buyuyu kapatmasin.
 local FAIL = {
-  { "learn", "ogrenilmemis" },
-  { "vocation", "meslek" },
-  { "magic level", "ml" },
-  { "level", "seviye" },
-  { "enough mana", "mana" },
-  { "on creatures", "hedef" },
-  { "too far", "uzak" },
+  { "need to learn this spell", "ogrenilmemis" },
+  { "vocation cannot use this spell", "meslek" },
+  { "enough magic level", "ml" },
+  { "magic level is too low", "ml" },
+  { "your level is too low", "seviye" },
+  { "do not have enough level", "seviye" },
+  { "not have enough mana", "mana" },
+  { "only use it on creatures", "hedef" },
+  { "only use this rune on creatures", "hedef" },
+  { "target is too far", "uzak" },
   { "out of reach", "uzak" },
-  { "sight", "uzak" },
-  { "exhaust", "bekleme" },
+  { "you are exhausted", "bekleme" },
 }
 P.on("text", function(_, text)
   local l = tostring(text or ""):lower()
@@ -402,6 +428,8 @@ P.on("text", function(_, text)
         e.needMana = me:getMana() + 1
       elseif f[2] == "hedef" then
         e.kind, e.kindLearned = "tek", true
+      elseif f[2] == "bekleme" and e.grp then
+        B.gcdUntil[e.grp] = math.max(B.gcdUntil[e.grp] or 0, P.now() + 1000) -- grup mesgul: bosuna deneme
       elseif f[2] == "uzak" and c.target then
         local d = P.dist(c.my, c.target)
         e.range = math.max(1, math.min(e.range or d, d - 1))
@@ -455,7 +483,13 @@ finish = function(c)
   if c.fail then
     return
   end
-  if c.cd or c.grp then
+  local hasHit = false
+  for _ in pairs(c.hits or {}) do
+    hasHit = true
+  end
+  -- basari kaniti: bekleme bildirimi, mermi, canavar hasari ya da mana dususu
+  -- (custom buyu bildirim yollamayabilir)
+  if c.cd or c.grp or c.missile or hasHit or c.manaDrop then
     e.ok, e.miss = (e.ok or 0) + 1, 0
     if e.off == "etkisiz" then
       e.off = nil
@@ -494,7 +528,8 @@ finish = function(c)
         e.kind, e.kindLearned = "tek", true
       end
     end
-  elseif B.cdSeen and not c.key:find("^#") then
+  elseif B.cdSeen and not c.key:find("^#") and e.src ~= "liste" then
+    -- sunucunun !spells listesindeki buyu gercektir: custom buyu bekleme bildirimi yollamayabilir
     e.miss = (e.miss or 0) + 1
     if e.miss >= 2 then
       e.off = "etkisiz"

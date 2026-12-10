@@ -120,3 +120,13 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Custom buyu adlari kelime kalibina uymaz ("exori fury" alan, "exori gran mas hur" alan). Yakin dovus vurusunda (exori ico) mermi yok: "mermi yok = alan" YANLIS.
 - Cozum: buyuden sonraki 500 ms'de cani dusen canavar sayisi (onCreatureHealthPercentChange): 2+ -> alan oyu, sadece hedef (yaninda baska canavar varken) -> tek oyu, mermi -> 2 tek oyu; 2 oy fark olunca kesinlesir (diger uyelerin vuruslari karisabilir).
 - Test: spec/profile_spec.lua "Eldervale !spells...", "yakin dovus...".
+
+## Takipciler buyu atmiyor (haste dahil) - oto profil
+- Belirti: oyunda takipciler utani hur ve saldiri buyusu atmiyor.
+- Muhtemel sebepler (oyunda log yok, gercekci testle gosterildi):
+  1) Mana 0-100 yuzde geliyor (yuksek statli OTX): `P.hasMana(60)` %40 manada false -> hic atmiyor. Cozum: maxMana <= 100 ise mana kontrolu yok (sunucu "not enough mana" derse needMana ogrenilir).
+  2) Custom buyu bekleme bildirimi yollamiyor -> 2 denemede "etkisiz" -> bir daha atilmiyor. Cozum: !spells listesindekiler hic etkisiz olmaz; basari kaniti mermi/canavar hasari/mana dususu da sayilir.
+  3) Gevsek hata eslesmesi: "advanced to Level 501" buyuyu "seviye" diye kapatiyordu. Cozum: tam cumle parcalari.
+  4) "exhausted" yagmuru: bildirimsiz buyu grup beklemesi bilinmiyordu. Cozum: dogrulanmis buyude standart grup beklemesi (2000/1000/2000), exhausted -> grup 1 sn bekler.
+- Defter surumu (bookVer 2): eski yanlis kapatmalar bir kez temizlenir. Panelde "bekliyor: ..." teshisi.
+- Test: spec/profile_spec.lua "oyundaki kosullar...".

@@ -615,7 +615,8 @@ function M.new(opts)
         fail("You are exhausted.")
         return false
       end
-      if sp.mana and p.mana < sp.mana then
+      -- p.realMana: sunucudaki gercek mana (istemciye 0-100 yuzde gidiyorsa)
+      if sp.mana and (p.realMana or p.mana) < sp.mana then
         fail("You do not have enough mana.")
         return false
       end
@@ -623,14 +624,14 @@ function M.new(opts)
         fail("You can only use it on creatures.")
         return false
       end
-      if sp.mana and sp.mana > 0 then
+      if sp.mana and sp.mana > 0 and not p.realMana then
         local old = p.mana
         p.mana = p.mana - sp.mana
         W:fire(cl, "onManaChange", p, p.mana, p.maxMana, old, p.maxMana)
       end
       cl.spellCd[key] = W.now + (sp.cd or 0)
       cl.spellCd[gkey] = W.now + (sp.gcd or 2000)
-      if W.cdPackets then
+      if W.cdPackets and not sp.nocd then
         if sp.id then
           W:fire(cl, "onSpellCooldown", sp.id, sp.cd or 0)
         end
@@ -661,6 +662,11 @@ function M.new(opts)
         end
       elseif sp.kind == "heal" then
         p.hp = math.min(100, p.hp + (sp.heal or 0))
+      elseif sp.kind == "haste" then
+        cl.hasteUntil = W.now + (sp.dur or 30000)
+      end
+      if sp.after then
+        W:fire(cl, "onTextMessage", 19, sp.after) -- buyu sonrasi alakasiz mesaj
       end
       return true
     end
@@ -731,6 +737,9 @@ function M.new(opts)
     }
     ctx.isInPz = function()
       return false
+    end
+    ctx.hasHaste = function()
+      return (cl.hasteUntil or 0) > W.now
     end
     ctx.isInFight = function()
       return cl.inFight == true
