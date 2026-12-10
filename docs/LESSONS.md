@@ -84,3 +84,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: on konideki takipci yana kacamaz; arkasindaki (koni disi) uye hic kipirdamaz. Ayrica LINE hedefi liderin arkasinda (ulasilamaz) kalinca kacis kosulu (hedef konide) saglanmiyordu.
 - Cozum (eski V4.4.10 yield karsiligi): konideki takipci 300 ms ilerleyemiyorsa hedefe bakmadan cekilir; yan yoksa liderden uzaga (one) kacar. Seritteki (ileri <= frontGuard+3, yan <= 1) uye, arkasindaki uyenin yana kacacak yeri yoksa one kacar (zincir). Acik alanda yan tercih edilir (formasyon bozulmasin).
 - Test: spec/stuck_spec.lua (koridor ters sira, koridorda geri donus, kapi araligi, tussuz).
+
+## Yeni ikon eklenince ekran ikonlari ust uste biniyor
+- Belirti: guncelleme sonrasi alttaki ikonlar (HEDEF/BUFF/EXETA/NPC/LOOT/GEZ) birbirine giriyor, biri gorunmuyor.
+- Sebep: vBot `addIcon` (functions/icon.lua) ilk yeri `storage._icons[id]`'ye yazar ve sonraki x/y varsayilanlarini yok sayar. Eski ikonlar eski dizilimde kalir, yeniler yeni dizilime gore konur.
+- Cozum: 92_icons ikon seti + boyuttan bir imza (`storage.partyIconLayout`) tutar; imza degisince `storage._icons.party_*` silinir, yeni dizilim uygulanir. Ayni sette Ctrl+surukle ile tasinan yer korunur.
+- Test: spec/icons_spec.lua "yeni ikon eklenince eski kayitli yerler sifirlanir...".

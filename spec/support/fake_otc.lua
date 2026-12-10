@@ -574,8 +574,16 @@ function M.new(opts)
     })
     -- addIcon: tiklama ve yazi/renk kaydi (testler icin)
     cl.icons = {}
+    -- icon.lua: ilk yer storage._icons[id]'de kalici; sonraki varsayilanlar yok sayilir
     ctx.addIcon = function(id, iconOpts, cb)
-      local w = { id = id, opts = iconOpts, cb = cb }
+      local st = ctx.storage
+      st._icons = type(st._icons) == "table" and st._icons or {}
+      st._icons[id] = type(st._icons[id]) == "table" and st._icons[id] or {}
+      local conf = st._icons[id]
+      if type(conf.x) ~= "number" and type(conf.y) ~= "number" then
+        conf.x, conf.y = iconOpts.x, iconOpts.y
+      end
+      local w = { id = id, opts = iconOpts, cb = cb, x = conf.x, y = conf.y }
       w.text = {
         setText = function(_, t)
           w.label = t
