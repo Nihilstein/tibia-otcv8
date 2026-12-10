@@ -18,7 +18,7 @@ describe("core uc durumlar", function()
     W:boot(cl)
     W:run(300)
     assert.are.same({}, W.failures)
-    assert.equal("Tank", cl.ctx.Party.cfg.leader)
+    assert.equal("", cl.ctx.Party.cfg.leader) -- varsayilan: isimler oyun icinden girilir
     local warned = false
     for _, l in ipairs(W.logs) do
       warned = warned or (l:find("JSON hatasi", 1, true) ~= nil)

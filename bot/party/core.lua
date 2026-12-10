@@ -22,12 +22,13 @@ P.DIRS = {
 -- Varsayilan config (party/config.json bunun uzerine yazilir; eksik anahtarlar buradan gelir)
 --------------------------------------------------------------------------
 P.DEFAULT_CONFIG = {
-  leader = "Tank",
+  -- isimler oyun icinden: Party sekmesi > Parti kurulumu > "Bu karakteri ekle" (her clientta bir kez)
+  leader = "",
   members = {
-    { name = "Tank", role = "knight" },
-    { name = "Support", role = "druid" },
-    { name = "Nihilstein", role = "paladin" },
-    { name = "Mage", role = "sorcerer" },
+    { name = "", role = "knight" },
+    { name = "", role = "druid" },
+    { name = "", role = "paladin" },
+    { name = "", role = "sorcerer" },
   },
   targetCaller = "", -- bos = lider
   -- Karakter ozel: chars.<karakter adi> = { herhangi bir ayar } -> sadece o karakter icin gecerli.
@@ -484,7 +485,11 @@ end
 P.callerKey = P.key((P.cfg.targetCaller ~= "" and P.cfg.targetCaller) or P.cfg.leader)
 
 if not P.isMember then
-  P.warn("'" .. P.myName .. "' config.json members listesinde yok - sadece panel aktif", "notmember", 60000)
+  P.warn(
+    "'" .. P.myName .. "' partide degil -> Party sekmesi > Parti kurulumu > 'Bu karakteri ekle'",
+    "notmember",
+    60000
+  )
 end
 
 -- Kalici durum (karakter bazli; ayni profil dosyasini paylasan clientlar karismaz)

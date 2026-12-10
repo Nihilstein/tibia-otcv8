@@ -125,6 +125,9 @@ function M.new(opts)
   function Creature:getLevel()
     return self.level
   end
+  function Creature:getVocation()
+    return self.voc or 0
+  end
   function Creature:getShield()
     return self.shield
   end
@@ -467,9 +470,14 @@ function M.new(opts)
       return cl.inFight == true
     end
     ctx.setDefaultTab = function() end
-    local widget = setmetatable({}, {
+    -- her alan/metod ayni sahte widget'i doner (widget.right:setText(...) gibi zincirler icin)
+    local widget
+    widget = setmetatable({}, {
       __index = function()
-        return function() end
+        return widget
+      end,
+      __call = function()
+        return widget
       end,
     })
     ctx.UI = setmetatable({}, {
