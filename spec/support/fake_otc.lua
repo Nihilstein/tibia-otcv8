@@ -37,6 +37,8 @@ function M.new(opts)
     httpLog = {}, -- istenen url'ler (sorgu haric)
     httpDelay = 100,
     later = {},
+    items = {}, -- items[pk] = { id, ... } yerdeki esyalar
+    picked = {},
     remoteUrl = "https://raw.githubusercontent.com/Nihilstein/tibia-otcv8/main/bot/",
   }
   W.tmp = os.tmpname()
@@ -176,6 +178,10 @@ function M.new(opts)
       np = { x = st.x, y = st.y, z = st.z }
     end
     c.pos, c.lastWalkDir, c.stepEnd = np, d, self.now + 200
+    if c.kind == "player" and self.items[pk(np)] then
+      self.items[pk(np)] = nil -- Eldervale Box/Orb: ustune basinca alinir
+      table.insert(self.picked, { by = c.name, at = pk(np) })
+    end
     self:moved(c, old)
     local tp = self.portals[pk(np)]
     if tp then
@@ -430,6 +436,17 @@ function M.new(opts)
           end,
           getTopUseThing = function()
             return nil
+          end,
+          getItems = function()
+            local r = {}
+            for _, id in ipairs(W.items[pk(p)] or {}) do
+              table.insert(r, {
+                getId = function()
+                  return id
+                end,
+              })
+            end
+            return r
           end,
           getGround = function()
             return nil

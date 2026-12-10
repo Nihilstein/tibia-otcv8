@@ -14,7 +14,7 @@ describe("ekran ikonlari", function()
     W:cleanup()
   end)
 
-  it("sadece liderde 9 ikon, alt kenarda ve ortada", function()
+  it("sadece liderde 10 ikon, alt kenarda ve ortada", function()
     local n = 0
     for _, w in pairs(tank.icons) do
       n = n + 1
@@ -22,7 +22,7 @@ describe("ekran ikonlari", function()
       assert.is_true(w.opts.x > 0.2 and w.opts.x < 0.8)
       assert.is_false(w.opts.switchable)
     end
-    assert.equal(9, n)
+    assert.equal(10, n)
     assert.equal(38, tank.icons.party_mode.width) -- varsayilandan (50) kucuk
     assert.equal(38, tank.icons.party_mode.height)
     assert.equal("verdana-9px", tank.icons.party_mode.font)

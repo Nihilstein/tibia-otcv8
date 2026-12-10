@@ -34,3 +34,4 @@
 - 5.0.0-277e789b (PR #7): updater sha'li adres (CDN 5 dk eski manifest sorunu).
 - Oyunda dogrulandi: 277e789b ile portal takibi calisiyor (Tank -> Nihilstein); updater sha'li adresle aninda guncellendi.
 - 5.0.0-489a300f (PR #8): NPC senkronu (70_npc): lider NPC konusmasi takipcilerde tekrarlanir, cevaplar lider panelinde. Oyunda test bekleniyor.
+- 5.0.0-7203ac0a (PR #9): Box/Orb toplama (75_pickup, once Tank sonra en yakin takipci), koridorda zincirleme yer acma. Oyunda test bekleniyor.
