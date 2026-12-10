@@ -282,8 +282,8 @@ end
 
 ------------------------------------------------------------ zamanlayici
 -- tum clientler: diskteki surum degisince yeniden yukle (dosyalar ortak klasorde)
-local nextAuto = g_clock.millis() + U.firstDelay
-local nextDisk = g_clock.millis() + 3000
+local nextAuto = now + U.firstDelay
+local nextDisk = now + 3000
 macro(500, function()
   if U.reloading then
     return

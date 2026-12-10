@@ -208,7 +208,7 @@ local function fill(dst, src)
 end
 
 function P.now()
-  return g_clock.millis()
+  return now -- context.now: executor.lua:149 ve her tikte :173 (g_clock sandbox'ta yok)
 end
 function P.me()
   return g_game.getLocalPlayer()

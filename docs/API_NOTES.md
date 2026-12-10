@@ -27,7 +27,6 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 <!-- API-TABLE -->
 | API | Kaynak (dosya:satir) |
 |---|---|
-| `g_clock.millis` | `otcv8-dev/src/framework/luafunctions.cpp:172` |
 | `g_game.attack` | `otcv8-dev/src/client/luafunctions_client.cpp:228` |
 | `g_game.autoWalk` | `otcv8-dev/src/client/luafunctions_client.cpp:210` |
 | `g_game.getAttackingCreature` | `otcv8-dev/src/client/luafunctions_client.cpp:304` |

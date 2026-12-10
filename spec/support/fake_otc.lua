@@ -234,10 +234,7 @@ function M.new(opts)
       "pcall",
       "setmetatable",
       "assert",
-      "next",
-      "unpack",
-      "select",
-      "error",
+      "error", -- asagida logger ile ezilir (context.error)
     }) do
       ctx[k] = _G[k]
     end
@@ -323,14 +320,7 @@ function M.new(opts)
         return r
       end,
     }
-    ctx.g_clock = {
-      millis = function()
-        return W.now
-      end,
-      realMillis = function()
-        return W.now
-      end,
-    }
+    -- g_clock sandbox'ta YOK (executor.lua:115-128); zaman icin `now` kullanilir
     cl.groupCd = {}
     ctx.modules = {
       game_cooldown = {

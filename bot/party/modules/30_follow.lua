@@ -44,9 +44,10 @@ function F.markUnsafe(pos)
     return
   end
   if unsafeCount > 600 then -- tasmasin
-    local kk = next(unsafe)
-    if kk then
+    -- `next` sandbox'ta yok (executor.lua:80-100): ilk anahtari pairs ile al
+    for kk in pairs(unsafe) do -- luacheck: ignore 512
       unsafe[kk] = nil
+      break
     end
   else
     unsafeCount = unsafeCount + 1

@@ -41,3 +41,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: capraz tusla karakter donmez (onTurn yok); takipciler "on"u liderin baktigi yonden hesapliyordu.
 - Cozum: lider `onKeyDown/onKeyPress` ile yurume tusunun yonunu `state.intent` olarak yayinlar (WASD sadece chat kapaliyken); takipciler 800 ms boyunca bu yonu "on" sayar, durma yeri/yana cekilme buna gore (`bot/party/modules/30_follow.lua`).
 - Test: `spec/formation_spec.lua` "capraz geriye" (tus bilgisi olmadan lider engel 150 -> kirmizi; simdi <=30).
+
+### g_clock / next / unpack / select bot icinde nil
+- Belirti: oyunda `[string "party/core.lua"]:210: attempt to index global 'g_clock' (a nil value)`; kontroller yesildi.
+- Sebep: sandbox sadece `executor.lua:80-128`'de `context`'e konan degerleri verir (g_* olarak yalniz g_resources/g_game/g_map/g_ui/g_sounds/g_window/g_mouse/g_keyboard/g_things/g_settings + kismi g_platform; Lua'dan next/unpack/select/rawget YOK). Tip/luacheck listesi ve sahte istemci tum C++ globallerinden uretilmisti.
+- Cozum: zaman icin `now` (executor.lua:149/173); `next` yerine `pairs`+break. `scripts/gen-types.py` artik sadece sandbox'a verilenleri uretir ve `bot/` icin `stds.otcv8_sandbox` yazar; sahte istemci `g_clock/next/unpack/select` vermez.
+- Test: tum busted testleri `g_clock`'suz sahte istemcide (once 42 kirmizi); gecici `next/select/g_clock` ornegi luacheck W113.
