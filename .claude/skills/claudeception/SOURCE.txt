@@ -1,0 +1,1 @@
+Kaynak: https://github.com/blader/Claudeception @ 62dbb91d1183a866b5cf40079265c825b2695843 (MIT). SKILL.md + resources; her mesaja ek yapan activator hook bilerek eklenmedi (token).

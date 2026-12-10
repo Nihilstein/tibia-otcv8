@@ -1,0 +1,21 @@
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  lua:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/otc-tools
+          key: otc-tools-${{ hashFiles('scripts/versions.env') }}
+      - name: Kurulum
+        run: scripts/setup-cloud.sh
+      - name: Kontrol (StyLua + luacheck + LuaLS + busted)
+        run: scripts/check.sh
+      - name: API dogrulama (sabit OTCv8 kaynaklari)
+        run: scripts/fetch-refs.sh && python3 scripts/verify-api.py

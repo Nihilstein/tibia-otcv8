@@ -1,0 +1,685 @@
+-- Sahte OTCv8 bot sandbox'i + basit dunya + SAHTE SAAT.
+-- Gercek bot dosyalarini (bot/) gecici bir /bot/<cfg>/ klasorune kopyalar, her client icin ayri
+-- sandbox (context) kurar; dosya senkronu gercek dosya sistemiyle calisir.
+--   local W = require("spec.support.fake_otc").new()
+--   local tank = W:client("Tank", {x=50,y=50,z=7}); W:bootAll(); W:run(2000)
+local dkjson = require("dkjson")
+
+local M = {}
+
+local DIRS = { [0] = { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 }, { 1, -1 }, { 1, 1 }, { -1, 1 }, { -1, -1 } }
+local function pk(p)
+  return p.x .. "," .. p.y .. "," .. p.z
+end
+local function off(p, d)
+  return { x = p.x + DIRS[d][1], y = p.y + DIRS[d][2], z = p.z }
+end
+local function dist(a, b)
+  return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y))
+end
+M.dist, M.pk = dist, pk
+
+local ROOT = os.getenv("OTC_ROOT") or "."
+
+function M.new(opts)
+  opts = opts or {}
+  local W = {
+    now = opts.start or 100000,
+    blocked = {},
+    stairs = {}, -- merdiven/delik: minimap 210 + pathable degil
+    portals = {}, -- portal/forcefield: minimap rengi YOK + pathable degil
+    creatures = {},
+    nextId = 1000,
+    clients = {},
+    failures = {},
+    logs = {},
+    http = {}, -- bekleyen HTTP.get istekleri
+    httpLog = {}, -- istenen url'ler (sorgu haric)
+    httpDelay = 100,
+    remoteUrl = "https://raw.githubusercontent.com/Nihilstein/tibia-otcv8/main/bot/",
+  }
+  W.tmp = os.tmpname()
+  os.remove(W.tmp)
+  os.execute("mkdir -p " .. W.tmp .. "/bot/cfg && cp -r " .. ROOT .. "/bot/. " .. W.tmp .. "/bot/cfg/")
+  os.execute("rm -rf " .. W.tmp .. "/bot/cfg/party/sync " .. W.tmp .. "/bot/cfg/party/config.json")
+  if opts.config then
+    os.execute("mkdir -p " .. W.tmp .. "/bot/cfg/party")
+    local f = assert(io.open(W.tmp .. "/bot/cfg/party/config.json", "w"))
+    f:write(type(opts.config) == "string" and opts.config or dkjson.encode(opts.config))
+    f:close()
+  end
+
+  ------------------------------------------------------------ dunya
+  local function creatureAt(p)
+    for _, c in pairs(W.creatures) do
+      if not c.dead and c.pos.x == p.x and c.pos.y == p.y and c.pos.z == p.z then
+        return c
+      end
+    end
+  end
+  local function walkable(p)
+    return p.x > 0 and p.y > 0 and p.x < 200 and p.y < 200 and not W.blocked[pk(p)]
+  end
+  W.creatureAt, W.walkable = creatureAt, walkable
+
+  local Creature = {}
+  Creature.__index = Creature
+  function W:creature(name, pos, kind)
+    self.nextId = self.nextId + 1
+    local c = setmetatable({
+      id = self.nextId,
+      name = name,
+      pos = pos,
+      dir = 2,
+      hp = 100,
+      kind = kind or "monster",
+      shield = 0,
+      mana = 1000,
+      maxMana = 1000,
+      level = 500,
+      queue = {},
+      stepEnd = 0,
+    }, Creature)
+    self.creatures[c.id] = c
+    return c
+  end
+  function Creature:getId()
+    return self.id
+  end
+  function Creature:getName()
+    return self.name
+  end
+  function Creature:getPosition()
+    return { x = self.pos.x, y = self.pos.y, z = self.pos.z }
+  end
+  function Creature:getDirection()
+    return self.dir
+  end
+  function Creature:isPlayer()
+    return self.kind == "player"
+  end
+  function Creature:isMonster()
+    return self.kind == "monster"
+  end
+  function Creature:isDead()
+    return self.dead == true
+  end
+  function Creature:isRemoved()
+    return self.dead == true
+  end
+  function Creature:getHealthPercent()
+    return self.hp
+  end
+  function Creature:getHealth()
+    return self.hp
+  end
+  function Creature:getMaxHealth()
+    return 100
+  end
+  function Creature:getMana()
+    return self.mana
+  end
+  function Creature:getMaxMana()
+    return self.maxMana
+  end
+  function Creature:getLevel()
+    return self.level
+  end
+  function Creature:getShield()
+    return self.shield
+  end
+  function Creature:isWalking()
+    return W.now < self.stepEnd
+  end
+  function Creature:isAutoWalking()
+    return #self.queue > 0
+  end
+  function Creature:stopAutoWalk()
+    self.queue = {}
+  end
+
+  function W:fire(cl, name, ...)
+    for _, fn in ipairs(cl.cb[name] or {}) do
+      local ok, err = pcall(fn, ...)
+      if not ok then
+        table.insert(self.failures, cl.name .. " callback " .. name .. ": " .. tostring(err))
+      end
+    end
+  end
+  function W:fireAll(name, ...)
+    for _, cl in ipairs(self.clients) do
+      self:fire(cl, name, ...)
+    end
+  end
+
+  -- adim at; herkese bildir (merdiven: hedef kata isinlar)
+  function W:step(c, d)
+    local np = off(c.pos, d)
+    if d <= 3 then
+      c.dir = d -- engellense de doner
+    end
+    if not walkable(np) or creatureAt(np) then
+      return false
+    end
+    c.dir = d -- OTC creature.cpp:336 setDirection(m_lastStepDirection): capraz adimda da
+    local old = c.pos
+    local st = self.stairs[pk(np)] or self.portals[pk(np)]
+    if st then
+      np = { x = st.x, y = st.y, z = st.z }
+    end
+    c.pos, c.lastWalkDir, c.stepEnd = np, d, self.now + 200
+    for _, cl in ipairs(self.clients) do
+      if cl.player == c then
+        self:fire(cl, "onPlayerPositionChange", c:getPosition(), old)
+      end
+      self:fire(cl, "onCreaturePositionChange", c, c:getPosition(), old)
+    end
+    return true
+  end
+
+  -- BFS yol bulma (8 yon), findPath parametrelerinin bir kismi
+  local function bfs(from, to, maxDist, params)
+    params = params or {}
+    local prec = params.precision or 0
+    local function goal(p)
+      return p.z == to.z and dist(p, to) <= prec and (prec > 0 or (p.x == to.x and p.y == to.y))
+    end
+    local q, head, prev = { from }, 1, { [pk(from)] = false }
+    while q[head] do
+      local p = q[head]
+      head = head + 1
+      if goal(p) and head > 2 then
+        local dirs, k = {}, pk(p)
+        while prev[k] do
+          table.insert(dirs, 1, prev[k].d)
+          k = prev[k].k
+        end
+        return dirs
+      end
+      for d = 0, 7 do
+        local np = off(p, d)
+        local k = pk(np)
+        if
+          prev[k] == nil
+          and dist(np, from) <= maxDist
+          and walkable(np)
+          -- map.cpp findEveryPath: merdiven (renk 210-213) ignoreStairs yoksa, pathable olmayan
+          -- ignoreNonPathable yoksa yasak; hedef karenin kendisi haric
+          and not (W.stairs[k] and not params.ignoreStairs and k ~= pk(to))
+          and not ((W.stairs[k] or W.portals[k]) and not params.ignoreNonPathable and k ~= pk(to))
+          and (params.ignoreCreatures or not creatureAt(np) or (goal(np) and prec > 0))
+        then
+          prev[k] = { k = pk(p), d = d }
+          table.insert(q, np)
+        end
+      end
+    end
+    return nil
+  end
+
+  ------------------------------------------------------------ client sandbox
+  function W:client(name, pos, o)
+    o = o or {}
+    local cl = { name = name, cb = {}, macros = {}, said = {}, attacked = nil, chase = 1, autowalks = 0 }
+    cl.player = self:creature(name, pos, "player")
+    cl.loggedIn = o.loggedIn ~= false
+    local ctx = {}
+    cl.ctx = ctx
+    for _, k in ipairs({
+      "pairs",
+      "ipairs",
+      "tostring",
+      "tonumber",
+      "type",
+      "pcall",
+      "setmetatable",
+      "assert",
+      "error", -- asagida logger ile ezilir (context.error)
+    }) do
+      ctx[k] = _G[k]
+    end
+    ctx.math, ctx.table, ctx.string, ctx.bit = math, table, string, rawget(_G, "bit")
+    ctx.os = {
+      time = function()
+        return math.floor(W.now / 1000)
+      end,
+      clock = os.clock,
+      date = os.date,
+      difftime = os.difftime,
+    }
+    ctx.print = function() end
+    ctx.info = function(t)
+      table.insert(W.logs, name .. " INFO " .. t)
+    end
+    ctx.warn = function(t)
+      table.insert(W.logs, name .. " WARN " .. t)
+      if not o.allowWarn then
+        table.insert(W.failures, name .. " WARN " .. t)
+      end
+    end
+    ctx.error = function(t)
+      table.insert(W.failures, name .. " ERROR " .. tostring(t))
+    end
+    ctx.json = {
+      encode = function(v, i)
+        return dkjson.encode(v, { indent = i ~= nil })
+      end,
+      decode = function(s)
+        local v, _, err = dkjson.decode(s)
+        if err then
+          error(err)
+        end
+        return v
+      end,
+    }
+    ctx.configDir = "/bot/cfg"
+    ctx.storage = o.storage or { _macros = {} }
+    ctx.player = cl.player
+    ctx.now = W.now
+    local function fsPath(p)
+      return W.tmp .. p
+    end
+    ctx.g_resources = {
+      fileExists = function(p)
+        local f = io.open(fsPath(p))
+        if f then
+          f:close()
+          return true
+        end
+        return false
+      end,
+      directoryExists = function(p)
+        local r = os.execute("test -d '" .. fsPath(p) .. "'")
+        return r == 0 or r == true
+      end,
+      makeDir = function(p)
+        os.execute("mkdir -p '" .. fsPath(p) .. "'")
+        return true
+      end,
+      readFileContents = function(p)
+        local f = assert(io.open(fsPath(p)))
+        local s = f:read("*a")
+        f:close()
+        return s
+      end,
+      writeFileContents = function(p, s)
+        local f = assert(io.open(fsPath(p), "w"))
+        f:write(s)
+        f:close()
+        return true
+      end,
+      deleteFile = function(p)
+        return os.remove(fsPath(p)) ~= nil
+      end,
+      listDirectoryFiles = function(p)
+        local r, h = {}, io.popen("ls '" .. fsPath(p) .. "' 2>/dev/null")
+        for l in h:lines() do
+          table.insert(r, l)
+        end
+        h:close()
+        return r
+      end,
+    }
+    -- g_clock sandbox'ta YOK (executor.lua:115-128); zaman icin `now` kullanilir
+    cl.groupCd = {}
+    ctx.modules = {
+      game_cooldown = {
+        isGroupCooldownIconActive = function(g)
+          return (cl.groupCd[g] or 0) > W.now
+        end,
+      },
+    }
+    ctx.g_game = {
+      getLocalPlayer = function()
+        return cl.loggedIn and cl.player or nil
+      end,
+      isOnline = function()
+        return cl.loggedIn
+      end,
+      getAttackingCreature = function()
+        return cl.attacked
+      end,
+      attack = function(c)
+        cl.attacked = c
+      end,
+      partyInvite = function(id)
+        local c = W.creatures[id]
+        if c then
+          c.invitedBy = cl.player
+        end
+      end,
+      partyJoin = function(id)
+        cl.player.shield = 3
+        local l = W.creatures[id]
+        if l.shield == 0 then
+          l.shield = 4
+        end
+      end,
+      partyShareExperience = function()
+        cl.player.shield = 6
+      end,
+      getChaseMode = function()
+        return cl.chase
+      end,
+      setChaseMode = function(m)
+        cl.chase = m
+      end,
+      autoWalk = function(dirs)
+        cl.player.queue = {}
+        for i, d in ipairs(dirs) do
+          cl.player.queue[i] = d
+        end
+        cl.autowalks = cl.autowalks + 1
+      end,
+      stop = function()
+        cl.player.queue = {}
+      end,
+      use = function() end,
+      useWith = function() end,
+      getLastWalkDir = function()
+        return cl.player.lastWalkDir
+      end,
+    }
+    -- bu clientin gozunden creature: lider beni davet ettiyse kalkani 1 (WhiteYellow) gorunur
+    local function viewOf(c)
+      if cl.player.invitedBy == c and cl.player.shield == 0 then
+        return setmetatable({
+          getShield = function()
+            return 1
+          end,
+        }, {
+          __index = function(_, k)
+            return function(_, ...)
+              return c[k](c, ...)
+            end
+          end,
+        })
+      end
+      return c
+    end
+    ctx.g_map = {
+      getTile = function(p)
+        return {
+          isWalkable = function(_, ignoreCreatures)
+            return walkable(p) and (ignoreCreatures or not creatureAt(p))
+          end,
+          isPathable = function()
+            return not (W.stairs[pk(p)] or W.portals[pk(p)])
+          end,
+          getCreatures = function()
+            local c = creatureAt(p)
+            return c and { c } or {}
+          end,
+          hasCreature = function()
+            return creatureAt(p) ~= nil
+          end,
+          getTopUseThing = function()
+            return nil
+          end,
+          getGround = function()
+            return nil
+          end,
+        }
+      end,
+      getCreatureById = function(id)
+        local c = W.creatures[id]
+        return c and viewOf(c)
+      end,
+      getSpectators = function(p)
+        local r = {}
+        for _, c in pairs(W.creatures) do
+          if c.pos.z == p.z and dist(c.pos, p) <= 8 then
+            table.insert(r, c)
+          end
+        end
+        return r
+      end,
+      getMinimapColor = function(p)
+        return W.stairs[pk(p)] and 210 or 0
+      end,
+    }
+    ctx.findPath = function(a, b, m, prm)
+      return bfs(a, b, m, prm)
+    end
+    ctx.findItem = function()
+      return nil
+    end
+    ctx.getPlayerByName = function(n)
+      for _, c in pairs(W.creatures) do
+        if c.kind == "player" and c.name:lower() == n:lower() and c.pos.z == cl.player.pos.z then
+          return viewOf(c)
+        end
+      end
+    end
+    ctx.walk = function(d)
+      if not cl.player:isWalking() then
+        cl.player.queue = {}
+        W:step(cl.player, d)
+      end
+    end
+    ctx.say = function(t)
+      table.insert(cl.said, { t = W.now, text = t })
+    end
+    ctx.isInPz = function()
+      return false
+    end
+    ctx.isInFight = function()
+      return cl.inFight == true
+    end
+    ctx.setDefaultTab = function() end
+    local widget = setmetatable({}, {
+      __index = function()
+        return function() end
+      end,
+    })
+    ctx.UI = setmetatable({}, {
+      __index = function()
+        return function()
+          return widget
+        end
+      end,
+    })
+    ctx.hotkey = function(k, fn)
+      cl.hotkeys = cl.hotkeys or {}
+      cl.hotkeys[k] = fn
+    end
+    ctx.macro = function(ms, n, fn)
+      if type(n) == "function" then
+        fn = n
+      end
+      local m = { ms = math.max(50, ms), fn = fn, last = 0, on = true }
+      m.setOn = function()
+        m.on = true
+      end
+      m.isOn = function()
+        return m.on
+      end
+      table.insert(cl.macros, m)
+      return m
+    end
+    for _, ev in ipairs({
+      "onPlayerPositionChange",
+      "onCreaturePositionChange",
+      "onCreatureHealthPercentChange",
+      "onTextMessage",
+      "onTalk",
+      "onUse",
+      "onUseWith",
+      "onTurn",
+      "onKeyDown",
+      "onKeyPress",
+    }) do
+      ctx[ev] = function(fn)
+        cl.cb[ev] = cl.cb[ev] or {}
+        table.insert(cl.cb[ev], fn)
+      end
+    end
+    ctx.HTTP = {
+      get = function(url, cb)
+        table.insert(W.http, { at = W.now + W.httpDelay, url = url, cb = cb })
+        return #W.http
+      end,
+    }
+    cl.reloads = 0
+    ctx.reload = function()
+      cl.reloads = cl.reloads + 1
+      cl.macros, cl.cb = {}, {}
+      W:boot(cl)
+    end
+    ctx.dofile = function(rel)
+      local f = assert(io.open(W.tmp .. "/bot/cfg/" .. rel))
+      local code = f:read("*a")
+      f:close()
+      local chunk = assert(loadstring(code, rel))
+      setfenv(chunk, ctx)
+      return chunk()
+    end
+    table.insert(self.clients, cl)
+    return cl
+  end
+
+  function W:boot(cl)
+    local ok, err = pcall(cl.ctx.dofile, "party_controller.lua")
+    if not ok then
+      table.insert(self.failures, cl.name .. " boot: " .. tostring(err))
+    end
+  end
+  function W:bootAll()
+    for _, cl in ipairs(self.clients) do
+      self:boot(cl)
+    end
+  end
+
+  ------------------------------------------------------------ sahte uzak sunucu (online guncelleme)
+  local function djb2(str)
+    local h = 5381
+    for i = 1, #str do
+      h = (h * 33 + str:byte(i)) % 4294967296
+    end
+    return h
+  end
+  W.djb2 = djb2
+  local function readAll(path)
+    local f = io.open(path, "rb")
+    if not f then
+      return nil
+    end
+    local d = f:read("*a")
+    f:close()
+    return d
+  end
+  W.readAll = readAll
+  local function writeAll(path, d)
+    os.execute("mkdir -p '" .. path:match("^(.*)/[^/]+$") .. "'")
+    local f = assert(io.open(path, "wb"))
+    f:write(d)
+    f:close()
+  end
+  -- uzak sunucuyu repo'daki bot/ ile baslat (manifest dahil)
+  function W:serve()
+    self.remoteDir = self.tmp .. "/remote"
+    os.execute("mkdir -p " .. self.remoteDir .. " && cp -r " .. ROOT .. "/bot/. " .. self.remoteDir .. "/")
+    os.execute("rm -rf " .. self.remoteDir .. "/party/sync " .. self.remoteDir .. "/party/config.json")
+  end
+  -- uzakta dosya degistir/ekle (false = sil) ve manifest'i yeniden uret
+  function W:publish(changes, version)
+    for rel, data in pairs(changes) do
+      if data == false then
+        os.remove(self.remoteDir .. "/" .. rel)
+      else
+        writeAll(self.remoteDir .. "/" .. rel, data)
+      end
+    end
+    local files = {}
+    local h = io.popen(
+      "cd '" .. self.remoteDir .. "' && find . -type f \\( -name '*.lua' -o -name '*.otui' -o -name '*.txt' \\)"
+    )
+    for l in h:lines() do
+      local rel = l:sub(3)
+      if not rel:find("^party/sync/") and not rel:find("^party/backup/") then
+        local d = readAll(self.remoteDir .. "/" .. rel)
+        files[rel] = { h = djb2(d), n = #d }
+      end
+    end
+    h:close()
+    self.remoteVersion = version or ("test-" .. tostring(self.now))
+    writeAll(self.remoteDir .. "/party/manifest.json", dkjson.encode({ version = self.remoteVersion, files = files }))
+  end
+  local function respond(req)
+    local path = req.url:gsub("%?.*$", "")
+    table.insert(W.httpLog, path)
+    if not W.remoteDir or path:sub(1, #W.remoteUrl) ~= W.remoteUrl then
+      return req.cb(nil, "offline")
+    end
+    local rel = path:sub(#W.remoteUrl + 1)
+    local d = (W.corrupt and W.corrupt[rel]) or readAll(W.remoteDir .. "/" .. rel)
+    if not d then
+      if W.http404AsError then -- gercek istemci (ekran goruntusu): hata metni
+        return req.cb("", "Invalid http status code (404)")
+      end
+      return req.cb("404: Not Found", nil) -- govde olarak 404
+    end
+    req.cb(d, nil)
+  end
+
+  -- sahte saat: 10 ms adimlarla ilerle, yuruyus kuyruklari + macro'lar
+  function W:run(ms, each)
+    local stop = self.now + ms
+    while self.now < stop do
+      self.now = self.now + 10
+      for _, c in pairs(self.creatures) do
+        if #c.queue > 0 and self.now >= c.stepEnd then
+          local d = table.remove(c.queue, 1)
+          if not self:step(c, d) then
+            c.queue = {}
+          end
+        end
+      end
+      local due = {}
+      for i = #self.http, 1, -1 do
+        if self.http[i].at <= self.now then
+          table.insert(due, 1, table.remove(self.http, i))
+        end
+      end
+      for _, req in ipairs(due) do
+        local ok, err = pcall(respond, req)
+        if not ok then
+          table.insert(self.failures, "http callback: " .. tostring(err))
+        end
+      end
+      for _, cl in ipairs(self.clients) do
+        cl.ctx.now = self.now
+        for _, m in ipairs(cl.macros) do
+          if m.on and self.now - m.last >= m.ms then
+            m.last = self.now
+            local ok, err = pcall(m.fn, m)
+            if not ok then
+              table.insert(self.failures, cl.name .. " macro: " .. tostring(err))
+            end
+          end
+        end
+      end
+      if each then
+        each()
+      end
+    end
+  end
+
+  function W:cleanup()
+    os.execute("rm -rf " .. self.tmp)
+  end
+
+  return W
+end
+
+M.PARTY_CONFIG = {
+  leader = "Tank",
+  members = {
+    { name = "Tank", role = "knight" },
+    { name = "Support", role = "druid" },
+    { name = "Pala", role = "paladin" },
+    { name = "Mage", role = "sorcerer" },
+  },
+}
+
+return M

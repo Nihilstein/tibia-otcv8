@@ -1,0 +1,11 @@
+.tools/
+.refs/
+dist/
+luals-check/
+bot/party/sync/
+bot/party/config.json
+*.part
+bot/party/backup/
+bot/party/update.lock
+bot/party/update_hold.json
+bot/party/update.json
