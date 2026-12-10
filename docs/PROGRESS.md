@@ -44,3 +44,4 @@
 - Druid + sorcerer !spells listeleri spec/fixtures (38'er buyu); Wild Growth ve parti buyuleri (*mas sio) oto saldiridan cikarildi.
 - Tam otomatik rotasyon (65_auto yeniden): pot/rune 8.6 id, utamo vita (mage/druid hep, pala %30), haste herkes, knight taunt, 1 canavar tek / 2+ alan, buff (kendine/takima), lider de; 60_spells ve druid heal'i listeden seviye kontrolu. Oyunda test bekleniyor.
 - Gezgin: PZ'den canavara yuruyerek cikar, ulasilamayan hedefi 8 sn sonra birakir, uzak sinire beklemeden gider (goTo maxPath). Oyunda test bekleniyor.
+- Kayip takipci uzun yol (LocalPlayer:autoWalk), olunce yeniden giris + tapinaktan donus (25_revive), gecis kaydi 20. Oyunda test bekleniyor.

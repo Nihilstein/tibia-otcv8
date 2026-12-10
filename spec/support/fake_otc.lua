@@ -272,6 +272,20 @@ function M.new(opts)
     local cl = { name = name, cb = {}, macros = {}, said = {}, attacked = nil, chase = 1, autowalks = 0 }
     cl.player = self:creature(name, pos, "player")
     self:reveal(pos)
+    -- LocalPlayer:autoWalk(hedef): istemcinin uzun yol aramasi (gercekte minimap, 127 adimlik parcalar)
+    cl.longWalks = 0
+    cl.player.autoWalk = function(c, dest)
+      local dirs = bfs(c.pos, dest, 400, { ignoreCreatures = true, precision = 1 })
+      if not dirs then
+        return false
+      end
+      c.queue = {}
+      for i, d in ipairs(dirs) do
+        c.queue[i] = d
+      end
+      cl.longWalks = cl.longWalks + 1
+      return true
+    end
     cl.loggedIn = o.loggedIn ~= false
     local ctx = {}
     cl.ctx = ctx
@@ -388,6 +402,25 @@ function M.new(opts)
       end
     end
     ctx.modules = {
+      game_playerdeath = {
+        reset = function()
+          cl.deathWindowClosed = (cl.deathWindowClosed or 0) + 1
+        end,
+      },
+      -- olum penceresi "Ok": ayni karakterle yeniden gir -> W.temple'da dogar
+      client_entergame = {
+        CharacterList = {
+          doLogin = function()
+            cl.relogs = (cl.relogs or 0) + 1
+            local old = cl.player.pos
+            if W.temple then
+              cl.player.pos = { x = W.temple.x, y = W.temple.y, z = W.temple.z }
+            end
+            cl.player.hp, cl.player.queue = 100, {}
+            W:moved(cl.player, old)
+          end,
+        },
+      },
       game_console = {
         addFilter = function(f)
           table.insert(cl.consoleFilters, f)

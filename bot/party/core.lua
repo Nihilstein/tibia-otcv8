@@ -63,7 +63,14 @@ P.DEFAULT_CONFIG = {
     botServerChannel = "party5-change-me",
     botServerInterval = 300,
   },
-  party = { autoInvite = true, autoJoin = true, sharedExp = true, interval = 1500 },
+  party = {
+    autoInvite = true,
+    autoJoin = true,
+    sharedExp = true,
+    interval = 1500,
+    autoRelog = true, -- olunce reviveMs sonra olum penceresini kapatip yeniden gir (takipci geri yurur)
+    reviveMs = 3000,
+  },
   follow = {
     interval = 100,
     frontGuard = 2,

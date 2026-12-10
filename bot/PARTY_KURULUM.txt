@@ -49,6 +49,13 @@ OTO PROFIL (tam otomatik) - lider (knight) dahil herkes; config profile.leader =
     Ayrinti bot konsolunda ("Oto bekliyor: ... | haste utani hur: seviye 10<14").
   Ayarlar: config > profile (healLow, healHigh, healRuneHp, potHp, manaPct, shield, areaMin, singleRange, runes, leader).
 
+KAYIP / OLEN TAKIPCI
+  Lider ekran disinda ve yol uzunsa takipci istemcinin uzun yol aramasiyla (minimap) yurur, yanina gelir.
+  Baska kattaysa liderin son 20 gecisini (merdiven/portal/esya) kullanir.
+  Olunce: 3 sn sonra olum penceresini kapatip ayni karakterle yeniden girer (config party.autoRelog),
+  parti davetini kabul eder, tapinaktan liderin gecislerini izleyerek geri yurur.
+  Not: takipcinin minimapinde hic gorulmemis yollar bilinmez; ilk seferde lideri yakindan takip etsin.
+
 BOX / ORB TOPLAMA
   Yere dusen Box (32612) ve Orb (35575) ustune basilarak alinir.
   Once Tank gider: ulasabiliyorsa ve son 1.5 sn elle yurumediysen. Yoksa ulasabilen en yakin takipci gider.
