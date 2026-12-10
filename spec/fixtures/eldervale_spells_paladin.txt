@@ -1,0 +1,66 @@
+Spells for Level 1
+utevo mana - Utevo Mana : 95%
+
+Spells for Level 8
+utevo lux - Light : 20
+
+Spells for Level 9
+exura - Light Healing : 20
+
+Spells for Level 20
+exura gran - Intense Healing : 70
+
+Spells for Level 22
+exana vis - Cure Electrification : 30
+
+Spells for Level 23
+exori con - Ethereal Spear : 20
+
+Spells for Level 26
+exana ina - Cancel Invisibility : 160
+
+Spells for Level 35
+exura san - Divine Healing : 128
+
+Spells for Level 40
+exori san - Divine Missile : 16
+
+Spells for Level 50
+exevo mas san - Divine Caldera : 300
+
+Spells for Level 100
+exevo judgement - Exevo Judgement : 150
+
+Spells for Level 200
+utito tempo san - Sharpshooter : 400
+
+Spells for Level 300
+exevo holy explosion - Exevo Holy Explosion : 150
+exori gran con - Strong Ethereal Spear : 120
+
+Spells for Level 400
+holy bless - Paladin Recovery : 240
+
+Spells for Level 500
+exori stars arrow - Exori Stars Arrow : 400
+
+Spells for Level 600
+utito mas sio - Train Party : 360
+
+Spells for Level 800
+exevo holy knives - Exevo Holy Knives : 300
+
+Spells for Level 1000
+exori mas royal stars - Exori Mas Royal Stars : 1250
+
+Spells for Level 1200
+holy ascension - Holy Ascension : 300
+
+Spells for Level 1500
+exori max stars - Exori Max Stars : 1000
+
+Spells for Level 2000
+Exevo Holyfire - Exevo Holyfire : 300
+
+Spells for Level 2500
+exori gran max stars - Exori Gran Max Stars : 3500

@@ -597,6 +597,7 @@ function M.new(opts)
     end
     local function hit(c, dmg)
       c.hp = c.hp - (dmg or 0)
+      W:fireAll("onCreatureHealthPercentChange", c, c.hp)
       if c.hp <= 0 then
         c.dead = true
         for _, other in ipairs(W.clients) do
@@ -636,7 +637,8 @@ function M.new(opts)
         W:fire(cl, "onGroupSpellCooldown", sp.grp or 1, sp.gcd or 2000)
       end
       table.insert(W.casts, { by = cl.name, w = key, at = W.now })
-      if sp.kind == "tek" or (sp.kind == "alan" and target and sp.missile) then
+      -- mermi: tek hedef (yakin dovus vurusu haric: missile = false), alan rune (missile = true)
+      if (sp.kind == "tek" and sp.missile ~= false) or (sp.kind == "alan" and target and sp.missile) then
         local src = { x = p.pos.x, y = p.pos.y, z = p.pos.z }
         local dst = target.getPosition and target:getPosition() or src
         W:fire(cl, "onMissle", {

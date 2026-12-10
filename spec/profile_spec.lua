@@ -189,6 +189,65 @@ describe("Oto profil", function()
     assert.are.same({}, W.failures)
   end)
 
+  local function fixture(name)
+    local f = assert(io.open("spec/fixtures/" .. name))
+    local txt = f:read("*a")
+    f:close()
+    return txt
+  end
+
+  it("Eldervale !spells (knight + paladin): seviye, mana, yuzde mana, grup ve tur tahmini", function()
+    world()
+    local B = mage.ctx.Party.Book
+    assert.equal(27, B.parseList(fixture("eldervale_spells_knight.txt")))
+    local bk = B.book
+    assert.equal(100, bk["exori fury"].lvl)
+    assert.equal(81, bk["exori fury"].mana)
+    assert.equal(1, bk["exori fury"].grp)
+    assert.equal(95, bk["utevo mana"].manaPct)
+    assert.is_nil(bk["utevo mana"].mana)
+    assert.equal(25, bk["exeta taunt"].manaPct)
+    assert.equal("alan", bk["exori gran mas hur"].kind)
+    assert.equal("alan", bk["exori mas sworda"].kind)
+    assert.equal("alan", bk["exevo mas blood"].kind)
+    assert.equal(1, bk["utori kor"].grp)
+    assert.equal("tek", bk["utori kor"].kind)
+    assert.equal(2, bk["exura gran ico"].grp)
+    assert.equal(250, bk["exura gran ico"].lvl)
+    assert.equal(2500, bk["exori mas sworda"].lvl)
+    assert.equal(23, B.parseList(fixture("eldervale_spells_paladin.txt")))
+    assert.equal(2000, bk["exevo holyfire"].lvl) -- buyuk harfli satir
+    assert.equal(2, bk["exura san"].grp)
+    assert.is_nil(bk["exana vis"].grp) -- tedavi: oto kullanilmaz
+    assert.is_nil(bk["utevo lux"].grp)
+    assert.equal("alan", bk["exori mas royal stars"].kind)
+    assert.are.same({}, W.failures)
+  end)
+
+  it("yakin dovus: mermisiz tek hedef vurus 'tek', kelimeden tek sanilan alan buyusu 'alan' ogrenilir", function()
+    world({
+      spells = {
+        ["exori ico"] = { id = 61, grp = 1, cd = 6000, gcd = 2000, mana = 24, kind = "tek", dmg = 1, missile = false },
+        ["exori fury"] = { id = 400, grp = 1, cd = 8000, gcd = 2000, mana = 81, kind = "alan", dmg = 1, radius = 3 },
+      },
+      prep = function()
+        W.spellList = "Spells for Level 16\nexori ico - Brutal Strike : 24\n\n"
+          .. "Spells for Level 100\nexori fury - Ultimate Groundshaker : 81"
+      end,
+    })
+    assert.equal("tek", book()["exori fury"].kind) -- kelimeden tahmin (yanlis)
+    local m = monster(0, -1)
+    monster(-1, -1)
+    monster(1, -1)
+    tank.ctx.g_game.attack(m)
+    W:run(40000)
+    assert.equal("alan", book()["exori fury"].kind)
+    assert.is_true(book()["exori fury"].kindLearned)
+    assert.equal("tek", book()["exori ico"].kind)
+    assert.is_true(book()["exori ico"].kindLearned)
+    assert.are.same({}, W.failures)
+  end)
+
   it("istemci buyu tablosundan meslegine uygun buyuleri alir", function()
     world()
     local B = mage.ctx.Party.Book

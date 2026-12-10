@@ -1,0 +1,72 @@
+Spells for Level 1
+utevo mana - Utevo Mana : 95%
+
+Spells for Level 10
+exura ico - Wound Cleansing : 32
+
+Spells for Level 14
+utani hur - Haste : 60
+
+Spells for Level 16
+exori ico - Brutal Strike : 24
+
+Spells for Level 28
+exori hur - Whirlwind Throw : 32
+
+Spells for Level 33
+exori mas - Groundshaker : 64
+
+Spells for Level 35
+exori - Berserk : 46
+
+Spells for Level 40
+utori kor - Inflict Wound : 24
+
+Spells for Level 90
+exori gran - Fierce Berserk : 136
+
+Spells for Level 100
+exori fury - Ultimate Groundshaker : 81
+
+Spells for Level 180
+exeta taunt - Taunt : 25%
+
+Spells for Level 200
+utamo tempo - Protector : 200
+utito tempo - Blood Rage : 200
+
+Spells for Level 250
+exura gran ico - Intense Wound Cleansing : 320
+
+Spells for Level 300
+exori gran fury - Exori gran fury : 125
+exori gran ico - Annihilation : 200
+
+Spells for Level 400
+exeta max res - Ultra Challenge : 400
+utura bless - Utura Bless : 120
+
+Spells for Level 500
+exori hur max - Exori Hur Max : 500
+utito guardian - Utito Guardian : 600
+
+Spells for Level 600
+utamo mas sio - Protect Party : 240
+
+Spells for Level 800
+exevo mas blood - Exevo Mas Blood : 425
+
+Spells for Level 1000
+exori gran mas hur - Exori Gran Mas Hur : 1000
+
+Spells for Level 1200
+exori boulder - Exori Boulder : 600
+
+Spells for Level 1500
+exori sworda - Exori Sworda : 800
+
+Spells for Level 2000
+exevo rampage - Exevo Rampage : 1000
+
+Spells for Level 2500
+exori mas sworda - Exori Mas Sworda : 2500

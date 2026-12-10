@@ -38,4 +38,5 @@
 - 5.0.0-62f81643 (PR #11): Gezgin (80_roam): lider haritayi kendi acar (minimap renk ogrenme), isi haritasiyla canavarli bolgeye gider. Varsayilan kapali. Oyunda test bekleniyor.
 - 5.0.0-624fe2fc (PR #12): ekran ikonlari ust uste binme duzeltmesi (ikon seti degisince kayitli yerler sifirlanir).
 - 5.0.0-dd17abd1 (PR #13): Gezgin sinirsiz kesif (minimap 255 = gorulmedi, baslangica bagli sinir yok, geri donus cezasi); Box/Orb ustune basma. Oyunda test bekleniyor.
-- PR #14: Oto profil (55_book defter + 65_auto kullanim: saldiri/heal/rune/haste, !spells, sunucu bekleme bildiriminden ogrenme); NPC sekmesi satirlari (konsol filtresi). Oyunda test bekleniyor; !spells cikti bicimi gorulmedi.
+- 5.0.0-af71ecf5 (PR #14): Oto profil (55_book + 65_auto), NPC sekmesi satirlari (konsol filtresi). Oyunda test bekleniyor.
+- PR #15: Eldervale !spells bicimi (yuzde mana), tek/alan ayrimi canavar hasarindan (yakin dovus), utori saldiri. Knight + paladin listeleri spec/fixtures.

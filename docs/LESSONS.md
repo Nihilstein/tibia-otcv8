@@ -114,3 +114,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: once `say()`, sonra kayit (`noteCast`). Sunucu cevabi hemen gelirse kayit yokken islenir. Ayrica yeni buyu 700 ms pencereyi bitmeden ezince onceki degerlendirilmiyordu.
 - Cozum: kayit `say()`'den ONCE; yeni kayit acilirken oncekini `finish`.
 - Test: spec/profile_spec.lua (seviye, etkisiz kelime, custom buyu ogrenme).
+
+## Eldervale !spells bicimi ve tek/alan ayrimi
+- Bicim (dogrulandi, kullanici ciktisi): "Spells for Level N" basligi + "kelime - Ad : mana" satirlari; mana "95%" gibi yuzde olabilir (manaPct). Ornekler: spec/fixtures/eldervale_spells_{knight,paladin}.txt.
+- Custom buyu adlari kelime kalibina uymaz ("exori fury" alan, "exori gran mas hur" alan). Yakin dovus vurusunda (exori ico) mermi yok: "mermi yok = alan" YANLIS.
+- Cozum: buyuden sonraki 500 ms'de cani dusen canavar sayisi (onCreatureHealthPercentChange): 2+ -> alan oyu, sadece hedef (yaninda baska canavar varken) -> tek oyu, mermi -> 2 tek oyu; 2 oy fark olunca kesinlesir (diger uyelerin vuruslari karisabilir).
+- Test: spec/profile_spec.lua "Eldervale !spells...", "yakin dovus...".
