@@ -17,14 +17,15 @@ ONLINE GUNCELLEME (zip'i bir kez kur, sonra elle dosya kopyalama yok)
 - Adres/ayar (istege bagli) party/update.json:  {"url": ".../bot/", "auto": true, "interval": 600}
 
 GEZGIN (OTO FARM, rota dosyasi yok) - sadece Tank, varsayilan KAPALI
-  Ac: Party sekmesi > "Gezgin" ya da ekrandaki GEZ ikonu. Actigin yer merkez olur.
-  1) Kesif: merkezin cevresinde (roam.radius, 50 kare) minimapte acilmamis yerlere kendisi yurur.
+  Ac: Party sekmesi > "Gezgin" ya da ekrandaki GEZ ikonu. Baslangic noktasina bagli sinir yok.
+  1) Kesif: bulundugu yerin cevresinde minimapte acilmamis yerlere kendisi yurur (once 30 kare,
+     bulamazsa 60, sonra 150). Geldigi yone geri donmemeye calisir.
   2) Av: gordugu canavarlari bolgelere gore sayar; en kalabalik ve uzun suredir gidilmeyen yere gider.
      Harita acildiktan sonra da bu sekilde gezmeye devam eder.
   Canavar gorunce durur ve saldirir (takipciler ayni hedefe vurur). Merdiven/portal'a girmez.
   Durur: yon tusuna basinca 5 sn, can %35 altindayken, kat degisince, Box/Orb alinirken, STOP modunda.
   TargetBot aciksa saldiriyi o da yapabilir; CaveBot'u kapali tut (ikisi birden Tank'i yurutur).
-  Ayarlar: config > roam (radius, fightRange, minHp, attack, chase, cell).
+  Ayarlar: config > roam (radius, maxRadius, backPenalty, fightRange, minHp, attack, chase, cell).
 
 BOX / ORB TOPLAMA
   Yere dusen Box (32612) ve Orb (35575) ustune basilarak alinir.

@@ -55,7 +55,8 @@ function F.markUnsafe(pos)
   unsafe[k] = true
 end
 
-function F.isUnsafe(pos)
+-- itemOk: "pathable degil" kontrolunu atla (Box/Orb karesi pathable degil ama ustune basilir)
+function F.isUnsafe(pos, itemOk)
   if unsafe[P.posKey(pos)] then
     return true
   end
@@ -68,6 +69,9 @@ function F.isUnsafe(pos)
     and color <= cfg.floorChangeMinimapColor + 3
   then
     return true
+  end
+  if itemOk then
+    return false
   end
   -- portal/forcefield/alan: minimapte renk yok ama "pathable" degil
   local tile = g_map.getTile(pos)

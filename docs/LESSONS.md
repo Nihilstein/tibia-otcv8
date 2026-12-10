@@ -90,3 +90,15 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: vBot `addIcon` (functions/icon.lua) ilk yeri `storage._icons[id]`'ye yazar ve sonraki x/y varsayilanlarini yok sayar. Eski ikonlar eski dizilimde kalir, yeniler yeni dizilime gore konur.
 - Cozum: 92_icons ikon seti + boyuttan bir imza (`storage.partyIconLayout`) tutar; imza degisince `storage._icons.party_*` silinir, yeni dizilim uygulanir. Ayni sette Ctrl+surukle ile tasinan yer korunur.
 - Test: spec/icons_spec.lua "yeni ikon eklenince eski kayitli yerler sifirlanir...".
+
+## Gezgin haritayi acmiyor, kisa mesafede ileri-geri gidiyor
+- Belirti: GEZ acik, minimapte kapali yer var ama lider hep ayni kucuk alanda gidip geliyor.
+- Sebep: `g_map.getMinimapColor` gorulmemis kare icin 0 DEGIL 255 dondurur (minimap.h:46 `MinimapTile() color(255)`; renksiz zemin de 255, tile.cpp:472). "Goruldu" bayragi Lua'ya acik degil. Kod 0'i "gorulmedi" sandigi icin kesif siniri hic bulunmadi; sadece baslangic cevresindeki (radius 50) bolgeler arasinda "av" yapti.
+- Cozum: 255 = bilinmiyor; ekranda gorulen 255'li kareler `known` tablosunda tutulur. Sinir arama baslangica degil bulunulan yere gore (30 -> 60 -> maxRadius 150), seyrek taramada isinla bakilir; geldigi yone donus cezasi (backPenalty). Fake minimap da artik 255 dondurur, `W.nocolor` renksiz zemin.
+- Test: spec/roam_spec.lua "baslangica bagli sinir yok..." (eski kod: en uzak x 59).
+
+## Box/Orb'un yanina gelip duruyor, ustune basmiyor
+- Belirti: karakter Orb'un yanindaki karede bekliyor.
+- Sebep (muhtemel, oyunda dogrulanacak): esya karesi "pathable" degil; `F.isUnsafe` bunu portal sanip goTo yolunun son adimini kesiyor (`cutUnsafe`). findEveryPath hedef karenin pathable olmamasina izin verir (map.cpp:1349), yani yol bulunur ama son adim kesilir.
+- Cozum: pickup goTo `allowUnsafeLast = true`; merdiven/ogrenilmis portal karesindeki esyalar `F.isUnsafe(p, true)` ile atlanir.
+- Test: spec/pickup_spec.lua "Orb karesi pathable degilse de ustune basar" (`W.itemNotPathable`).

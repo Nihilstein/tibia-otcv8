@@ -1,12 +1,15 @@
--- Gezgin (sadece lider): rota dosyasi olmadan kendi gezer.
---   1) Kesif: baslangic noktasi cevresinde (roam.radius) minimapte acilmamis yerlerin kenarina yurur.
+-- Gezgin (sadece lider): rota dosyasi olmadan kendi gezer. Baslangic noktasina bagli SINIR YOK.
+--   1) Kesif: bulundugu yerin cevresinde (roam.radius, bulamazsa 2x, sonra roam.maxRadius) minimapte
+--      acilmamis yerlere yurur; geldigi yone donmemeye calisir (ileri-geri gitmesin).
 --   2) Av: gordugu canavarlari bolgelere (roam.cell kare) gore sayar (isi haritasi, zamanla soner);
 --      en kalabalik + en uzun suredir gidilmeyen bolgeye gider. Harita acildiktan sonra da devam eder.
 --   Canavar gorunce durur ve saldirir (takipciler hedef senkronuyla vurur).
 --   Durur: tusa basinca (manualPauseMs), can dusukse (minHp), kat degisince, Box/Orb alinirken.
 --   Merdiven/portal/delik: F.isUnsafe ile hedef secilmez, yol ustunde kesilir (30_follow goTo).
--- Bilgi kaynagi: g_map.getMinimapColor (0 = gorulmedi) + g_map.isWalkable (map.cpp:1014-1045:
--- ekran disinda minimap bayraklarini kullanir), uzun yol: g_map.findPath minimap uzerinden (map.cpp:934).
+-- Bilgi kaynagi: g_map.getMinimapColor. DIKKAT: gorulmemis kare 0 DEGIL 255 (minimap.h:46 MinimapTile
+-- varsayilan color(255)); renksiz zemin de 255 (tile.cpp:472). "Goruldu" bayragi Lua'ya acik degil ->
+-- ekranda gordugumuz 255'li kareleri kendimiz hatirlariz (known).
+-- g_map.isWalkable ekran disinda minimap bayragina bakar (map.cpp:1037), uzun yol: findPath minimap uzerinden.
 local P = Party
 if not P.isLeader then
   return
@@ -16,13 +19,36 @@ local F = P.Follow
 local R = { status = "kapali" }
 P.Roam = R
 
+local UNSEEN = 255
 local bad = {} -- ulasilamayan hedefler: anahtar -> bu zamana kadar secme
 local heat = {} -- bolge -> { h, at }
 local visited = {} -- bolge -> son bulundugum zaman
+local cells = {} -- gordugum bolgeler (av adaylari)
 local reach = {} -- canavar id -> { ok, at }
+local known, knownCount = {}, 0 -- ekranda gordugum renksiz (255) kareler: anahtar -> yurunur mu
+
+-- ekrandaki renksiz kareleri "goruldu" say (yoksa sonsuza kadar kesif hedefi olurlar)
+local function markScreen(my)
+  for dx = -8, 8 do
+    for dy = -6, 6 do
+      local p = { x = my.x + dx, y = my.y + dy, z = my.z }
+      if g_map.getMinimapColor(p) == UNSEEN then
+        local k = P.posKey(p)
+        if known[k] == nil then
+          knownCount = knownCount + 1
+          if knownCount > 60000 then -- tasmasin
+            known, knownCount = {}, 1
+          end
+        end
+        local tile = g_map.getTile(p)
+        known[k] = tile ~= nil and tile:isWalkable(true)
+      end
+    end
+  end
+end
 
 local function seen(p)
-  return g_map.getMinimapColor(p) ~= 0
+  return g_map.getMinimapColor(p) ~= UNSEEN or known[P.posKey(p)] ~= nil
 end
 
 -- Ekran disinda isWalkable sadece NotPathable bayragina bakar (map.cpp:1037): duvar da "yurunur"
@@ -39,13 +65,14 @@ local function learnColors(t, my)
       local p = { x = my.x + dx, y = my.y + dy, z = my.z }
       local tile = g_map.getTile(p)
       local col = tile and g_map.getMinimapColor(p)
-      if col and col ~= 0 then
+      if col and col ~= UNSEEN then
         if tile:isWalkable(true) then
           colorWalk[col] = math.min(1000, (colorWalk[col] or 0) + 1)
         else
           colorBlock[col] = math.min(1000, (colorBlock[col] or 0) + 1)
         end
       end
+      cells[math.floor(p.x / cfg.cell) .. "," .. math.floor(p.y / cfg.cell) .. "," .. p.z] = true
     end
   end
 end
@@ -53,7 +80,8 @@ R.colorWalk = colorWalk
 
 local function open(p)
   local col = g_map.getMinimapColor(p)
-  if col == 0 or F.isUnsafe(p) then
+  local kn = known[P.posKey(p)]
+  if (col == UNSEEN and kn == nil) or F.isUnsafe(p) then
     return false
   end
   if P.dist(p, P.me():getPosition()) <= 7 then
@@ -61,6 +89,9 @@ local function open(p)
     if tile then
       return tile:isWalkable(true)
     end
+  end
+  if col == UNSEEN then
+    return kn == true
   end
   return (colorWalk[col] or 0) > (colorBlock[col] or 0) and g_map.isWalkable(p, true)
 end
@@ -119,17 +150,30 @@ local function nearestMonster(t, my)
   return nil
 end
 
--- kesif siniri: gorulmus, yurunur, komsusu gorulmemis kare
-local function isFrontier(p)
-  if not open(p) then
-    return false
-  end
+-- kesif siniri: acik kare; 4 yonden birinde (acik karelerden gecerek) en fazla `reach` karede
+-- gorulmemis kare var. Seyrek tarama (adim > 1) ince siniri da kacirmasin diye isin ile bakilir.
+local function nearUnseen(p, reachN)
   for d = 0, 3 do
-    if not seen(P.offset(p, d)) then
-      return true
+    local q = p
+    for _ = 1, reachN do
+      q = P.offset(q, d)
+      if not seen(q) then
+        return true
+      end
+      if not open(q) then
+        break
+      end
     end
   end
   return false
+end
+local function isFrontier(p, reachN)
+  return open(p) and nearUnseen(p, reachN or 1)
+end
+R.isFrontier = isFrontier
+
+local function pathLimit(my, p)
+  return math.min(cfg.maxRadius * 2, math.max(cfg.maxPath, P.dist(my, p) * 2 + 10))
 end
 
 local function tryTargets(t, my, cands)
@@ -138,7 +182,7 @@ local function tryTargets(t, my, cands)
   end)
   for i = 1, math.min(4, #cands) do
     local p = cands[i].p
-    if findPath(my, p, cfg.maxPath, { ignoreCreatures = true, precision = 1 }) then
+    if findPath(my, p, pathLimit(my, p), { ignoreCreatures = true, precision = 1 }) then
       return p
     end
     bad[P.posKey(p)] = t + 60000
@@ -146,39 +190,65 @@ local function tryTargets(t, my, cands)
   return nil
 end
 
+-- geldigi yone geri donus cezasi (ileri-geri gitmesin)
+local function backPenalty(my, p)
+  local h = R.heading
+  if not h then
+    return 0
+  end
+  local dot = (p.x - my.x) * h.x + (p.y - my.y) * h.y
+  return dot < 0 and cfg.backPenalty or 0
+end
+
+-- once yakin cevre, bulamazsa genisler (baslangic noktasina bagli degil: nereye gittiyse orasi)
 local function pickFrontier(t, my)
-  local a, r, st = R.anchor, cfg.radius, cfg.step
-  local cands, opened = {}, 0
-  for x = a.x - r, a.x + r, st do
-    for y = a.y - r, a.y + r, st do
-      local p = { x = x, y = y, z = a.z }
-      if open(p) then
-        opened = opened + 1
-        if isFrontier(p) and (bad[P.posKey(p)] or 0) < t then
-          table.insert(cands, { p = p, s = P.dist(p, my) + math.random() * 3 })
+  local rings = {
+    { r = cfg.radius, st = cfg.step },
+    { r = math.min(cfg.maxRadius, cfg.radius * 2), st = cfg.step + 1 },
+    { r = cfg.maxRadius, st = cfg.step + 2 },
+  }
+  local lastR = 0
+  for _, ring in ipairs(rings) do
+    if ring.r > lastR then
+      lastR = ring.r
+      local cands = {}
+      for x = my.x - ring.r, my.x + ring.r, ring.st do
+        for y = my.y - ring.r, my.y + ring.r, ring.st do
+          local p = { x = x, y = y, z = my.z }
+          if (bad[P.posKey(p)] or 0) < t and isFrontier(p, ring.st) then
+            local s = P.dist(p, my) + math.random() * 3 + backPenalty(my, p)
+            table.insert(cands, { p = p, s = s })
+          end
+        end
+      end
+      R.frontier = #cands
+      if #cands > 0 then
+        local p = tryTargets(t, my, cands)
+        if p then
+          return p
         end
       end
     end
   end
-  R.frontier, R.opened = #cands, opened
-  return tryTargets(t, my, cands)
+  return nil
 end
 
--- av: isi + gidilmeyen sure; bolgenin ortasina en yakin acik kare
+-- av: isi + gidilmeyen sure; bolgenin ortasina en yakin acik kare (gordugum butun bolgeler)
 local function pickHunt(t, my)
-  local a, r = R.anchor, cfg.radius
   local cands = {}
   local cs = cfg.cell
-  for cx = math.floor((a.x - r) / cs), math.floor((a.x + r) / cs) do
-    for cy = math.floor((a.y - r) / cs), math.floor((a.y + r) / cs) do
-      local k = cx .. "," .. cy .. "," .. a.z
-      local center = { x = cx * cs + math.floor(cs / 2), y = cy * cs + math.floor(cs / 2), z = a.z }
+  local here = math.floor(my.x / cs) .. "," .. math.floor(my.y / cs) .. "," .. my.z
+  for k in pairs(cells) do
+    local cx, cy, cz = k:match("^(-?%d+),(-?%d+),(-?%d+)$")
+    cx, cy, cz = tonumber(cx), tonumber(cy), tonumber(cz)
+    local center = cx and { x = cx * cs + math.floor(cs / 2), y = cy * cs + math.floor(cs / 2), z = cz }
+    if center and cz == my.z and k ~= here and P.dist(center, my) <= cfg.maxRadius then
       local best
       for rr = 0, math.floor(cs / 2) do
         for dx = -rr, rr do
           for dy = -rr, rr do
             if not best and (math.abs(dx) == rr or math.abs(dy) == rr) then
-              local p = { x = center.x + dx, y = center.y + dy, z = a.z }
+              local p = { x = center.x + dx, y = center.y + dy, z = cz }
               if open(p) and (bad[P.posKey(p)] or 0) < t then
                 best = p
               end
@@ -186,7 +256,7 @@ local function pickHunt(t, my)
           end
         end
       end
-      if best and k ~= cellOf(my) then
+      if best then
         local idle = (t - (visited[k] or (R.startedAt or 0))) / 60000 -- dakika
         local score = heatOf(k, t) * 10 + math.min(idle, 10) - P.dist(best, my) * 0.05
         table.insert(cands, { p = best, s = -score })
@@ -200,8 +270,8 @@ local attackAt = 0
 P.every("roam", 300, function(t)
   local ctl = P.ctl()
   if not ctl.roam or ctl.mode == "stop" then
-    if R.anchor then
-      R.anchor, R.target = nil, nil
+    if R.z then
+      R.z, R.target, R.heading = nil, nil, nil
     end
     R.status = ctl.roam and "STOP modu" or "kapali"
     return
@@ -211,14 +281,15 @@ P.every("roam", 300, function(t)
   if not my then
     return
   end
-  if not R.anchor then
-    R.anchor, R.startedAt, R.target = P.copyPos(my), t, nil
+  if not R.z then
+    R.z, R.startedAt, R.target = my.z, t, nil
   end
   updateHeat(t, my)
+  markScreen(my)
   learnColors(t, my)
   visited[cellOf(my)] = t
 
-  if my.z ~= R.anchor.z then
+  if my.z ~= R.z then
     R.status = "kat degisti, durdu (kapat-ac: burada baslar)"
     return
   end
@@ -263,6 +334,8 @@ P.every("roam", 300, function(t)
     local d = P.dist(my, R.target)
     if d <= 1 then
       R.target = nil
+    elseif R.kind == "kesif" and t - R.pickedAt > 1000 and not isFrontier(R.target, cfg.step + 2) then
+      R.target = nil -- sinir yolda acildi: beklemeden sonrakine
     elseif d < (R.bestD or 1e9) then
       R.bestD, R.progressAt = d, t
     elseif t - R.progressAt > cfg.stuckMs then
@@ -281,7 +354,8 @@ P.every("roam", 300, function(t)
       R.status = "gidecek yer yok"
       return
     end
-    R.target, R.bestD, R.progressAt = p, P.dist(my, p), t
+    R.target, R.bestD, R.progressAt, R.pickedAt = p, P.dist(my, p), t, t
+    R.heading = { x = p.x - my.x, y = p.y - my.y }
   end
   R.status = string.format(
     "%s -> %d,%d (sinir %d)",

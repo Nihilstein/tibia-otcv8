@@ -39,6 +39,19 @@ describe("Box/Orb toplama", function()
     assert.are.same({}, W.failures)
   end)
 
+  it("Orb karesi pathable degilse de ustune basar (yanina gelip durmaz)", function()
+    W.itemNotPathable = true
+    setup()
+    local orb = { x = 54, y = 48, z = 7 }
+    local box = { x = 47, y = 55, z = 7 }
+    drop(orb, ORB)
+    drop(box, BOX)
+    W:run(8000)
+    assert.equal("Tank", pickedBy(orb))
+    assert.is_truthy(pickedBy(box), "Box alinmadi")
+    assert.are.same({}, W.failures)
+  end)
+
   it("lider elle yuruyorsa (tus) en yakin takipci alir", function()
     setup()
     local orb = { x = 54, y = 55, z = 7 } -- Pala'ya en yakin
