@@ -65,3 +65,10 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: gercek portalda once portal karesine adim (A->P), sonra isinlanma (P->D). selfMove `from=P` (portal) ve `enter=P+yon` kaydediyordu; portal karesi pathable olmadigi icin `goTo(from)` yolu portalin onunde kesiyordu. Ayrica hedef ayni katta/gorunur ise (duvar arkasi) gecis hic denenmiyordu.
 - Cozum: 30_follow.lua tek kare adimda `lastStep.portal = not tile:isPathable()`; isinlanmada `from=onceki kare, enter=P`. runTransition `goTo(from, {allowUnsafeLast=true})`. Ayni kat + yol yok (findPath ignoreCreatures) -> liderin gecisi kullanilir.
 - Test: spec/follow_safety_spec.lua (uzak portal, duvar arkasi portal). Sahte istemci portali artik 2 adimda modelliyor (fake_otc.lua W:step + teleportAt).
+
+## Portal hedefi ekrandaysa takipci eski izde kalir (LINE/AUTO)
+- Belirti: lider portala girer, hedef yakin/ekranda; takipciler portalin bu tarafinda durur ("AUTO-LINE").
+- Sebep: lineSlot liderin izini (trail) kopuk yeri kontrol etmeden kullaniyordu: isinlanma oncesi kareler (portalin oteki yani) hedef seciliyordu. Ayrica "yol var" diye gecis hic denenmiyordu (yol 60 kare olsa bile).
+- Cozum: lineSlot izde kopuk (kat farki ya da >2 kare) gorunce durur. Ayni katta yuruyus yolu portaldan (dist(from)+1+dist(to,lider)) 4'ten fazla uzunsa liderin gecisi kullanilir.
+- Test: spec/portal_matrix_spec.lua (acik, yakin/nehir). Tam matris: PORTAL_FULL=1 busted spec/portal_matrix_spec.lua (~70 sn, 40 senaryo).
+- Teshis: panelde "Son gecisim: portal ..." (lider) ve takipci durumu "gecise gidiyor (portal x,y)" / "lider uzak, gecis yok (kayit N)".
