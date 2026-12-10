@@ -1,0 +1,9 @@
+PARTY CONTROLLER 5 - KURULUM
+1) Bu zip'in icindekileri (party_controller.lua + party klasoru) bot config klasorune kopyala:
+   %APPDATA%\OTClientV8\<client>\bot\vBot_4.8\
+   4 client da AYNI config'i (vBot_4.8) kullanmali (senkron dosyalari oradan paylasilir).
+2) Bir clientta botu ac -> "Party" sekmesi -> "Config duzenle":
+   leader, members (isim + rol: knight/druid/paladin/sorcerer), buyuler (spells) ayarla, kaydet.
+3) 4 clientta botu kapat/ac. Panelde "Senk: dosya" ve diger 3 uye HP/MP ile gorunmeli.
+Lider: kendin oynarsin (CaveBot/TargetBot acik olabilir). Takipcilerde CaveBot/TargetBot otomatik kapanir,
+HealBot/AttackBot acik kalsin. Kisayollar (lider): F6 mod, F7 spread, F8 stop, F9 buff, F10 hedef, F11 chain.

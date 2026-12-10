@@ -1,0 +1,7 @@
+.tools/
+.refs/
+dist/
+luals-check/
+bot/party/sync/
+bot/party/config.json
+*.part

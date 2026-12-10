@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "runtime.version": "LuaJIT",
+  "runtime.builtin": { "io": "disable", "package": "disable", "debug": "disable", "ffi": "disable", "jit": "disable" },
+  "workspace.library": ["types"],
+  "workspace.ignoreDir": [".tools", ".refs", "dist", "spec", ".claude"],
+  "workspace.checkThirdParty": false,
+  "diagnostics.globals": ["Party"],
+  "diagnostics.disable": ["deprecated", "lowercase-global", "need-check-nil", "inject-field", "undefined-doc-name"],
+  "diagnostics.severity": { "unused-local": "Hint", "redefined-local": "Hint" }
+}
