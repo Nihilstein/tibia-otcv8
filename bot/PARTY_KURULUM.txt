@@ -15,3 +15,14 @@ ONLINE GUNCELLEME (zip'i bir kez kur, sonra elle dosya kopyalama yok)
   (geri alinan surum tekrar otomatik inmez; elle "Guncelle" basarsan iner).
 - Sadece degisen dosyalar iner; hash tutmazsa hicbir dosyaya dokunulmaz. Internet yoksa eski surumle calisir.
 - Adres/ayar (istege bagli) party/update.json:  {"url": ".../bot/", "auto": true, "interval": 600}
+
+AYARLAR NEREDE?
+- vBot sekmeleri (HealBot, AttackBot, Conditions, Equipper, Supplies...): zaten KARAKTER BAZLI.
+  Her karakterin kendi kendine iyilesmesi/potu = o karakterin HealBot'u. Her clientta ayri ayarla.
+- Party ayarlari: Party sekmesi > "Config duzenle" (tum ayarlar gorunur; kaydedince 4 client 2 sn icinde yenilenir).
+  Ortak: leader, members, heal (druid), spells.<rol> (knight/druid/paladin/sorcerer, Eldervale adlari da olur), follow, hotkeys.
+  Karakter ozel: "chars": { "KarakterAdi": { ...sadece bu karakter icin... } }
+    or. "chars": { "Nihilstein": { "spells": { "paladin": [ {"spell": "utito tempo san", "every": 10100, "combat": true} ] } } }
+    Tablolar birlesir, listeler (or. spells.paladin) tamamen degisir. members/leader burada degistirilemez.
+- Buyu kurali alanlari: spell, every(ms), mana, level, flag(buffs/exeta), combat/notCombat, hpBelow/hpAbove,
+  manaBelow/manaAbove(%), monstersMin/monstersMax + range, exclusive + switchDelay, anyOf={...}, allowPz.

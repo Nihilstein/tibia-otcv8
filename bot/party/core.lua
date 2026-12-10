@@ -30,6 +30,15 @@ P.DEFAULT_CONFIG = {
     { name = "Mage", role = "sorcerer" },
   },
   targetCaller = "", -- bos = lider
+  -- Karakter ozel: chars.<karakter adi> = { herhangi bir ayar } -> sadece o karakter icin gecerli.
+  -- Ornek isim hicbir karaktere uymaz; kopyalayip adi degistir.
+  chars = {
+    ["Ornek Karakter"] = {
+      follow = { spreadDistance = 5 },
+      heal = { massHp = 70 },
+      spells = { all = { { spell = "utani hur", every = 30000, notCombat = true } } },
+    },
+  },
   control = { mode = "auto", targetSync = true, buffs = true, exeta = true, heal = true },
   sync = {
     dirName = "sync",
@@ -410,6 +419,7 @@ function P.loadConfig()
     P.log("party/config.json olusturuldu - isimleri duzenleyin (Party sekmesi > Config duzenle)")
   end
   P.cfg = fill(user, P.DEFAULT_CONFIG)
+  P.baseCfg = P.copy(P.cfg) -- karakter ozel ezmeden onceki ortak hal (editor bunu gosterir)
 end
 P.loadConfig()
 
@@ -424,6 +434,27 @@ end
 
 P.myName = me:getName()
 P.myKey = P.key(P.myName)
+
+-- Karakter ozel ayar: config.json > chars.<isim> herhangi bir ayari SADECE o karakter icin ezer
+-- (tablolar birlesir, listeler -or. spells.paladin- tamamen degisir). Yerinde: modullerin referanslari gorur.
+local function override(dst, src)
+  for k, v in pairs(src) do
+    if type(v) == "table" and type(dst[k]) == "table" and not isList(v) and not isList(dst[k]) then
+      override(dst[k], v)
+    else
+      dst[k] = P.copy(v)
+    end
+  end
+end
+if type(P.cfg.chars) == "table" then
+  for name, ov in pairs(P.cfg.chars) do
+    if P.key(name) == P.myKey and type(ov) == "table" then
+      ov.members, ov.leader, ov.chars = nil, nil, nil -- parti yapisi ortak kalmali
+      override(P.cfg, ov)
+      P.log("Karakter ozel ayarlar uygulandi: " .. P.myName)
+    end
+  end
+end
 P.members, P.byKey, P.followers = {}, {}, {}
 for i, m in ipairs(P.cfg.members) do
   if type(m) == "table" and m.name and m.name ~= "" then
@@ -599,5 +630,24 @@ end)
 if storage._macros and storage._macros["Party Controller"] == nil then
   P.driver.setOn()
 end
+
+-- config.json degisince (oyun ici editor ya da elle) tum clientlar kendini yeniden yukler
+local cfgText = g_resources.fileExists(P.configPath) and g_resources.readFileContents(P.configPath) or ""
+P.every("config.watch", 2000, function()
+  if not g_resources.fileExists(P.configPath) then
+    return
+  end
+  local text = g_resources.readFileContents(P.configPath)
+  if text == cfgText then
+    return
+  end
+  local ok = pcall(json.decode, text)
+  if not ok then
+    return P.warn("config.json bozuk, yeniden yuklenmedi (duzeltip kaydet)", "cfgbad", 10000)
+  end
+  cfgText = text
+  P.log("config.json degisti -> yeniden yukleniyor", "cfgreload", 0)
+  reload()
+end)
 
 P.ready = true

@@ -93,18 +93,22 @@ if P.isLeader then
 end
 
 UI.Button("Config duzenle", function()
-  local text = g_resources.fileExists(P.configPath) and g_resources.readFileContents(P.configPath)
-    or json.encode(P.DEFAULT_CONFIG, 2)
-  UI.MultilineEditorWindow(text, { title = "party/config.json (kaydet -> botu yeniden yukle)" }, function(newText)
-    local ok, res = pcall(function()
-      return json.decode(newText)
-    end)
-    if not ok or type(res) ~= "table" then
-      return P.warn("JSON hatasi, kaydedilmedi: " .. tostring(res), "cfgerr", 0)
+  -- tum ayarlar (dosyada olmayanlar varsayilandan doldurulmus; karakter ozel ezme haric)
+  local text = json.encode(P.baseCfg or P.DEFAULT_CONFIG, 2)
+  UI.MultilineEditorWindow(
+    text,
+    { title = "party/config.json (kaydet -> 4 client otomatik yenilenir)" },
+    function(newText)
+      local ok, res = pcall(function()
+        return json.decode(newText)
+      end)
+      if not ok or type(res) ~= "table" then
+        return P.warn("JSON hatasi, kaydedilmedi: " .. tostring(res), "cfgerr", 0)
+      end
+      g_resources.writeFileContents(P.configPath, newText)
+      P.log("Config kaydedildi, 2 sn icinde tum clientlar yenilenir.", "cfgok", 0)
     end
-    g_resources.writeFileContents(P.configPath, newText)
-    P.log("Config kaydedildi. 4 clientta botu kapat/ac (reload).", "cfgok", 0)
-  end)
+  )
 end)
 UI.Separator()
 
