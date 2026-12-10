@@ -347,12 +347,13 @@ function P.hpPercent(c)
   end
   return c:getHealthPercent() or 0
 end
--- Eldervale gibi yuksek statli OTX: mana 0-100 normalize gelebilir (sunucunun vBot/vlib.lua yamasi).
--- O durumda gercek mana bilinemez -> 100'u asan maliyette kontrol etme (sunucu "not enough mana" der, tekrar denenir)
+-- Eldervale gibi yuksek statli OTX: mana 0-100 normalize (yuzde) gelebilir (sunucunun vBot/vlib.lua yamasi).
+-- O durumda gercek mana bilinemez -> hic kontrol etme (sunucu "not enough mana" der, tekrar denenir).
+-- Eskiden sadece >100 maliyet atlaniyordu: %40 manada 60'lik haste hic atilmiyordu.
 function P.hasMana(cost)
   cost = cost or 0
   local me = P.me()
-  if me:getMaxMana() <= 100 and cost > 100 then
+  if me:getMaxMana() <= 100 then
     return true
   end
   return me:getMana() >= cost

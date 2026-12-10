@@ -39,4 +39,5 @@
 - 5.0.0-624fe2fc (PR #12): ekran ikonlari ust uste binme duzeltmesi (ikon seti degisince kayitli yerler sifirlanir).
 - 5.0.0-dd17abd1 (PR #13): Gezgin sinirsiz kesif (minimap 255 = gorulmedi, baslangica bagli sinir yok, geri donus cezasi); Box/Orb ustune basma. Oyunda test bekleniyor.
 - 5.0.0-af71ecf5 (PR #14): Oto profil (55_book + 65_auto), NPC sekmesi satirlari (konsol filtresi). Oyunda test bekleniyor.
-- PR #15: Eldervale !spells bicimi (yuzde mana), tek/alan ayrimi canavar hasarindan (yakin dovus), utori saldiri. Knight + paladin listeleri spec/fixtures.
+- 5.0.0-f5565b4c (PR #15): Eldervale !spells bicimi (yuzde mana), tek/alan ayrimi canavar hasarindan. Knight + paladin listeleri spec/fixtures.
+- PR #16: takipciler buyu atmiyor: yuzde mana, bildirimsiz custom buyu etkisiz sayilmasi, gevsek "level" eslesmesi, exhausted yagmuru; panelde "bekliyor:" teshisi. Oyunda test bekleniyor.

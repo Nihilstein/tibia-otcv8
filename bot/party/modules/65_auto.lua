@@ -210,9 +210,34 @@ P.every("auto", 100, function(t)
   if #recov > 0 and (tp or P.countMonsters(5) > 0) then
     table.sort(recov, byPower)
     act(recov[1], t, me, "recovery")
+    return
+  end
+  -- teshis (panel): neden bir sey atmiyor
+  local n, off = 0, 0
+  for _, e in pairs(B.book) do
+    n = n + 1
+    if not B.usable(e) then
+      off = off + 1
+    end
+  end
+  if n == 0 then
+    A.idle = "defter bos (!spells gelmedi?)"
+  elseif ctl.attack == false then
+    A.idle = "oto saldiri kapali"
+  elseif not tp then
+    A.idle = "hedef yok"
+  else
+    A.idle = string.format(
+      "hedef %d kare, hazir buyu yok (tek %d, alan %d, rune %d, kapali %d)",
+      P.dist(my, tp),
+      #single,
+      #area,
+      #sRunes + #aRunes,
+      off
+    )
   end
 end)
 
 P.on("beforeWrite", function(st)
-  st.au = (A.at and P.now() - A.at < 5000) and A.status or nil
+  st.au = (A.at and P.now() - A.at < 5000) and A.status or (A.idle and ("bekliyor: " .. A.idle)) or nil
 end)
