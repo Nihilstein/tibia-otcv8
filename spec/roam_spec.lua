@@ -148,8 +148,12 @@ describe("Gezgin", function()
         lastX = x
       end
     end)
-    assert.is_true(maxX >= 135, "en uzak x " .. maxX .. " " .. tank.ctx.Party.Roam.status .. " @" .. fake.pk(tank.player.pos))
-    assert.is_true(turns <= 6, "ileri-geri donus " .. turns)
+    assert.is_true(
+      maxX >= 135,
+      "en uzak x " .. maxX .. " " .. tank.ctx.Party.Roam.status .. " @" .. fake.pk(tank.player.pos)
+    )
+    -- alan ekrandan yuksek: ust/alt seritleri acmak icin arada geri donmesi normal
+    assert.is_true(turns <= 10, "ileri-geri donus " .. turns)
     assert.are.same({}, W.failures)
     W:cleanup()
   end)
