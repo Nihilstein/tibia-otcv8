@@ -72,3 +72,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Cozum: lineSlot izde kopuk (kat farki ya da >2 kare) gorunce durur. Ayni katta yuruyus yolu portaldan (dist(from)+1+dist(to,lider)) 4'ten fazla uzunsa liderin gecisi kullanilir.
 - Test: spec/portal_matrix_spec.lua (acik, yakin/nehir). Tam matris: PORTAL_FULL=1 busted spec/portal_matrix_spec.lua (~70 sn, 40 senaryo).
 - Teshis: panelde "Son gecisim: portal ..." (lider) ve takipci durumu "gecise gidiyor (portal x,y)" / "lider uzak, gecis yok (kayit N)".
+
+## Guncelle'ye basiliyor, "guncel" diyor ama surum eski
+- Belirti: panelde eski surum + "Guncelleme: guncel" (yeni surum main'de yayinda iken).
+- Sebep: raw.githubusercontent.com dal adresi CDN'de max-age=300 ile tutuluyor ve `?t=` sorgusunu YOK SAYIYOR (farkli sorgu, ayni source-age). Client 5 dk'ya kadar eski manifest aliyor.
+- Cozum: updater once `api.github.com/repos/<o>/<r>/git/ref/heads/<dal>` ile sha'yi alir (60 sn onbellek), manifest + dosyalari `raw.../<sha>/...` adresinden indirir. API ulasilamazsa dal adresine duser.
+- Test: spec/update_spec.lua "GitHub onbellegi (CDN) eski manifest verse de...", "GitHub API kapaliysa...".

@@ -157,8 +157,26 @@ function U.apply()
   return true
 end
 
+------------------------------------------------------------ adres
+-- raw.githubusercontent dal adresi CDN'de ~5 dk eski kalir ve ?t= sorgusunu yok sayar.
+-- Once dalin son commit sha'si (api.github.com, ~60 sn onbellek), sonra sha'li adres (hep guncel).
+-- API ulasilamazsa (saatte 60 istek limiti vb.) dal adresine duser.
+local function resolveBase(cb)
+  local owner, repo, branch, path = U.url:match("^https://raw%.githubusercontent%.com/([^/]+)/([^/]+)/([^/]+)/(.*)$")
+  if not owner then
+    return cb(U.url)
+  end
+  HTTP.get("https://api.github.com/repos/" .. owner .. "/" .. repo .. "/git/ref/heads/" .. branch, function(data, err)
+    local sha = not err and type(data) == "string" and data:match('"sha"%s*:%s*"(%x+)"')
+    if not sha or #sha < 7 then
+      return cb(U.url)
+    end
+    cb("https://raw.githubusercontent.com/" .. owner .. "/" .. repo .. "/" .. sha .. "/" .. path)
+  end)
+end
+
 ------------------------------------------------------------ indir
-local function download(remote, raw, force)
+local function download(remote, raw, force, base)
   local old = readJson(MANIFEST) or { files = {} }
   local queue = {}
   for rel, meta in pairs(remote.files) do
@@ -183,7 +201,7 @@ local function download(remote, raw, force)
       return finish("savas bitince uygulanacak: " .. remote.version)
     end
     setState("indiriliyor " .. i .. "/" .. #queue)
-    HTTP.get(U.url .. rel .. "?v=" .. remote.files[rel].h, function(data, err)
+    HTTP.get(base .. rel .. "?v=" .. remote.files[rel].h, function(data, err)
       local ok, e = pcall(function()
         if err or type(data) ~= "string" then
           return finish("ulasilamadi: " .. tostring(err))
@@ -215,7 +233,17 @@ function U.check(force)
   U.lastCheck = now
   setLock(true)
   setState("kontrol ediliyor")
-  HTTP.get(U.url .. MANIFEST .. "?t=" .. os.time(), function(data, err)
+  resolveBase(function(base)
+    local ok0, e0 = pcall(U.fetchManifest, base, force)
+    if not ok0 then
+      finish("hata: " .. tostring(e0))
+    end
+  end)
+  return true
+end
+
+function U.fetchManifest(base, force)
+  HTTP.get(base .. MANIFEST .. "?t=" .. os.time(), function(data, err)
     local ok, e = pcall(function()
       if err and tostring(err):find("404", 1, true) then
         return finish("bulunamadi (404): depo gizli ya da guncelleme henuz yayinlanmadi")
@@ -241,13 +269,12 @@ function U.check(force)
         end
         g_resources.deleteFile(ABS .. HOLD)
       end
-      download(remote, data, force)
+      download(remote, data, force, base)
     end)
     if not ok then
       finish("hata: " .. tostring(e))
     end
   end)
-  return true
 end
 
 -- son guncellemeyi geri al (yedekten); o surumu otomatik tekrar indirme
