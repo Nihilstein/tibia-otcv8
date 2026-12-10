@@ -88,6 +88,7 @@ P.on("useWith", function(pos, itemId, target)
 end)
 
 local trSeq = 0
+local lastStep = nil -- son tek kare adim: portal tespiti icin
 local activeTr = nil -- su an uyguladigim gecis
 F.done = {} -- uyguladigim gecis id'leri
 
@@ -97,6 +98,10 @@ P.on("selfMove", function(newPos, oldPos)
     return
   end
   if newPos.z == oldPos.z and P.dist(newPos, oldPos) <= 1 then
+    -- portal karesi pathable degil: basildigi an kaydet (isinlaninca kare haritadan gidebilir)
+    local tile = g_map.getTile(newPos)
+    lastStep =
+      { from = P.copyPos(oldPos), to = P.copyPos(newPos), at = P.now(), portal = tile ~= nil and not tile:isPathable() }
     return
   end
   -- kat degisimi / teleport
@@ -112,13 +117,19 @@ P.on("selfMove", function(newPos, oldPos)
     x.use = { pos = lastUse.pos, itemId = lastUse.itemId }
   elseif lastUseWith and t - lastUseWith.t < 2500 and P.dist(lastUseWith.pos, oldPos) <= 1 then
     x.useWith = { pos = lastUseWith.pos, itemId = lastUseWith.itemId }
+  elseif lastStep and lastStep.portal and P.samePos(lastStep.to, oldPos) and t - lastStep.at < 1500 then
+    -- portal: once portal karesine adim (from->P), sonra isinlanma (P->to). Gecis = onceki kareden P'ye adim
+    x.from, x.enter = lastStep.from, P.copyPos(oldPos)
+    F.markUnsafe(x.enter)
   else
+    -- merdiven: sunucu dogrudan hedef kata tasir; girilen kare = from + son yon
     local d = g_game.getLastWalkDir()
     if d and P.DIRS[d] then
       x.enter = P.offset(oldPos, d)
       F.markUnsafe(x.enter)
     end
   end
+  lastStep = nil
   lastUse, lastUseWith = nil, nil
   table.insert(P.state.tr, 1, x)
   while #P.state.tr > 6 do
@@ -581,7 +592,8 @@ local function runTransition(t, my, x)
     trArriveAt = 0
     F.status = "gecise gidiyor"
     if x.enter then
-      return F.goTo(t, x.from)
+      -- from portalin kendisiyse (eski kayit/portal pathable degil) uzerine basmaya izin ver
+      return F.goTo(t, x.from, { allowUnsafeLast = true })
     end
     return F.goTo(t, target, { precision = 1 })
   end
@@ -657,16 +669,20 @@ P.every("follow", cfg.interval, function(t)
   end
   lostAt = 0
 
-  -- farkli kat / ekran disi uzak -> liderin gecisini kullan
-  if a.pos.z ~= my.z or (not a.visible and P.dist(a.pos, my) > 7) then
-    local x = pickTransition(akey, my, a.pos)
-    if x then
-      return runTransition(t, my, x)
+  -- farkli kat / ekran disi uzak / ayni katta ama yol yok (duvar arkasina portal) -> liderin gecisini kullan
+  local x = pickTransition(akey, my, a.pos)
+  local far = a.pos.z ~= my.z or (not a.visible and P.dist(a.pos, my) > 7)
+  if x and not far and not (activeTr and activeTr.id == x.id) then
+    if findPath(my, a.pos, cfg.maxPath, { ignoreCreatures = true, precision = 1 }) then
+      x = nil -- yuruyerek ulasilir: gecise gerek yok
     end
-    if a.pos.z ~= my.z then
-      F.status = "kat farkli, gecis bilinmiyor"
-      return
-    end
+  end
+  if x then
+    return runTransition(t, my, x)
+  end
+  if a.pos.z ~= my.z then
+    F.status = "kat farkli, gecis bilinmiyor"
+    return
   end
   activeTr = nil
 

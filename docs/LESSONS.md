@@ -59,3 +59,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: kurulum ekrani eski ornek isimleri (Tank/Support/Mage) bos sayiyordu.
 - Cozum: yer tutucu isim mantigi yok; bos = "" (`bot/party/modules/95_setup.lua`). Varsayilan config'te isimler bos.
 - Test: `spec/setup_spec.lua` "gercek karakter adi 'Tank'" (once kirmizi).
+
+## Takipci liderin girdigi portala girmiyor
+- Belirti: lider portala girer, takipci portalin yaninda durur (oyun: Tank girdi, Nihilstein girmedi).
+- Sebep: gercek portalda once portal karesine adim (A->P), sonra isinlanma (P->D). selfMove `from=P` (portal) ve `enter=P+yon` kaydediyordu; portal karesi pathable olmadigi icin `goTo(from)` yolu portalin onunde kesiyordu. Ayrica hedef ayni katta/gorunur ise (duvar arkasi) gecis hic denenmiyordu.
+- Cozum: 30_follow.lua tek kare adimda `lastStep.portal = not tile:isPathable()`; isinlanmada `from=onceki kare, enter=P`. runTransition `goTo(from, {allowUnsafeLast=true})`. Ayni kat + yol yok (findPath ignoreCreatures) -> liderin gecisi kullanilir.
+- Test: spec/follow_safety_spec.lua (uzak portal, duvar arkasi portal). Sahte istemci portali artik 2 adimda modelliyor (fake_otc.lua W:step + teleportAt).
