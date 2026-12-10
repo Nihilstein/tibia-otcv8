@@ -130,15 +130,6 @@ UI.Button("Config duzenle", function()
     end
   )
 end)
-if P.Book then
-  UI.Button("Buyu defterim (konsola yaz)", function()
-    P.Book.dump()
-  end)
-  UI.Button("Buyu defteri sifirla + !spells", function()
-    P.Book.reset()
-    P.log("Buyu defteri sifirlandi, liste yeniden istenecek.", "bookreset", 0)
-  end)
-end
 UI.Separator()
 
 -- Durum yazisi
@@ -188,8 +179,8 @@ P.every("ui", 400, function(t)
         if type(s.npcr) == "string" then
           table.insert(lines, "  NPC> " .. s.npcr)
         end
-        if type(s.bk) == "string" then
-          table.insert(lines, "  Buyu: " .. s.bk .. (type(s.au) == "string" and (" | " .. s.au) or ""))
+        if type(s.au) == "string" then
+          table.insert(lines, "  Oto: " .. s.au)
         end
       else
         table.insert(lines, m.name .. " " .. m.role:sub(1, 3) .. " -- offline")

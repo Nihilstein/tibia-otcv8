@@ -41,3 +41,4 @@
 - 5.0.0-af71ecf5 (PR #14): Oto profil (55_book + 65_auto), NPC sekmesi satirlari (konsol filtresi). Oyunda test bekleniyor.
 - 5.0.0-f5565b4c (PR #15): Eldervale !spells bicimi (yuzde mana), tek/alan ayrimi canavar hasarindan. Knight + paladin listeleri spec/fixtures.
 - PR #16: takipciler buyu atmiyor: yuzde mana, bildirimsiz custom buyu etkisiz sayilmasi, gevsek "level" eslesmesi, exhausted yagmuru; panelde "bekliyor:" teshisi. Oyunda test bekleniyor.
+- Druid + sorcerer !spells listeleri spec/fixtures (38'er buyu); Wild Growth ve parti buyuleri (*mas sio) oto saldiridan cikarildi.

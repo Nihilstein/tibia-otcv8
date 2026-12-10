@@ -51,7 +51,13 @@ describe("Oto profil", function()
   local W, tank, mage
   local function world(o)
     o = o or {}
-    W = fake.new({ config = fake.PARTY_CONFIG })
+    local cfg = {}
+    for k, v in pairs(fake.PARTY_CONFIG) do
+      cfg[k] = v
+    end
+    -- ogrenme testleri: gomulu liste kapali, sunucu listesi "!spells" ile
+    cfg.profile = o.profile or { builtin = false, askSpells = "!spells" }
+    W = fake.new({ config = cfg })
     W.spellDb = o.spells or SPELLS
     W.spellList = LIST
     tank = W:client("Tank", { x = 50, y = 50, z = 7 })
@@ -319,5 +325,93 @@ describe("Oto profil", function()
     assert.equal(1, n)
     assert.is_nil(B.book["exori"])
     assert.are.same(2000, B.book["exori vis"].gcd)
+  end)
+  it("Eldervale !spells (druid + sorcerer): destek buyuleri saldiri sanilmaz", function()
+    world()
+    local B = mage.ctx.Party.Book
+    assert.equal(38, B.parseList(fixture("eldervale_spells_druid.txt")))
+    local bk = B.book
+    assert.are_not.equal(1, bk["exevo grav vita"].grp) -- Wild Growth: yol kapatir
+    assert.are_not.equal(1, bk["utura mas sio"].grp)
+    assert.equal(2, bk["exura sio"].grp)
+    assert.equal("yon", bk["exevo gran frigo hur"].kind)
+    assert.equal("alan", bk["exevo gran mas tera"].kind)
+    assert.equal("tek", bk["utori pox"].kind)
+    assert.equal(2000, bk["exevo max frostquake"].lvl)
+    assert.equal(38, B.parseList(fixture("eldervale_spells_sorcerer.txt")))
+    assert.are_not.equal(1, bk["utori mas sio"].grp) -- Enchant Party
+    assert.equal("yon", bk["exevo vis lux"].kind)
+    assert.equal("yon", bk["exevo gran vis lux"].kind)
+    assert.equal("tek", bk["exori amp vis"].kind)
+    assert.equal("alan", bk["exevo gran mas flam"].kind)
+    assert.are.same({}, W.failures)
+  end)
+
+  it("sunucu grup 1 dese bile Wild Growth / parti buyusu saldirida atilmaz", function()
+    world({
+      spells = {
+        ["exevo grav vita"] = { id = 105, grp = 1, cd = 2000, gcd = 2000, mana = 220, kind = "alan", dmg = 0 },
+        ["utori mas sio"] = { id = 500, grp = 1, cd = 2000, gcd = 2000, mana = 600, kind = "alan", dmg = 0 },
+        ["exevo gran mas tera"] = { id = 56, grp = 1, cd = 4000, gcd = 2000, mana = 800, kind = "alan", dmg = 1 },
+      },
+      prep = function()
+        W.spellList = "Spells for Level 27\nexevo grav vita - Wild Growth : 220\n\n"
+          .. "Spells for Level 55\nexevo gran mas tera - Wrath of Nature : 800\n\n"
+          .. "Spells for Level 600\nutori mas sio - Enchant Party : 600"
+      end,
+    })
+    local bk = book()
+    bk["exevo grav vita"].grp, bk["exevo grav vita"].grpLearned = 1, true -- eski defter / sunucu
+    bk["utori mas sio"].grp, bk["utori mas sio"].kind = 1, "alan"
+    local m = monster(0, -1)
+    monster(-1, -1)
+    monster(1, -1)
+    tank.ctx.g_game.attack(m)
+    W:run(20000)
+    assert.equal(0, castsBy(W, "Mage", "exevo grav vita"))
+    assert.equal(0, castsBy(W, "Mage", "utori mas sio"))
+    assert.is_true(castsBy(W, "Mage", "exevo gran mas tera") >= 2)
+    assert.are.same({}, W.failures)
+  end)
+
+  it("gomulu meslek listesi: !spells olmadan druid seviyesine gore haste + saldiri atar", function()
+    world({
+      profile = {}, -- varsayilan: gomulu liste, !spells sorulmaz
+      spells = {
+        ["utani gran hur"] = { id = 39, grp = 3, cd = 2000, gcd = 2000, mana = 100, kind = "haste", dur = 5000 },
+        ["exori tera"] = { id = 113, grp = 1, cd = 2000, gcd = 2000, mana = 20, kind = "tek", dmg = 1 },
+        ["exevo gran mas tera"] = { id = 56, grp = 1, cd = 4000, gcd = 2000, mana = 800, kind = "alan", dmg = 1 },
+        ["exevo grav vita"] = { id = 105, grp = 1, cd = 2000, gcd = 2000, mana = 220, kind = "alan", dmg = 0 },
+      },
+      prep = function()
+        W.spellList = nil
+        mage.player.voc, mage.player.level = 2, 50 -- druid (Eldervale 2/6/10/14), Wrath of Nature 55
+      end,
+    })
+    assert.equal(0, said(mage, "!spells"))
+    assert.equal(
+      38,
+      (function()
+        local n = 0
+        for _ in pairs(book()) do
+          n = n + 1
+        end
+        return n
+      end)()
+    )
+    W:run(3000)
+    assert.is_true(castsBy(W, "Mage", "utani gran hur") >= 1, "haste")
+    local m = monster(0, -2)
+    monster(-1, -2)
+    monster(1, -2)
+    tank.ctx.g_game.attack(m)
+    W:run(15000)
+    assert.is_true(castsBy(W, "Mage", "exori tera") >= 2, "tek hedef")
+    assert.equal(0, castsBy(W, "Mage", "exevo gran mas tera")) -- seviye 50 < 55
+    assert.equal(0, castsBy(W, "Mage", "exevo grav vita"))
+    mage.player.level = 60
+    W:run(15000)
+    assert.is_true(castsBy(W, "Mage", "exevo gran mas tera") >= 1, "seviye atlayinca alan")
+    assert.are.same({}, W.failures)
   end)
 end)

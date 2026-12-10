@@ -130,3 +130,8 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
   4) "exhausted" yagmuru: bildirimsiz buyu grup beklemesi bilinmiyordu. Cozum: dogrulanmis buyude standart grup beklemesi (2000/1000/2000), exhausted -> grup 1 sn bekler.
 - Defter surumu (bookVer 2): eski yanlis kapatmalar bir kez temizlenir. Panelde "bekliyor: ..." teshisi.
 - Test: spec/profile_spec.lua "oyundaki kosullar...".
+
+## Destek buyusu saldiri sanilir (Wild Growth, parti buyuleri) - oto profil
+- Belirti (druid/sorcerer listesi): `exevo grav vita` "exevo" ile basladigi icin alan saldirisi (grup 1), `utori mas sio` " mas " ve "utori" yuzunden alan saldirisi sanildi -> 3+ canavarda yolu kapatan cali / 600 manalik parti buyusu atilirdi.
+- Cozum: `B.notAttack(w)` (icinde "sio", ^exevo grav/pan/con) -> tahminde grup/tur verilmez; 65_auto grup 1 olsa bile (eski defter, sunucu bildirimi) saldiri listesine almaz.
+- Test: spec/profile_spec.lua "Eldervale !spells (druid + sorcerer)...", "sunucu grup 1 dese bile...".

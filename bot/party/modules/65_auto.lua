@@ -12,6 +12,11 @@ end
 local cfg = P.cfg.profile or {}
 local B = P.Book
 if not B or cfg.enabled == false or (P.isLeader and not cfg.leader) then
+  if not P.isLeader then
+    P.warn(
+      not B and "Oto profil calismiyor: buyu defteri (55_book) yuklenemedi" or "Oto profil kapali (profile.enabled)"
+    )
+  end
   return
 end
 local A = { status = "" }
@@ -19,31 +24,32 @@ P.Auto = A
 
 local DEF_CD = { [1] = 2000, [2] = 1000, [3] = 2000 }
 
+-- hazir mi; degilse sebep (panel/konsol teshisi)
 local function ready(e, t)
   if not B.usable(e) then
-    return false
+    return false, "kapali:" .. tostring(e.off)
   end
   local me = P.me()
   if e.lvl and not e.rune and me:getLevel() < e.lvl then
-    return false
+    return false, "seviye " .. me:getLevel() .. "<" .. e.lvl
   end
   if e.needMana and me:getMana() < e.needMana then
-    return false
+    return false, "mana " .. me:getMana() .. "<" .. e.needMana
   end
   if e.mana and not e.rune and not P.hasMana(e.mana) then
-    return false
+    return false, "mana " .. me:getMana() .. "<" .. e.mana
   end
   if e.manaPct and P.manaPercent() < e.manaPct then
-    return false
+    return false, "mana %" .. P.manaPercent() .. "<" .. e.manaPct
   end
   if t - (e._last or -1e9) < (e.cd or DEF_CD[e.grp or 0] or 2000) then
-    return false
+    return false, "bekleme"
   end
   if e.grp and (B.gcdUntil[e.grp] or 0) > t then
-    return false
+    return false, "grup bekleme"
   end
   if e.rune and e.have == false then
-    return false
+    return false, "rune yok"
   end
   return true
 end
@@ -94,6 +100,7 @@ local function act(e, t, target, what)
     B.say(e.w)
   end
   A.status, A.at = what .. ": " .. (e.w or "?"), t
+  P.log("Oto " .. A.status, "auto:" .. what, 15000)
   return true
 end
 
@@ -108,8 +115,19 @@ P.every("auto", 100, function(t)
   end
   local hp = P.hpPercent(me)
   local heals, healRunes, area, single, line, aRunes, sRunes, haste, recov = {}, {}, {}, {}, {}, {}, {}, {}, {}
+  local why = {} -- en guclu haste / saldiri buyusu neden hazir degil
   for _, e in pairs(B.book) do
-    if ready(e, t) then
+    local ok, reason = ready(e, t)
+    local w0 = e.w or ""
+    if not ok and not e.rune then
+      local kind = (w0:find("^utani") and w0:find("hur")) and "haste"
+        or (e.grp == 1 and not B.notAttack(w0) and not w0:find('"')) and "saldiri"
+        or nil
+      if kind and (not why[kind] or (e.lvl or 0) < (why[kind].lvl or 0)) then
+        why[kind] = { lvl = e.lvl, text = w0 .. ": " .. reason }
+      end
+    end
+    if ok then
       local w = e.w or ""
       if e.rune then
         if e.kind == "heal" or e.grp == 2 then
@@ -121,7 +139,7 @@ P.every("auto", 100, function(t)
         end
       elseif isSelfHeal(e) then
         table.insert(heals, e)
-      elseif e.grp == 1 and not w:find('"') then
+      elseif e.grp == 1 and not w:find('"') and not B.notAttack(w) then
         if e.kind == "alan" then
           table.insert(area, e)
         elseif e.kind == "yon" then
@@ -220,24 +238,40 @@ P.every("auto", 100, function(t)
       off = off + 1
     end
   end
+  local extra = ""
+  if not hasted and why.haste then
+    extra = extra .. " | haste " .. why.haste.text
+  elseif not hasted and #haste == 0 then
+    extra = extra .. " | haste buyusu defterde yok"
+  end
+  if why.saldiri and #single + #area + #line == 0 then
+    extra = extra .. " | " .. why.saldiri.text
+  end
   if n == 0 then
-    A.idle = "defter bos (!spells gelmedi?)"
+    A.idle = "buyu listesi yok (meslek?)"
   elseif ctl.attack == false then
     A.idle = "oto saldiri kapali"
   elseif not tp then
     A.idle = "hedef yok"
   else
-    A.idle = string.format(
-      "hedef %d kare, hazir buyu yok (tek %d, alan %d, rune %d, kapali %d)",
-      P.dist(my, tp),
+    A.idle = string.format("hedef %d kare, hazir buyu yok", P.dist(my, tp))
+  end
+  -- ayrinti sadece bot konsoluna (panel kisa kalsin)
+  P.log(
+    string.format(
+      "Oto bekliyor: %s (tek %d, alan %d, rune %d, kapali %d)%s",
+      A.idle,
       #single,
       #area,
       #sRunes + #aRunes,
-      off
-    )
-  end
+      off,
+      extra
+    ),
+    "auto:idle",
+    20000
+  )
 end)
 
 P.on("beforeWrite", function(st)
-  st.au = (A.at and P.now() - A.at < 5000) and A.status or (A.idle and ("bekliyor: " .. A.idle)) or nil
+  st.au = (A.at and P.now() - A.at < 5000) and A.status or (A.idle and ("bekliyor, " .. A.idle)) or nil
 end)

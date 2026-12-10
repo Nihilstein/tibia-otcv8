@@ -28,20 +28,18 @@ GEZGIN (OTO FARM, rota dosyasi yok) - sadece Tank, varsayilan KAPALI
   Ayarlar: config > roam (radius, maxRadius, backPenalty, fightRange, minHp, attack, chase, cell).
 
 OTO PROFIL (her karakter kendi buyu/rune'u) - takipcilerde acik, lider (sen) icin kapali
-  Karakter buyu defterini kendisi doldurur:
-    - istemcinin buyu tablosu (standart buyuler)
-    - oturum basinda "!spells" (sunucunun custom buyuleri dahil)
-    - attigi her buyude sunucudan gelen bilgi: bekleme ms, grup (saldiri/heal/destek),
-      tek hedef mi alan mi (mermi var mi), mana, hata ("ogrenmedin", "seviye dusuk", "mana yok").
-      Tanimadigi kelime 2-3 denemede "etkisiz" olur, bir daha denenmez.
+  Buyu listesi bota gomulu (Eldervale !spells: knight, paladin, druid, sorcerer).
+  Karakter meslegini ve seviyesini kendisi algilar, seviyesinin yettigi buyuleri atar.
+  Attigi buyude sunucunun cevabindan bekleme/grup/tek-alan ayrimini ogrenir (ayar gerekmez).
+  Wild Growth (exevo grav vita) ve parti buyuleri (utori/utura mas sio) saldirida atilmaz.
   Kullanim:
     - kendi cani: %35 alti heal rune (UH/IH), %50 alti en guclu heal, %80 alti en ucuz heal
     - saldiri (lider hedefine): 3+ canavar -> alan buyusu; hedefin etrafinda 3+ -> alan rune (GFB..);
       hedef 4 kare icinde -> tek hedef buyu (en guclu once); dalga/isin hizadaysa doner atar; yoksa rune (SD..)
       Baska oyuncu olsa da atar.
     - haste yoksa haste, savasta utura.
-  Panel: "Oto saldiri" (lider), her uyenin satirinda "Buyu: tek/alan/heal/destek/rune" ozeti,
-    "Buyu defterim (konsola yaz)", "Buyu defteri sifirla + !spells".
+  Panel: "Oto saldiri" (lider); her uyenin satirinda "Oto: <son buyu>" ya da "Oto: bekliyor, <sebep>".
+    Ayrinti bot konsolunda ("Oto bekliyor: ... | haste utani hur: mana 40<100").
   Ayarlar: config > profile (healLow, healHigh, healRuneHp, areaMin, singleRange, runeRange, runes, leader).
   Rune id'leri 12.x istemci id'leri (SD 3155, GFB 3191, UH 3160...); farkliysa profile.runes ile ekle.
 

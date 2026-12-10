@@ -222,7 +222,8 @@ P.DEFAULT_CONFIG = {
   profile = {
     enabled = true,
     leader = false, -- lider (sen oynuyorsun): ogrenir ama oto saldiri/heal/rune yapmaz
-    askSpells = "!spells", -- oturum basinda bir kez sor (bos = sorma)
+    builtin = true, -- meslege gore gomulu Eldervale buyu listesi (54_spelllist)
+    askSpells = "", -- "!spells" yazip cevabini okumak icin doldur (varsayilan: gerek yok)
     askDelayMs = 4000,
     healLow = 50, -- bunun altinda en guclu kendi heal'i
     healHigh = 80, -- bunun altinda en ucuz kendi heal'i
