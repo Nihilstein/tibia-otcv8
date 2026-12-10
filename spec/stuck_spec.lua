@@ -2,8 +2,11 @@
 local fake = require("spec.support.fake_otc")
 local dist = fake.dist
 
-local function world(mode, tankPos, fpos)
+local function world(mode, tankPos, fpos, prep)
   local W = fake.new({ config = fake.PARTY_CONFIG })
+  if prep then
+    prep(W)
+  end
   local tank = W:client("Tank", tankPos)
   local fs = {}
   for i, n in ipairs({ "Support", "Pala", "Mage" }) do
@@ -132,4 +135,63 @@ describe("takilma ve yer acma", function()
     assert.are.same({}, W.failures)
     W:cleanup()
   end)
+
+  -- zikzak tek kisilik koridor: dogu 12, guney 8, dogu 12 (duvarlar kenarlarda)
+  local function zigzag(W)
+    local open = {}
+    local p = { x = 50, y = 50 }
+    open[p.x .. "," .. p.y] = true
+    for _, leg in ipairs({ { 1, 0, 12 }, { 0, 1, 8 }, { 1, 0, 12 } }) do
+      for _ = 1, leg[3] do
+        p = { x = p.x + leg[1], y = p.y + leg[2] }
+        open[p.x .. "," .. p.y] = true
+      end
+    end
+    for x = 40, 80 do
+      for y = 45, 65 do
+        if not open[x .. "," .. y] and not (x < 51 and y == 50) then
+          W.blocked[fake.pk({ x = x, y = y, z = 7 })] = true
+        end
+      end
+    end
+  end
+
+  for _, mode in ipairs({ "auto", "stack", "line", "chain" }) do
+    it(mode:upper() .. ": dar koridorda ileri takipte kimse sikistim sanip dagilmaz", function()
+      local W, tank, fs = world(mode, { x = 50, y = 50, z = 7 }, {
+        { x = 49, y = 50, z = 7 },
+        { x = 48, y = 50, z = 7 },
+        { x = 47, y = 50, z = 7 },
+      }, zigzag)
+      W:run(1500)
+      local dodged, ahead, maxD = 0, 0, 0
+      local function sample()
+        for _, f in ipairs(fs) do
+          local st = f.ctx.Party.Follow.status
+          if st:find("yol ver", 1, true) or st:find("yol ac", 1, true) then
+            dodged = dodged + 1
+          end
+          maxD = math.max(maxD, dist(f.player.pos, tank.player.pos))
+        end
+      end
+      local blocked = 0
+      for _, leg in ipairs({ { 1, 12 }, { 2, 8 }, { 1, 12 } }) do
+        blocked = blocked + walk(W, tank, leg[1], leg[2])
+        W:run(10, sample)
+      end
+      W:run(4000, sample)
+      local settle = far(tank, fs)
+      for _, f in ipairs(fs) do
+        if f.player.pos.x > tank.player.pos.x then
+          ahead = ahead + 1
+        end
+      end
+      assert.equal(0, dodged, "gereksiz yol ver/ac")
+      assert.equal(0, blocked, "lider engellendi")
+      assert.equal(0, ahead, "lideri gecen takipci")
+      assert.is_true(maxD <= 5 and settle <= 3, "maxD " .. maxD .. " settle " .. settle) -- tek sira: 3. takipci hareket halinde 5e kadar
+      assert.are.same({}, W.failures)
+      W:cleanup()
+    end)
+  end
 end)
