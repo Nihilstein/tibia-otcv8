@@ -37,6 +37,7 @@ function M.new(opts)
     httpLog = {}, -- istenen url'ler (sorgu haric)
     httpDelay = 100,
     later = {},
+    seen = {}, -- minimapte gorulmus kareler
     items = {}, -- items[pk] = { id, ... } yerdeki esyalar
     picked = {},
     remoteUrl = "https://raw.githubusercontent.com/Nihilstein/tibia-otcv8/main/bot/",
@@ -189,7 +190,17 @@ function M.new(opts)
     end
     return true
   end
+  function W:reveal(p)
+    for dx = -8, 8 do
+      for dy = -6, 6 do
+        self.seen[p.x + dx .. "," .. p.y + dy .. "," .. p.z] = true
+      end
+    end
+  end
   function W:moved(c, old)
+    if c.kind == "player" then
+      self:reveal(c.pos)
+    end
     for _, cl in ipairs(self.clients) do
       if cl.player == c then
         self:fire(cl, "onPlayerPositionChange", c:getPosition(), old)
@@ -243,6 +254,7 @@ function M.new(opts)
     o = o or {}
     local cl = { name = name, cb = {}, macros = {}, said = {}, attacked = nil, chase = 1, autowalks = 0 }
     cl.player = self:creature(name, pos, "player")
+    self:reveal(pos)
     cl.loggedIn = o.loggedIn ~= false
     local ctx = {}
     cl.ctx = ctx
@@ -361,6 +373,9 @@ function M.new(opts)
         return cl.attacked
       end,
       attack = function(c)
+        if cl.attacked ~= c then
+          cl.attackAt = W.now
+        end
         cl.attacked = c
       end,
       partyInvite = function(id)
@@ -466,8 +481,26 @@ function M.new(opts)
         end
         return r
       end,
+      -- minimap: gorulen kare renkli (yurunur 121, duvar 186), gorulmeyen 0 (map.cpp:1014)
       getMinimapColor = function(p)
-        return W.stairs[pk(p)] and 210 or 0
+        if W.stairs[pk(p)] then
+          return 210
+        end
+        if not W.seen[pk(p)] then
+          return 0
+        end
+        return walkable(p) and 121 or 186
+      end,
+      -- map.cpp isWalkable: ekran disinda sadece minimap NotPathable bayragi -> duvar da "true"
+      -- olabilir (en kotu durum). W.strictOffscreen = false ise eski davranis.
+      isWalkable = function(p, ignoreCreatures)
+        if not W.seen[pk(p)] then
+          return true
+        end
+        if dist(p, cl.player.pos) > 8 and W.strictOffscreen ~= false then
+          return true
+        end
+        return walkable(p) and (ignoreCreatures or not creatureAt(p))
       end,
     }
     ctx.findPath = function(a, b, m, prm)
@@ -755,6 +788,21 @@ function M.new(opts)
           local ok, err = pcall(job.fn)
           if not ok then
             table.insert(self.failures, "later: " .. tostring(err))
+          end
+        end
+      end
+      -- W.killMs: saldirilan canavar bu surede olur (oyuncular vurur)
+      if self.killMs then
+        for _, cl in ipairs(self.clients) do
+          local c = cl.attacked
+          if c and not c.dead and self.now - (cl.attackAt or self.now) >= self.killMs then
+            c.dead, c.hp = true, 0
+            self.creatures[c.id] = nil
+            for _, o in ipairs(self.clients) do
+              if o.attacked == c then
+                o.attacked = nil
+              end
+            end
           end
         end
       end

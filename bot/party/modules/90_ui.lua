@@ -25,6 +25,7 @@ local function refreshButtons()
   buttons.heal:setText("Heal: " .. onoff(c.heal))
   buttons.npc:setText("NPC senk: " .. onoff(c.npcSync))
   buttons.pickup:setText("Box/Orb toplama: " .. onoff(c.pickup))
+  buttons.roam:setText("Gezgin (oto farm): " .. onoff(c.roam))
 end
 
 if P.isLeader then
@@ -83,6 +84,9 @@ if P.isLeader then
   buttons.pickup = UI.Button("Box/Orb", function()
     toggleFlag("pickup")
   end)
+  buttons.roam = UI.Button("Gezgin", function()
+    toggleFlag("roam")
+  end)
   refreshButtons()
 
   hotkey(HK.mode, cycleMode)
@@ -139,6 +143,9 @@ P.every("ui", 400, function(t)
       .. tostring(ctl.mode):upper()
       .. (P.Follow and not P.isLeader and (" | " .. P.Follow.status) or "")
   )
+  if P.Roam and P.store.ctl.roam then
+    table.insert(lines, "Gezgin: " .. tostring(P.Roam.status))
+  end
   local lt = P.state.tr and P.state.tr[1]
   if lt and lt.from and lt.to then
     table.insert(

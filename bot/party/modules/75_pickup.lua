@@ -28,7 +28,8 @@ local function leaderBusy(t)
     return true
   end
   local me = P.me()
-  return not K.target and (me:isWalking() or me:isAutoWalking()) and t - (K.walkAt or -1e9) > 1000
+  local botWalk = (P.Roam and P.Roam.target) or t - (K.walkAt or -1e9) <= 1000 -- Gezgin/biz yuruttuk
+  return not K.target and not botWalk and (me:isWalking() or me:isAutoWalking())
 end
 
 local function hasItem(pos)

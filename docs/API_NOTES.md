@@ -42,8 +42,10 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `g_game.use` | `otcv8-dev/src/client/luafunctions_client.cpp:219` |
 | `g_game.useWith` | `otcv8-dev/src/client/luafunctions_client.cpp:220` |
 | `g_map.getCreatureById` | `otcv8-dev/src/client/luafunctions_client.cpp:134` |
+| `g_map.getMinimapColor` | `otcv8-dev/src/client/luafunctions_client.cpp:171` |
 | `g_map.getSpectators` | `otcv8-dev/src/client/luafunctions_client.cpp:136` |
 | `g_map.getTile` | `otcv8-dev/src/client/luafunctions_client.cpp:129` |
+| `g_map.isWalkable` | `otcv8-dev/src/client/luafunctions_client.cpp:173` |
 | `g_resources.deleteFile` | `otcv8-dev/src/framework/luafunctions.cpp:250` |
 | `g_resources.directoryExists` | `otcv8-dev/src/framework/luafunctions.cpp:240` |
 | `g_resources.fileExists` | `otcv8-dev/src/framework/luafunctions.cpp:239` |
