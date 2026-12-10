@@ -62,22 +62,24 @@ describe("parti kurulumu", function()
     assert.equal("Sifaci:druid", names(cls[2]))
   end)
 
-  it("eski yer tutucu isimler (Tank/Support/Mage) bos sayilir", function()
+  it("gercek karakter adi 'Tank' olsa bile baska client eklerken silinmez", function()
     W:cleanup()
-    W = fake.new({ config = fake.PARTY_CONFIG })
-    local cl = W:client("Sifaci", { x = 50, y = 50, z = 7 }, { allowWarn = true })
-    cl.player.voc = 2
-    W:boot(cl)
+    W = fake.new({
+      config = {
+        leader = "Tank",
+        members = { { name = "Tank", role = "knight" }, { name = "Nihilstein", role = "druid" } },
+      },
+    })
+    local tank = W:client("Tank", { x = 50, y = 50, z = 7 }, { allowWarn = true })
+    local mage = W:client("Mage", { x = 50, y = 51, z = 7 }, { allowWarn = true })
+    mage.player.voc = 1
+    W:bootAll()
     W:run(500)
-    cl.ctx.Party.Setup.addMe()
+    assert.is_true(mage.ctx.Party.Setup.addMe())
     W:run(2500)
-    -- druid slotu (Support) yerine yazildi; lider slotu Tank -> bos sayildi ama liste 4'te kaldi
-    local found = false
-    for _, m in ipairs(cl.ctx.Party.members) do
-      found = found or (m.name == "Sifaci" and m.role == "druid")
-      assert.are_not.equal("Support", m.name)
-    end
-    assert.is_true(found)
+    assert.equal("tank", tank.ctx.Party.leaderKey)
+    assert.is_true(tank.ctx.Party.isLeader)
+    assert.equal("Tank:knight,Nihilstein:druid,Mage:sorcerer", names(mage))
   end)
 
   it("ayni isim iki satirda ya da hic isim yoksa kaydetmez; lider bossa ilk isim lider olur", function()

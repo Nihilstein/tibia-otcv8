@@ -48,6 +48,9 @@ if P.isLeader then
     P.setCtl(k, not P.store.ctl[k])
     refreshButtons()
   end
+  -- ekran ikonlari (92_icons) ayni fonksiyonlari kullanir
+  P.Ctl = { cycleMode = cycleMode, toggleMode = toggleMode, toggleFlag = toggleFlag }
+  P.on("ctl", refreshButtons)
 
   UI.Label("Lider kontrolleri:")
   buttons.mode = UI.Button("Mod", cycleMode)
