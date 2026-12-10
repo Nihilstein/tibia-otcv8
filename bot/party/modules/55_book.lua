@@ -1,0 +1,570 @@
+-- Buyu defteri (her karakterin kendi): hangi buyu/rune var, ne ise yarar, ne kadar bekler.
+-- Kaynaklar:
+--   1) istemci tablosu /modules/gamelib/spells.lua (standart buyuler: kelime, ms, mana, seviye, meslek)
+--   2) sunucunun "!spells" listesi (custom buyuler dahil): metin penceresi (onGameEditText) ya da mesaj
+--   3) oyunda atilan buyu (bot ya da sen yazdin) -> 700 ms icinde gelen sunucu bilgisi:
+--      onSpellCooldown(id, ms) = bekleme, onGroupSpellCooldown(grup, ms) = 1 saldiri / 2 iyilestirme / 3 destek,
+--      onMissle (benden hedefe) = tek hedef, mana dususu = mana, can artisi = kendi heal'i,
+--      hata mesajlari: ogrenilmemis / meslek / seviye / magic level / mana / hedef gerek.
+--   Sunucu bekleme bildirimi gonderiyorsa ve buyu sonrasi hic gelmediyse (2 kez) -> "etkisiz" (yanlis kelime).
+-- Defter storage'da karakter basina kalici (P.store.book). Sifirlama: panel > "Buyu defteri sifirla".
+local P = Party
+if not P.isMember then
+  return
+end
+local cfg = P.cfg.profile or {}
+local B = { cast = nil, gcdUntil = {}, cdSeen = false, lastSay = -1e9, asked = false }
+P.Book = B
+
+P.store.book = type(P.store.book) == "table" and P.store.book or {}
+local book = P.store.book
+B.book = book
+
+local GROUP_NAME = { [1] = "saldiri", [2] = "heal", [3] = "destek" }
+B.GROUP_NAME = GROUP_NAME
+
+-- Bilinen rune'lar (istemci item id, 10.98+/12.x) -- DOGRULANMADI: Eldervale id'leri farkli olabilir;
+-- config profile.runes ile eklenir, elle kullanilan rune'lar da ogrenilir.
+local RUNES = {
+  [3155] = { n = "sudden death", k = "tek" },
+  [3198] = { n = "heavy magic missile", k = "tek" },
+  [3158] = { n = "icicle", k = "tek" },
+  [3189] = { n = "fireball", k = "tek" },
+  [3179] = { n = "stalagmite", k = "tek" },
+  [3182] = { n = "holy missile", k = "tek" },
+  [3191] = { n = "great fireball", k = "alan" },
+  [3161] = { n = "avalanche", k = "alan" },
+  [3202] = { n = "thunderstorm", k = "alan" },
+  [3175] = { n = "stone shower", k = "alan" },
+  [3200] = { n = "explosion", k = "alan" },
+  [3160] = { n = "ultimate healing", k = "heal" },
+  [3152] = { n = "intense healing", k = "heal" },
+}
+for id, k in pairs(cfg.runes or {}) do
+  local n = tonumber(id)
+  if n then
+    RUNES[n] = { n = "rune " .. n, k = k }
+  end
+end
+B.RUNES = RUNES
+
+local function norm(words)
+  -- 'exura sio "Ad"' -> 'exura sio' (parametre defterde tutulmaz)
+  local w = tostring(words or ""):lower():gsub('%s*".*$', ""):gsub("^%s+", ""):gsub("%s+$", "")
+  return w
+end
+B.norm = norm
+
+-- kelimeden tahmin (sunucu bilgisi gelince duzelir): dalga/isin yon ister, exevo ... alan, exori <element> tek
+local function guessKind(w)
+  if w:find("^exevo") and (w:find(" hur$") or w:find(" lux$") or w:find("vis lux")) then
+    return "yon"
+  end
+  if w:find("^exevo") or w == "exori" or w:find("^exori gran$") or w:find("^exori mas") or w:find("^exori min") then
+    return "alan"
+  end
+  if w:find("^exori") then
+    return "tek"
+  end
+  return "?"
+end
+local function guessGroup(w)
+  if w:find("^exori") or (w:find("^exevo") and not w:find("^exevo pan") and not w:find("^exevo con")) then
+    return 1
+  end
+  if w:find("^exura") then
+    return 2
+  end
+  return nil
+end
+
+function B.entry(key, create)
+  local e = book[key]
+  if not e and create then
+    e = { w = key, ok = 0, miss = 0 }
+    book[key] = e
+  end
+  return e
+end
+
+local function addSpell(w, info, src)
+  w = norm(w)
+  if w == "" or w:find("^!") then
+    return nil
+  end
+  local e = B.entry(w, true)
+  e.src = e.src or src
+  if info.name and info.name ~= "" then
+    e.name = info.name
+  end
+  if info.lvl and not e.lvlLearned then
+    e.lvl = info.lvl
+  end
+  if info.mana and not e.manaLearned then
+    e.mana = info.mana
+  end
+  if info.cd and not e.cdLearned then
+    e.cd = info.cd
+  end
+  if info.grp and not e.grpLearned then
+    e.grp = info.grp
+  end
+  e.grp = e.grp or guessGroup(w)
+  if not e.kindLearned then
+    e.kind = info.kind or e.kind or guessKind(w)
+  end
+  return e
+end
+B.addSpell = addSpell
+
+------------------------------------------------------------ 1) istemci tablosu
+local function myVocs()
+  local v = tonumber(P.me():getVocation()) or 0
+  if v <= 0 then
+    return {}
+  end
+  local base = ((v - 1) % 4) + 1 -- Eldervale 16 meslek: 1/5/9/13 MS ... (95_setup vocRole)
+  return { [v] = true, [base] = true, [base + 4] = true }
+end
+
+function B.importClient(text)
+  if not text then
+    local ok, res = pcall(g_resources.readFileContents, "/modules/gamelib/spells.lua")
+    text = ok and res or nil
+  end
+  if type(text) ~= "string" then
+    return 0
+  end
+  local vocs, n = myVocs(), 0
+  for line in string.gmatch(text, "[^\n]+") do
+    local name, body = line:match("%[%s*'([^']+)'%s*%]%s*=%s*(%b{})")
+    local words = body and body:match("words%s*=%s*'([^']+)'")
+    local typ = body and body:match("type%s*=%s*'(%a+)'")
+    if words and typ == "Instant" then
+      local ok = false
+      local vl = body:match("vocations%s*=%s*(%b{})") or ""
+      for v in string.gmatch(vl, "%d+") do
+        if vocs[tonumber(v)] then
+          ok = true
+        end
+      end
+      if ok then
+        local grp = tonumber((body:match("group%s*=%s*{%s*%[(%d+)%]") or ""))
+        local gms = tonumber((body:match("group%s*=%s*{%s*%[%d+%]%s*=%s*(%d+)") or ""))
+        local e = addSpell(words, {
+          name = name,
+          lvl = tonumber(body:match("level%s*=%s*(%d+)") or ""),
+          mana = tonumber(body:match("mana%s*=%s*(%d+)") or ""),
+          cd = tonumber(body:match("exhaustion%s*=%s*(%d+)") or ""),
+          grp = grp,
+        }, "istemci")
+        if e and gms and not e.gcdLearned then
+          e.gcd = gms
+        end
+        n = n + 1
+      end
+    end
+  end
+  return n
+end
+
+------------------------------------------------------------ 2) "!spells" listesi
+-- Bicim sunucuya gore degisir. Taninan satirlar:
+--   "  exura vita - Ultimate Healing : 160"   (TFS spellbook)  /  "Spells for Level 30" basligi
+--   "exori vis (Energy Strike) lvl 12 mana 20"  gibi serbest satirlar: kelime + level/mana sayilari
+function B.parseList(text)
+  if type(text) ~= "string" then
+    return 0
+  end
+  local lvl, n = nil, 0
+  for line in string.gmatch(text .. "\n", "([^\r\n]*)\r?\n") do
+    local w, name, mana = line:match("^%s*([%a][%a%s']-)%s+%-%s+(.-)%s*:%s*(%d+)")
+    if not w then
+      w, name = line:match("^%s*([%a][%a%s']-)%s+%-%s+(.-)%s*$")
+    end
+    local hdr = line:lower():match("level%s*:?%s*(%d+)")
+    if w and #w <= 40 then
+      local l = tonumber((line:lower():match("lv%a*%.?%s*:?%s*(%d+)") or "")) or lvl
+      if hdr and not line:find("%s%-%s") then
+        l = tonumber(hdr)
+      end
+      addSpell(w, { name = name, mana = tonumber(mana or ""), lvl = l }, "liste")
+      n = n + 1
+    elseif hdr then
+      lvl = tonumber(hdr)
+    else
+      -- serbest: "exori vis (Energy Strike) lvl 12 mana 20"
+      local fw = line:match("^%s*(ex%a+[%a ]-)%s*[%(%[,:]") or line:match("^%s*(ut%a+[%a ]-)%s*[%(%[,:]")
+      if fw then
+        local lo = line:lower()
+        addSpell(fw, {
+          lvl = tonumber((lo:match("lv%a*%.?%s*:?%s*(%d+)") or lo:match("level%s*:?%s*(%d+)") or "")),
+          mana = tonumber((lo:match("mana%s*:?%s*(%d+)") or "")),
+          name = line:match("%(([^%)]+)%)"),
+        }, "liste")
+        n = n + 1
+      end
+    end
+  end
+  if n > 0 then
+    B.listAt = os.time()
+    P.log(string.format("Buyu listesi okundu: %d buyu", n), "booklist")
+  end
+  return n
+end
+
+------------------------------------------------------------ 3) atilan buyuden ogrenme
+local finish -- asagida
+-- key: kelime ya da "#itemId" (rune). Bot ya da kullanici atinca cagrilir.
+function B.noteCast(key, extra)
+  local t = P.now()
+  if B.cast then
+    local old = B.cast
+    B.cast = nil
+    finish(old) -- onceki buyunun penceresi yenisiyle biter
+  end
+  local me = P.me()
+  local att = g_game.getAttackingCreature()
+  local tp = att and not att:isDead() and att:getPosition() or nil
+  B.cast = {
+    key = key,
+    at = t,
+    mana0 = me:getMana(),
+    hp0 = me:getHealth(),
+    target = tp and P.copyPos(tp) or (extra and extra.target),
+    my = P.copyPos(me:getPosition()),
+  }
+end
+
+-- buyu soyle (diger moduller de bunu kullanir: ogrenme + ortak aralik)
+function B.say(words)
+  local key = norm(words)
+  B.noteCast(key) -- once kayit: sunucu cevabi (bekleme/hata) hemen gelebilir
+  B.lastSay = P.now()
+  local e = B.entry(key)
+  if e then
+    e._last = B.lastSay
+  end
+  say(words)
+end
+
+-- rune kullan (hedef: yaratik ya da kendim)
+function B.useRune(id, target)
+  local key = "#" .. id
+  local item = findItem(id)
+  if not item then
+    return false
+  end
+  B.noteCast(key, { target = target and target.getPosition and P.copyPos(target:getPosition()) })
+  B.lastSay = P.now()
+  local e = B.entry(key, true)
+  e._last = B.lastSay
+  g_game.useWith(item, target)
+  return true
+end
+
+local function curCast(maxMs)
+  local c = B.cast
+  if c and P.now() - c.at <= (maxMs or 700) then
+    return c
+  end
+  return nil
+end
+
+if onSpellCooldown then
+  onSpellCooldown(function(id, duration)
+    B.cdSeen = true
+    local c = curCast()
+    if c then
+      c.cd, c.cdId = duration, id
+    end
+  end)
+end
+if onGroupSpellCooldown then
+  onGroupSpellCooldown(function(group, duration)
+    B.cdSeen = true
+    B.gcdUntil[group] = P.now() + (tonumber(duration) or 0)
+    local c = curCast()
+    if c and group >= 1 and group <= 3 and not c.grp then
+      c.grp, c.gcd = group, duration
+    end
+  end)
+end
+if onMissle then
+  onMissle(function(m)
+    local c = curCast()
+    if not c or not m then
+      return
+    end
+    local ok, src, dst = pcall(function()
+      return m:getSource(), m:getDestination()
+    end)
+    if ok and src and dst and c.my and P.samePos(src, c.my) and c.target and P.dist(dst, c.target) <= 1 then
+      c.missile = true
+    end
+  end)
+end
+if onManaChange then
+  onManaChange(function(_, mana, _, oldMana)
+    local c = curCast()
+    if c and oldMana and mana and oldMana > mana then
+      c.manaDrop = math.max(c.manaDrop or 0, oldMana - mana)
+    end
+  end)
+end
+if onGameEditText then
+  onGameEditText(function(_, _, _, text)
+    if B.asked and type(text) == "string" then
+      B.parseList(text)
+    end
+  end)
+end
+
+-- hata mesajlari (TFS/OTX getReturnMessage metinleri)
+local FAIL = {
+  { "learn", "ogrenilmemis" },
+  { "vocation", "meslek" },
+  { "magic level", "ml" },
+  { "level", "seviye" },
+  { "enough mana", "mana" },
+  { "on creatures", "hedef" },
+  { "too far", "uzak" },
+  { "out of reach", "uzak" },
+  { "sight", "uzak" },
+  { "exhaust", "bekleme" },
+}
+P.on("text", function(_, text)
+  local l = tostring(text or ""):lower()
+  -- !spells cevabi mesaj olarak gelebilir (cok satirli)
+  if B.asked and P.now() - B.askedAt < 15000 and l:find("\n") then
+    B.parseList(text)
+  end
+  local c = curCast()
+  if not c then
+    return
+  end
+  local e = B.entry(c.key)
+  if not e then
+    return
+  end
+  for _, f in ipairs(FAIL) do
+    if l:find(f[1], 1, true) then
+      c.fail = f[2]
+      local me = P.me()
+      if f[2] == "ogrenilmemis" or f[2] == "meslek" then
+        e.off, e.offAt = f[2], os.time()
+      elseif f[2] == "seviye" then
+        e.off, e.offLvl = "seviye", me:getLevel()
+      elseif f[2] == "ml" then
+        e.off, e.offMl = "ml", me:getMagicLevel()
+      elseif f[2] == "mana" then
+        e.needMana = me:getMana() + 1
+      elseif f[2] == "hedef" then
+        e.kind, e.kindLearned = "tek", true
+      elseif f[2] == "uzak" and c.target then
+        local d = P.dist(c.my, c.target)
+        e.range = math.max(1, math.min(e.range or d, d - 1))
+      end
+      return
+    end
+  end
+end)
+
+-- kendi yazdigin buyu (sunucu basarili buyuyu de soyler): ogren
+P.on("talk", function(name, _, mode, text)
+  if mode ~= 1 or P.key(name) ~= P.myKey then
+    return
+  end
+  local key = norm(text)
+  local c = B.cast
+  if c and c.key == key and P.now() - c.at < 400 then
+    return -- botun kendi soyledigi
+  end
+  local e = B.entry(key)
+  if e or guessGroup(key) or key:find("^ut") then
+    B.entry(key, true)
+    B.noteCast(key)
+  end
+end)
+
+-- rune'u elle kullandin (yaratik ya da kendin): defterde yoksa ekle
+P.on("useWith", function(_, itemId, target)
+  if not itemId or (B.cast and P.now() - B.cast.at < 200) then
+    return
+  end
+  local ok, isCreature = pcall(function()
+    return target:isCreature()
+  end)
+  if not ok or not isCreature then
+    return
+  end
+  local key = "#" .. itemId
+  local e = B.entry(key, true)
+  e.rune = itemId
+  e.w = e.w ~= key and e.w or ((RUNES[itemId] and RUNES[itemId].n) or key)
+  B.noteCast(key, { target = P.copyPos(target:getPosition()) })
+end)
+
+finish = function(c)
+  local e = B.entry(c.key)
+  if not e then
+    return
+  end
+  local me = P.me()
+  if c.fail then
+    return
+  end
+  if c.cd or c.grp then
+    e.ok, e.miss = (e.ok or 0) + 1, 0
+    if e.off == "etkisiz" then
+      e.off = nil
+    end
+    if c.cd and c.cd > 0 then
+      e.cd, e.cdLearned = c.cd, true
+    end
+    if c.grp then
+      e.grp, e.grpLearned = c.grp, true
+      e.gcd, e.gcdLearned = c.gcd, true
+    end
+    if c.manaDrop then
+      e.mana, e.manaLearned = c.manaDrop, true
+      e.needMana = nil
+    end
+    if me:getHealth() > (c.hp0 or 0) and e.grp == 2 then
+      e.selfHeal = true
+    end
+    if e.grp == 1 and not e.kindLearned and not e.rune and c.target then
+      if c.missile then
+        e.kind, e.kindLearned = "tek", true
+      elseif e.kind ~= "yon" and e.kind ~= "tek" then
+        e.kind = "alan" -- mermi yok: alan (dalga/isin kelimeden)
+        e.kindLearned = true
+      end
+    end
+  elseif B.cdSeen and not c.key:find("^#") then
+    e.miss = (e.miss or 0) + 1
+    if e.miss >= 2 then
+      e.off = "etkisiz"
+    end
+  end
+end
+
+-- kapali buyu tekrar denenebilir mi (seviye/ml atlayinca, ogrenilmemis: retryMin sonra)
+function B.usable(e)
+  if not e.off then
+    return true
+  end
+  local me = P.me()
+  if e.off == "seviye" and me:getLevel() > (e.offLvl or 0) then
+    e.off = nil
+  elseif e.off == "ml" and me:getMagicLevel() > (e.offMl or 0) then
+    e.off = nil
+  elseif e.off == "ogrenilmemis" and os.time() - (e.offAt or 0) > (cfg.retryMin or 30) * 60 then
+    e.off = nil
+  end
+  return e.off == nil
+end
+
+function B.reset()
+  for k in pairs(book) do
+    book[k] = nil
+  end
+  B.importClient()
+  B.asked = false
+end
+
+-- ozet: "S3 A2 H2 B1 R2 -1" (tek, alan, heal, destek, rune, kapali)
+function B.summary()
+  local s, a, h, d, r, off = 0, 0, 0, 0, 0, 0
+  for _, e in pairs(book) do
+    if not B.usable(e) then
+      off = off + 1
+    elseif e.rune then
+      r = r + 1
+    elseif e.grp == 1 then
+      if e.kind == "alan" or e.kind == "yon" then
+        a = a + 1
+      else
+        s = s + 1
+      end
+    elseif e.grp == 2 then
+      h = h + 1
+    elseif e.grp == 3 then
+      d = d + 1
+    end
+  end
+  return string.format(
+    "tek %d, alan %d, heal %d, destek %d, rune %d%s",
+    s,
+    a,
+    h,
+    d,
+    r,
+    off > 0 and (", kapali " .. off) or ""
+  )
+end
+
+-- konsola dok (panel > "Buyu defterim")
+function B.dump()
+  local keys = {}
+  for k in pairs(book) do
+    table.insert(keys, k)
+  end
+  table.sort(keys)
+  info("[Party] Buyu defteri (" .. P.myName .. "): " .. B.summary())
+  for _, k in ipairs(keys) do
+    local e = book[k]
+    info(
+      string.format(
+        "  %s | %s | %s | lvl %s | mana %s | %s ms%s",
+        e.w or k,
+        GROUP_NAME[e.grp or 0] or "?",
+        e.rune and "rune" or (e.kind or "?"),
+        tostring(e.lvl or "-"),
+        tostring(e.mana or "-"),
+        tostring(e.cd or "-"),
+        e.off and (" | KAPALI: " .. e.off) or ""
+      )
+    )
+  end
+end
+
+B.importClient()
+
+P.on("beforeWrite", function(st)
+  st.bk = B.summary()
+end)
+
+P.every("book", 100, function(t)
+  local c = B.cast
+  if c and t - c.at > 700 then
+    B.cast = nil
+    finish(c)
+  end
+  -- oturum basinda bir kez "!spells"
+  if not B.asked and (cfg.askSpells or "") ~= "" and t - (B.bootAt or t) >= (cfg.askDelayMs or 4000) then
+    B.asked, B.askedAt = true, t
+    say(cfg.askSpells)
+  end
+  B.bootAt = B.bootAt or t
+  -- ustumdeki bilinen rune'lar deftere
+  if t - (B.runeScanAt or -1e9) > 5000 then
+    B.runeScanAt = t
+    for id, r in pairs(RUNES) do
+      local key = "#" .. id
+      if findItem(id) then
+        local e = B.entry(key, true)
+        e.rune, e.w = id, r.n
+        e.kind = e.kind or r.k
+        if r.k == "heal" then
+          e.grp = 2
+        elseif not e.grp then
+          e.grp = 1
+        end
+        e.have = true
+      elseif book[key] then
+        book[key].have = false
+      end
+    end
+  end
+end)

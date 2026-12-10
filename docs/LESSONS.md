@@ -102,3 +102,15 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep (muhtemel, oyunda dogrulanacak): esya karesi "pathable" degil; `F.isUnsafe` bunu portal sanip goTo yolunun son adimini kesiyor (`cutUnsafe`). findEveryPath hedef karenin pathable olmamasina izin verir (map.cpp:1349), yani yol bulunur ama son adim kesilir.
 - Cozum: pickup goTo `allowUnsafeLast = true`; merdiven/ogrenilmis portal karesindeki esyalar `F.isUnsafe(p, true)` ile atlanir.
 - Test: spec/pickup_spec.lua "Orb karesi pathable degilse de ustune basar" (`W.itemNotPathable`).
+
+## NPC senkronu: takipci "hi" ve ilk satirdan sonrasini tekrar etmiyor
+- Belirti: lider NPC ile konusuyor; takipci hi (ve varsayilan kanalda yazilan satir) diyor, NPC sekmesinden yazilanlari demiyor.
+- Sebep: NPC sekmesine yazilan mesaj (MessageModes.NpcTo) sunucudan GERI GELMEZ (TFS playerSpeakToNpc sadece NPC'ye iletir); console.lua sendMessage istemcide kendisi yazar. onTalk bunu hic gormez. Fake de yansitiyordu, test gormedi.
+- Cozum: lider `modules.game_console.addFilter` ile yazilan her mesaji gonderilmeden gorur; aktif sekme `npcChat` ise kaydeder (filtre false doner, mesaj normal gider). Yeniden yuklemede eski filtre `gc._partyNpcFilter` ile kaldirilir. Fake: mode 11 yansimaz, `cl.type(text, npcTab)` konsol simulasyonu.
+- Test: spec/npc_spec.lua "NPC sekmesine yazilanlar...".
+
+## Buyu sonrasi sunucu bilgisi kaciyordu (bekleme/hata ogrenilmedi)
+- Belirti: buyu atiliyor ama defterde bekleme/grup/hata yok; seviyesi yetmeyen buyu surekli deneniyor.
+- Sebep: once `say()`, sonra kayit (`noteCast`). Sunucu cevabi hemen gelirse kayit yokken islenir. Ayrica yeni buyu 700 ms pencereyi bitmeden ezince onceki degerlendirilmiyordu.
+- Cozum: kayit `say()`'den ONCE; yeni kayit acilirken oncekini `finish`.
+- Test: spec/profile_spec.lua (seviye, etkisiz kelime, custom buyu ogrenme).

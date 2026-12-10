@@ -38,13 +38,10 @@ describe("NPC senkronu", function()
       end
     end
   end
+  -- kullanici konsoldan yazar: ilk satir varsayilan sekme, sonrakiler NPC sekmesi (geri yansimaz)
   local function leaderTalks(lines)
     for i, t in ipairs(lines) do
-      if i == 1 then
-        tank.ctx.say(t)
-      else
-        tank.ctx.NPC.say(t)
-      end
+      tank.type(t, i > 1)
       W:run(1200)
     end
   end
@@ -66,6 +63,18 @@ describe("NPC senkronu", function()
     W:run(500)
     assert.equal("Re: yes", tank.ctx.Party.peers.support.s.npcr)
     assert.is_false(sup.ctx.Party.Npc.busy) -- takibe dondu
+    assert.are.same({}, W.failures)
+  end)
+
+  it("NPC sekmesine yazilanlar (sunucu geri yollamaz) yakalanir; yeniden yuklemede filtre cogalmaz", function()
+    setup()
+    assert.equal(1, #tank.consoleFilters)
+    tank.ctx.reload()
+    W:run(2000)
+    assert.equal(1, #tank.consoleFilters)
+    leaderTalks({ "hi", "mission", "yes", "trade" })
+    W:run(20000)
+    assert.are.same({ "1:hi", "11:mission", "11:yes", "11:trade" }, npcLines(sup))
     assert.are.same({}, W.failures)
   end)
 
@@ -92,7 +101,7 @@ describe("NPC senkronu", function()
     W:run(1000)
     tank.ctx.say("exura vita")
     W:run(1000)
-    tank.ctx.NPC.say("bless")
+    tank.type("bless", true) -- NPC sekmesi
     W:run(12000)
     assert.are.same({ "1:hi", "11:bless" }, npcLines(sup))
   end)

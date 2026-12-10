@@ -41,6 +41,13 @@ function M.new(opts)
     items = {}, -- items[pk] = { id, ... } yerdeki esyalar
     picked = {},
     nocolor = {},
+    -- sahte sunucu buyuleri: spellDb[kelime] = { id, grp, cd, gcd, mana, lvl, kind = "tek"|"alan"|"heal",
+    --   dmg, heal, learn = true (ogrenilmesi gerek; cl.learned[kelime]) }; runeDb[itemId] = { grp, gcd, kind, dmg, heal }
+    spellDb = nil,
+    runeDb = {},
+    spellList = nil, -- "!spells" metin penceresi
+    casts = {}, -- { by, w, at }
+    cdPackets = true, -- sunucu bekleme bildirimi gonderir
     remoteUrl = "https://raw.githubusercontent.com/Nihilstein/tibia-otcv8/main/bot/",
   }
   W.tmp = os.tmpname()
@@ -132,6 +139,9 @@ function M.new(opts)
   end
   function Creature:getLevel()
     return self.level
+  end
+  function Creature:getMagicLevel()
+    return self.ml or 0
   end
   function Creature:getVocation()
     return self.voc or 0
@@ -358,7 +368,38 @@ function M.new(opts)
     }
     -- g_clock sandbox'ta YOK (executor.lua:115-128); zaman icin `now` kullanilir
     cl.groupCd = {}
+    -- konsol: kullanici yazar (cl.type): filtreler (console.lua:859 sendMessage), sonra sekmeye gore gonder
+    cl.consoleFilters, cl.tab = {}, { npcChat = false }
+    cl.type = function(text, npcTab)
+      cl.tab = { npcChat = npcTab == true }
+      for _, f in ipairs(cl.consoleFilters) do
+        if f(text) then
+          return
+        end
+      end
+      if npcTab then
+        ctx.NPC.say(text)
+      else
+        ctx.say(text)
+      end
+    end
     ctx.modules = {
+      game_console = {
+        addFilter = function(f)
+          table.insert(cl.consoleFilters, f)
+        end,
+        removeFilter = function(f)
+          for i, x in ipairs(cl.consoleFilters) do
+            if x == f then
+              table.remove(cl.consoleFilters, i)
+              return
+            end
+          end
+        end,
+        getCurrentTab = function()
+          return cl.tab
+        end,
+      },
       game_cooldown = {
         isGroupCooldownIconActive = function(g)
           return (cl.groupCd[g] or 0) > W.now
@@ -414,7 +455,15 @@ function M.new(opts)
         cl.player.queue = {}
       end,
       use = function() end,
-      useWith = function() end,
+      useWith = function(item, target)
+        if item and item.runeId then
+          cl.castRune(item.runeId, target)
+        end
+      end,
+      turn = function(d)
+        cl.player.dir = d
+        cl.turns = (cl.turns or 0) + 1
+      end,
       getLastWalkDir = function()
         return cl.player.lastWalkDir
       end,
@@ -487,6 +536,9 @@ function M.new(opts)
       end,
       -- minimap: gorulen kare renkli (yurunur 121, duvar 186). Gorulmeyen kare 255 (minimap.h:46 MinimapTile
       -- varsayilan color(255)); renksiz zemin de 255 (tile.cpp:472) -> W.nocolor
+      isSightClear = function()
+        return true
+      end,
       getMinimapColor = function(p)
         if W.stairs[pk(p)] then
           return 210
@@ -511,7 +563,18 @@ function M.new(opts)
     ctx.findPath = function(a, b, m, prm)
       return bfs(a, b, m, prm)
     end
-    ctx.findItem = function()
+    ctx.findItem = function(id)
+      if (cl.inv[id] or 0) > 0 then
+        return {
+          runeId = id,
+          getId = function()
+            return id
+          end,
+          getCount = function()
+            return cl.inv[id]
+          end,
+        }
+      end
       return nil
     end
     ctx.getPlayerByName = function(n)
@@ -528,10 +591,121 @@ function M.new(opts)
       end
     end
     -- sunucu kendi sozunu geri yollar (onTalk); 3 kare icindeki NPC 300 ms sonra cevap verir
+    cl.spellCd, cl.learned, cl.inv = {}, {}, {}
+    local function fail(msg)
+      W:fire(cl, "onTextMessage", 17, msg)
+    end
+    local function hit(c, dmg)
+      c.hp = c.hp - (dmg or 0)
+      if c.hp <= 0 then
+        c.dead = true
+        for _, other in ipairs(W.clients) do
+          if other.attacked == c then
+            other.attacked = nil
+          end
+        end
+      end
+    end
+    -- buyu/rune etkisi (sunucu): bekleme kontrol, mana, bildirimler, mermi, hasar/heal
+    local function cast(key, sp, target)
+      local p = cl.player
+      local gkey = "g" .. (sp.grp or 0)
+      if (cl.spellCd[key] or 0) > W.now or (cl.spellCd[gkey] or 0) > W.now then
+        fail("You are exhausted.")
+        return false
+      end
+      if sp.mana and p.mana < sp.mana then
+        fail("You do not have enough mana.")
+        return false
+      end
+      if sp.kind == "tek" and (not target or target.dead) then
+        fail("You can only use it on creatures.")
+        return false
+      end
+      if sp.mana and sp.mana > 0 then
+        local old = p.mana
+        p.mana = p.mana - sp.mana
+        W:fire(cl, "onManaChange", p, p.mana, p.maxMana, old, p.maxMana)
+      end
+      cl.spellCd[key] = W.now + (sp.cd or 0)
+      cl.spellCd[gkey] = W.now + (sp.gcd or 2000)
+      if W.cdPackets then
+        if sp.id then
+          W:fire(cl, "onSpellCooldown", sp.id, sp.cd or 0)
+        end
+        W:fire(cl, "onGroupSpellCooldown", sp.grp or 1, sp.gcd or 2000)
+      end
+      table.insert(W.casts, { by = cl.name, w = key, at = W.now })
+      if sp.kind == "tek" or (sp.kind == "alan" and target and sp.missile) then
+        local src = { x = p.pos.x, y = p.pos.y, z = p.pos.z }
+        local dst = target.getPosition and target:getPosition() or src
+        W:fire(cl, "onMissle", {
+          getSource = function()
+            return src
+          end,
+          getDestination = function()
+            return dst
+          end,
+        })
+      end
+      if sp.kind == "tek" then
+        hit(target, sp.dmg)
+      elseif sp.kind == "alan" then
+        local center = (target and target.pos) or p.pos
+        for _, c in pairs(W.creatures) do
+          if c.kind == "monster" and not c.dead and c.pos.z == center.z and dist(c.pos, center) <= (sp.radius or 3) then
+            hit(c, sp.dmg)
+          end
+        end
+      elseif sp.kind == "heal" then
+        p.hp = math.min(100, p.hp + (sp.heal or 0))
+      end
+      return true
+    end
+    cl.castRune = function(id, target)
+      local r = W.runeDb[id]
+      if not r or (cl.inv[id] or 0) <= 0 then
+        return
+      end
+      if cast("#" .. id, r, target) then
+        cl.inv[id] = cl.inv[id] - 1
+      end
+    end
     local function talk(t, mode)
+      local lw = t:lower():gsub('%s*".*$', "")
+      if mode == 1 and t == "!spells" then
+        table.insert(cl.said, { t = W.now, text = t, mode = mode })
+        if W.spellList then
+          table.insert(W.later, {
+            at = W.now + 200,
+            fn = function()
+              W:fire(cl, "onGameEditText", 1, 0, 0, W.spellList, "", 0)
+            end,
+          })
+        end
+        return
+      end
+      local sp = mode == 1 and W.spellDb and W.spellDb[lw]
+      if sp then
+        if sp.learn and not cl.learned[lw] then
+          table.insert(cl.said, { t = W.now, text = t, mode = mode, failed = true })
+          return fail("You need to learn this spell first.")
+        end
+        if sp.lvl and cl.player.level < sp.lvl then
+          table.insert(cl.said, { t = W.now, text = t, mode = mode, failed = true })
+          return fail("Your level is too low.")
+        end
+        if not cast(lw, sp, sp.kind == "tek" and cl.attacked or (sp.kind ~= "heal" and cl.attacked) or nil) then
+          table.insert(cl.said, { t = W.now, text = t, mode = mode, failed = true })
+          return
+        end
+      end
       table.insert(cl.said, { t = W.now, text = t, mode = mode })
       local p = cl.player.pos
-      W:fire(cl, "onTalk", cl.name, 100, mode, t, 0, { x = p.x, y = p.y, z = p.z })
+      -- NPC kanali (11) geri yansimaz: TFS playerSpeakToNpc sadece NPC'ye iletir, istemci kendisi yazar
+      if mode ~= 11 then
+        W:fire(cl, "onTalk", cl.name, 100, mode, t, 0, { x = p.x, y = p.y, z = p.z })
+      end
       for _, c in pairs(W.creatures) do
         -- NPC: NPC kanali (11) ya da selam; buyulere cevap vermez
         if c.kind == "npc" and c.pos.z == p.z and dist(c.pos, p) <= 3 and (mode == 11 or t:lower():match("^hi")) then
@@ -642,6 +816,11 @@ function M.new(opts)
       "onTurn",
       "onKeyDown",
       "onKeyPress",
+      "onSpellCooldown",
+      "onGroupSpellCooldown",
+      "onMissle",
+      "onManaChange",
+      "onGameEditText",
     }) do
       ctx[ev] = function(fn)
         cl.cb[ev] = cl.cb[ev] or {}

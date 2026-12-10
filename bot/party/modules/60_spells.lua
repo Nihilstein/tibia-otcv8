@@ -112,7 +112,7 @@ local function ready(r, t, ctl, ctx)
 end
 
 P.every("spells", 200, function(t)
-  if t - lastSpell < (SC.globalGap or 350) then
+  if t - lastSpell < (SC.globalGap or 350) or (P.Book and t - P.Book.lastSay < (SC.globalGap or 350)) then
     return
   end
   local me = P.me()
@@ -120,7 +120,11 @@ P.every("spells", 200, function(t)
   local ctl = P.ctl()
   for _, r in ipairs(rules) do
     if r.spell and ready(r, t, ctl, ctx) then
-      say(r.spell)
+      if P.Book then
+        P.Book.say(r.spell) -- defter: bekleme/grup/mana ogrenilir
+      else
+        say(r.spell)
+      end
       r._last, lastSpell = t, t
       if r.exclusive then
         excl[r.exclusive] = { spell = r.spell, at = t }

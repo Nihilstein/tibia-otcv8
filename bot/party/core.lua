@@ -51,6 +51,7 @@ P.DEFAULT_CONFIG = {
     npcSync = true,
     pickup = true,
     roam = false,
+    attack = true, -- oto profil: saldiri buyusu + rune (65_auto)
   },
   sync = {
     dirName = "sync",
@@ -214,6 +215,27 @@ P.DEFAULT_CONFIG = {
     manualPauseMs = 5000,
     stuckMs = 6000,
     heatHalfLifeMs = 600000,
+  },
+  -- Oto profil: her karakter kendi buyu/rune'larini ogrenir (55_book) ve kullanir (65_auto).
+  -- Kaynak: istemci buyu tablosu + "!spells" listesi + oyunda atilan buyuden gelen sunucu bilgisi
+  -- (bekleme ms, grup saldiri/iyilestirme/destek, tek hedef/alan, mana, hata mesajlari).
+  profile = {
+    enabled = true,
+    leader = false, -- lider (sen oynuyorsun): ogrenir ama oto saldiri/heal/rune yapmaz
+    askSpells = "!spells", -- oturum basinda bir kez sor (bos = sorma)
+    askDelayMs = 4000,
+    healLow = 50, -- bunun altinda en guclu kendi heal'i
+    healHigh = 80, -- bunun altinda en ucuz kendi heal'i
+    healRuneHp = 35, -- bunun altinda heal rune (UH/IH)
+    areaMin = 3, -- alan buyusu/rune icin en az canavar
+    areaRange = 3, -- alan buyusu: etrafimdaki canavar mesafesi
+    runeArea = 2, -- alan rune: hedefin etrafi
+    singleRange = 4, -- tek hedef buyu menzili (sunucu "too far" derse kendisi kisaltir)
+    runeRange = 7,
+    gap = 250, -- iki eylem arasi en az ms
+    retryMin = 30, -- "ogrenilmemis" buyuyu kac dakika sonra yeniden dene
+    -- ek rune'lar: { [itemId] = "tek" | "alan" | "heal" } (varsayilan liste 55_book RUNES)
+    runes = {},
   },
   hotkeys = { mode = "F6", spread = "F7", stop = "F8", buffs = "F9", targetSync = "F10", chain = "F11" },
 }
