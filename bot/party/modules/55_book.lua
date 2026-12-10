@@ -56,20 +56,32 @@ end
 B.norm = norm
 
 -- kelimeden tahmin (sunucu bilgisi gelince duzelir): dalga/isin yon ister, exevo ... alan, exori <element> tek
+-- (Eldervale: "exori fury" alan, "exori gran mas hur" alan, "utori kor" tek; ilk atislarda dogrulanir)
 local function guessKind(w)
-  if w:find("^exevo") and (w:find(" hur$") or w:find(" lux$") or w:find("vis lux")) then
+  if w:find("^exevo") and (w:find(" hur$") or w:find(" lux$")) then
     return "yon"
   end
-  if w:find("^exevo") or w == "exori" or w:find("^exori gran$") or w:find("^exori mas") or w:find("^exori min") then
+  if
+    w:find(" mas ")
+    or w:find(" mas$")
+    or w:find("^exevo")
+    or w == "exori"
+    or w == "exori gran"
+    or w:find("^exori min")
+  then
     return "alan"
   end
-  if w:find("^exori") then
+  if w:find("^exori") or w:find("^utori") then
     return "tek"
   end
   return "?"
 end
 local function guessGroup(w)
-  if w:find("^exori") or (w:find("^exevo") and not w:find("^exevo pan") and not w:find("^exevo con")) then
+  if
+    w:find("^exori")
+    or w:find("^utori")
+    or (w:find("^exevo") and not w:find("^exevo pan") and not w:find("^exevo con"))
+  then
     return 1
   end
   if w:find("^exura") then
@@ -102,6 +114,9 @@ local function addSpell(w, info, src)
   end
   if info.mana and not e.manaLearned then
     e.mana = info.mana
+  end
+  if info.manaPct then
+    e.manaPct, e.mana = info.manaPct, nil -- "95%": azami mananin yuzdesi
   end
   if info.cd and not e.cdLearned then
     e.cd = info.cd
@@ -178,17 +193,23 @@ function B.parseList(text)
   end
   local lvl, n = nil, 0
   for line in string.gmatch(text .. "\n", "([^\r\n]*)\r?\n") do
-    local w, name, mana = line:match("^%s*([%a][%a%s']-)%s+%-%s+(.-)%s*:%s*(%d+)")
+    -- Eldervale: "exori fury - Ultimate Groundshaker : 81", "utevo mana - Utevo Mana : 95%"
+    local w, name, mana, pct = line:match("^%s*([%a][%a%s']-)%s+%-%s+(.-)%s*:%s*(%d+)%s*(%%?)")
     if not w then
       w, name = line:match("^%s*([%a][%a%s']-)%s+%-%s+(.-)%s*$")
     end
-    local hdr = line:lower():match("level%s*:?%s*(%d+)")
+    local lo = " " .. line:lower()
+    local hdr = lo:match("[^%a]level%s*:?%s*(%d+)")
     if w and #w <= 40 then
-      local l = tonumber((line:lower():match("lv%a*%.?%s*:?%s*(%d+)") or "")) or lvl
-      if hdr and not line:find("%s%-%s") then
-        l = tonumber(hdr)
+      local l = tonumber((lo:match("[^%a]lvl?%.?%s*:?%s*(%d+)") or "")) or lvl
+      local m = tonumber(mana or "")
+      local info = { name = name, lvl = l }
+      if pct == "%" then
+        info.manaPct = m
+      else
+        info.mana = m
       end
-      addSpell(w, { name = name, mana = tonumber(mana or ""), lvl = l }, "liste")
+      addSpell(w, info, "liste")
       n = n + 1
     elseif hdr then
       lvl = tonumber(hdr)
@@ -196,9 +217,8 @@ function B.parseList(text)
       -- serbest: "exori vis (Energy Strike) lvl 12 mana 20"
       local fw = line:match("^%s*(ex%a+[%a ]-)%s*[%(%[,:]") or line:match("^%s*(ut%a+[%a ]-)%s*[%(%[,:]")
       if fw then
-        local lo = line:lower()
         addSpell(fw, {
-          lvl = tonumber((lo:match("lv%a*%.?%s*:?%s*(%d+)") or lo:match("level%s*:?%s*(%d+)") or "")),
+          lvl = tonumber((lo:match("[^%a]lvl?%.?%s*:?%s*(%d+)") or lo:match("[^%a]level%s*:?%s*(%d+)") or "")),
           mana = tonumber((lo:match("mana%s*:?%s*(%d+)") or "")),
           name = line:match("%(([^%)]+)%)"),
         }, "liste")
@@ -226,15 +246,36 @@ function B.noteCast(key, extra)
   local me = P.me()
   local att = g_game.getAttackingCreature()
   local tp = att and not att:isDead() and att:getPosition() or nil
+  local target = tp and P.copyPos(tp) or (extra and extra.target)
   B.cast = {
     key = key,
     at = t,
     mana0 = me:getMana(),
     hp0 = me:getHealth(),
-    target = tp and P.copyPos(tp) or (extra and extra.target),
+    target = target,
+    targetId = att and att:getId(),
+    near = target and P.countMonsters(2, target) or 0, -- hedefin yaninda baska canavar (tek/alan ayrimi)
+    hits = {},
     my = P.copyPos(me:getPosition()),
   }
 end
+
+-- buyuden hemen sonra cani dusen canavarlar: 2+ -> alan, sadece hedef (yaninda baskasi varken) -> tek.
+-- Yakin dovus vurusunda (exori ico) mermi yok; mermiye bakmak yetmez.
+local lastHp = {}
+P.on("creatureHp", function(c, hp)
+  local ok, id, mon = pcall(function()
+    return c:getId(), c:isMonster()
+  end)
+  if not ok or not mon then
+    return
+  end
+  local cst = B.cast
+  if cst and P.now() - cst.at <= 500 and hp < (lastHp[id] or 101) then
+    cst.hits[id] = true
+  end
+  lastHp[id] = hp
+end)
 
 -- buyu soyle (diger moduller de bunu kullanir: ogrenme + ortak aralik)
 function B.say(words)
@@ -433,12 +474,24 @@ finish = function(c)
     if me:getHealth() > (c.hp0 or 0) and e.grp == 2 then
       e.selfHeal = true
     end
-    if e.grp == 1 and not e.kindLearned and not e.rune and c.target then
+    -- tek/alan oylamasi (diger uyelerin vuruslari karisabilir: 2 oy fark gerekir)
+    if e.grp == 1 and not e.kindLearned and not e.rune and e.kind ~= "yon" and c.target then
+      local n, hitTarget = 0, false
+      for id in pairs(c.hits) do
+        n = n + 1
+        hitTarget = hitTarget or id == c.targetId
+      end
       if c.missile then
+        e.tv = (e.tv or 0) + 2
+      elseif n >= 2 then
+        e.av = (e.av or 0) + 1
+      elseif n == 1 and hitTarget and (c.near or 0) >= 2 then
+        e.tv = (e.tv or 0) + 1
+      end
+      if (e.av or 0) - (e.tv or 0) >= 2 then
+        e.kind, e.kindLearned = "alan", true
+      elseif (e.tv or 0) - (e.av or 0) >= 2 then
         e.kind, e.kindLearned = "tek", true
-      elseif e.kind ~= "yon" and e.kind ~= "tek" then
-        e.kind = "alan" -- mermi yok: alan (dalga/isin kelimeden)
-        e.kindLearned = true
       end
     end
   elseif B.cdSeen and not c.key:find("^#") then

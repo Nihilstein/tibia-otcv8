@@ -33,6 +33,9 @@ local function ready(e, t)
   if e.mana and not e.rune and not P.hasMana(e.mana) then
     return false
   end
+  if e.manaPct and P.manaPercent() < e.manaPct then
+    return false
+  end
   if t - (e._last or -1e9) < (e.cd or DEF_CD[e.grp or 0] or 2000) then
     return false
   end
