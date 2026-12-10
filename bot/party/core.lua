@@ -42,7 +42,7 @@ P.DEFAULT_CONFIG = {
       spells = { all = { { spell = "utani hur", every = 30000, notCombat = true } } },
     },
   },
-  control = { mode = "auto", targetSync = true, buffs = true, exeta = true, heal = true },
+  control = { mode = "auto", targetSync = true, buffs = true, exeta = true, heal = true, npcSync = true },
   sync = {
     dirName = "sync",
     writeInterval = 100,
@@ -186,6 +186,8 @@ P.DEFAULT_CONFIG = {
       },
     },
   },
+  -- NPC senkronu: lider NPC ile konusunca takipciler ayni cumleleri sirayla soyler (70_npc)
+  npc = { hearRange = 4, range = 3, gapMs = 900, replyWaitMs = 2500, staggerMs = 2500, staleSec = 30, reachMs = 12000 },
   hotkeys = { mode = "F6", spread = "F7", stop = "F8", buffs = "F9", targetSync = "F10", chain = "F11" },
 }
 

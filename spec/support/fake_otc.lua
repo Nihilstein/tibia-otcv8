@@ -36,6 +36,7 @@ function M.new(opts)
     http = {}, -- bekleyen HTTP.get istekleri
     httpLog = {}, -- istenen url'ler (sorgu haric)
     httpDelay = 100,
+    later = {},
     remoteUrl = "https://raw.githubusercontent.com/Nihilstein/tibia-otcv8/main/bot/",
   }
   W.tmp = os.tmpname()
@@ -97,6 +98,9 @@ function M.new(opts)
   end
   function Creature:isPlayer()
     return self.kind == "player"
+  end
+  function Creature:isNpc()
+    return self.kind == "npc"
   end
   function Creature:isMonster()
     return self.kind == "monster"
@@ -468,9 +472,32 @@ function M.new(opts)
         W:step(cl.player, d)
       end
     end
-    ctx.say = function(t)
-      table.insert(cl.said, { t = W.now, text = t })
+    -- sunucu kendi sozunu geri yollar (onTalk); 3 kare icindeki NPC 300 ms sonra cevap verir
+    local function talk(t, mode)
+      table.insert(cl.said, { t = W.now, text = t, mode = mode })
+      local p = cl.player.pos
+      W:fire(cl, "onTalk", cl.name, 100, mode, t, 0, { x = p.x, y = p.y, z = p.z })
+      for _, c in pairs(W.creatures) do
+        -- NPC: NPC kanali (11) ya da selam; buyulere cevap vermez
+        if c.kind == "npc" and c.pos.z == p.z and dist(c.pos, p) <= 3 and (mode == 11 or t:lower():match("^hi")) then
+          table.insert(W.later, {
+            at = W.now + 300,
+            fn = function()
+              W:fire(cl, "onTalk", c.name, 0, 51, (W.npcReply or "Re: ") .. t, 0, c.pos)
+            end,
+          })
+          break
+        end
+      end
     end
+    ctx.say = function(t)
+      talk(t, 1)
+    end
+    ctx.NPC = {
+      say = function(t)
+        talk(t, 11)
+      end,
+    }
     ctx.isInPz = function()
       return false
     end
@@ -702,6 +729,15 @@ function M.new(opts)
           local d = table.remove(c.queue, 1)
           if not self:step(c, d) then
             c.queue = {}
+          end
+        end
+      end
+      for i = #self.later, 1, -1 do
+        if self.later[i].at <= self.now then
+          local job = table.remove(self.later, i)
+          local ok, err = pcall(job.fn)
+          if not ok then
+            table.insert(self.failures, "later: " .. tostring(err))
           end
         end
       end

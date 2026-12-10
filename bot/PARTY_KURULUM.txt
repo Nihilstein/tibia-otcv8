@@ -16,6 +16,15 @@ ONLINE GUNCELLEME (zip'i bir kez kur, sonra elle dosya kopyalama yok)
 - Sadece degisen dosyalar iner; hash tutmazsa hicbir dosyaya dokunulmaz. Internet yoksa eski surumle calisir.
 - Adres/ayar (istege bagli) party/update.json:  {"url": ".../bot/", "auto": true, "interval": 600}
 
+NPC SENKRONU
+  Tank bir NPC'ye (4 kare icinde) "hi" deyip konusunca takipciler ayni NPC'nin yanina gelir
+  ve ayni cumleleri ayni sirayla soyler (hi, mission, yes, trade, bless, travel...).
+  Takipciler sirayla konusur; her cumlede NPC'nin cevabini bekler.
+  Gorev alma ve teslim ayni NPC'de olabilir: NPC her karaktere kendi asamasina gore cevap verir.
+  Her takipcinin aldigi son NPC cevabi Tank'in panelinde "NPC>" satirinda gorunur.
+  Kapat/ac: Party sekmesi > "NPC senk" ya da ekrandaki NPC ikonu.
+  Ayarlar: config > npc (range, gapMs, replyWaitMs, staggerMs).
+
 AYARLAR NEREDE?
 - vBot sekmeleri (HealBot, AttackBot, Conditions, Equipper, Supplies...): zaten KARAKTER BAZLI.
   Her karakterin kendi kendine iyilesmesi/potu = o karakterin HealBot'u. Her clientta ayri ayarla.

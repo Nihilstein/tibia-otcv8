@@ -23,6 +23,7 @@ local function refreshButtons()
   buttons.buffs:setText("Bufflar: " .. onoff(c.buffs) .. " [" .. HK.buffs .. "]")
   buttons.exeta:setText("Exeta: " .. onoff(c.exeta))
   buttons.heal:setText("Heal: " .. onoff(c.heal))
+  buttons.npc:setText("NPC senk: " .. onoff(c.npcSync))
 end
 
 if P.isLeader then
@@ -74,6 +75,9 @@ if P.isLeader then
   end)
   buttons.heal = UI.Button("Heal", function()
     toggleFlag("heal")
+  end)
+  buttons.npc = UI.Button("NPC", function()
+    toggleFlag("npcSync")
   end)
   refreshButtons()
 
@@ -156,6 +160,9 @@ P.every("ui", 400, function(t)
           lines,
           string.format("%s %s HP%d MP%d %s", m.name, m.role:sub(1, 3), s.hp or 0, s.mp or 0, s.fs or "")
         )
+        if type(s.npcr) == "string" then
+          table.insert(lines, "  NPC> " .. s.npcr)
+        end
       else
         table.insert(lines, m.name .. " " .. m.role:sub(1, 3) .. " -- offline")
       end
