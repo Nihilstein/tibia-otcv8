@@ -166,18 +166,26 @@ function M.new(opts)
     end
     c.dir = d -- OTC creature.cpp:336 setDirection(m_lastStepDirection): capraz adimda da
     local old = c.pos
-    local st = self.stairs[pk(np)] or self.portals[pk(np)]
+    -- merdiven: kat degisimi dogrudan komsu kareden (TFS floorChange); portal: once karesine adim, sonra isinlanma
+    local st = self.stairs[pk(np)]
     if st then
       np = { x = st.x, y = st.y, z = st.z }
     end
     c.pos, c.lastWalkDir, c.stepEnd = np, d, self.now + 200
+    self:moved(c, old)
+    local tp = self.portals[pk(np)]
+    if tp then
+      c.teleportAt, c.teleportTo = self.now + 10, { x = tp.x, y = tp.y, z = tp.z }
+    end
+    return true
+  end
+  function W:moved(c, old)
     for _, cl in ipairs(self.clients) do
       if cl.player == c then
         self:fire(cl, "onPlayerPositionChange", c:getPosition(), old)
       end
       self:fire(cl, "onCreaturePositionChange", c, c:getPosition(), old)
     end
-    return true
   end
 
   -- BFS yol bulma (8 yon), findPath parametrelerinin bir kismi
@@ -664,6 +672,11 @@ function M.new(opts)
     while self.now < stop do
       self.now = self.now + 10
       for _, c in pairs(self.creatures) do
+        if c.teleportAt and self.now >= c.teleportAt then
+          local old = c.pos
+          c.pos, c.teleportAt, c.queue = c.teleportTo, nil, {}
+          self:moved(c, old)
+        end
         if #c.queue > 0 and self.now >= c.stepEnd then
           local d = table.remove(c.queue, 1)
           if not self:step(c, d) then
