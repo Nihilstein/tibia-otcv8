@@ -30,7 +30,7 @@ P.on("creatureHp", function(c, hp)
 end)
 
 local function cast(t, text, mana)
-  if P.me():getMana() < (mana or 0) then
+  if not P.hasMana(mana) then
     return false
   end
   say(text)

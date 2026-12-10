@@ -216,6 +216,18 @@ end
 function P.online()
   return g_game.isOnline() and P.me() ~= nil
 end
+-- Eldervale meslek adlari (sunucu vBot/extras.lua) -> temel rol
+P.ROLE_ALIAS = {
+  wizard = "sorcerer",
+  illusionist = "sorcerer",
+  priest = "druid",
+  elementalist = "druid",
+  barbarian = "knight",
+  ninja = "knight",
+  nobelman = "paladin",
+  elf = "paladin",
+}
+
 function P.key(name)
   return tostring(name or ""):lower()
 end
@@ -272,6 +284,17 @@ function P.hpPercent(c)
   end
   return c:getHealthPercent() or 0
 end
+-- Eldervale gibi yuksek statli OTX: mana 0-100 normalize gelebilir (sunucunun vBot/vlib.lua yamasi).
+-- O durumda gercek mana bilinemez -> 100'u asan maliyette kontrol etme (sunucu "not enough mana" der, tekrar denenir)
+function P.hasMana(cost)
+  cost = cost or 0
+  local me = P.me()
+  if me:getMaxMana() <= 100 and cost > 100 then
+    return true
+  end
+  return me:getMana() >= cost
+end
+
 function P.manaPercent()
   local me = P.me()
   local m = me:getMaxMana()
@@ -404,7 +427,7 @@ P.myKey = P.key(P.myName)
 P.members, P.byKey, P.followers = {}, {}, {}
 for i, m in ipairs(P.cfg.members) do
   if type(m) == "table" and m.name and m.name ~= "" then
-    local e = { name = m.name, key = P.key(m.name), role = P.key(m.role), index = i }
+    local e = { name = m.name, key = P.key(m.name), role = P.ROLE_ALIAS[P.key(m.role)] or P.key(m.role), index = i }
     table.insert(P.members, e)
     P.byKey[e.key] = e
   end

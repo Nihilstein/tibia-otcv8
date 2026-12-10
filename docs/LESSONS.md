@@ -47,3 +47,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: sandbox sadece `executor.lua:80-128`'de `context`'e konan degerleri verir (g_* olarak yalniz g_resources/g_game/g_map/g_ui/g_sounds/g_window/g_mouse/g_keyboard/g_things/g_settings + kismi g_platform; Lua'dan next/unpack/select/rawget YOK). Tip/luacheck listesi ve sahte istemci tum C++ globallerinden uretilmisti.
 - Cozum: zaman icin `now` (executor.lua:149/173); `next` yerine `pairs`+break. `scripts/gen-types.py` artik sadece sandbox'a verilenleri uretir ve `bot/` icin `stds.otcv8_sandbox` yazar; sahte istemci `g_clock/next/unpack/select` vermez.
 - Test: tum busted testleri `g_clock`'suz sahte istemcide (once 42 kirmizi); gecici `next/select/g_clock` ornegi luacheck W113.
+
+### Eldervale: mana 0-100 normalize -> druid hic heal atmiyor
+- Belirti: sio/mass heal hic atilmaz (sessiz); `getMaxMana()` 100 doner.
+- Sebep: sunucu yuksek statli, manayi yuzde gonderebilir (sunucunun `vBot/vlib.lua` yamasi); `mana < sioMana(140)` hep dogru.
+- Cozum: `P.hasMana(cost)`: max<=100 ve maliyet>100 ise kontrol etme (sunucu "not enough mana" derse tekrar dener). `50_heal.lua`, `60_spells.lua`.
+- Test: `spec/eldervale_spec.lua` (once kirmizi).

@@ -84,7 +84,7 @@ local function ready(r, t, ctl, ctx)
   if r.level and ctx.lvl < r.level then
     return false
   end
-  if r.mana and ctx.mana < r.mana then
+  if r.mana and not P.hasMana(r.mana) then
     return false
   end
   if t - (r._last or -1e9) < (r.every or 1000) then

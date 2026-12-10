@@ -8,6 +8,11 @@
 
 ## Sunucu
 - Eldervale: https://eldervale.online — bulut ag ayarlarinda erisim yok (HTTP 403). Kurallar/buyu listesi kullanicidan bekleniyor.
+- Istemci yazma klasoru `%APPDATA%\Eldervale\`; sunucunun bot config'i `bot/EldervaleBot` = vBot 4.8 + kucuk yamalar (kullanicinin zip'inden incelendi, depoya konmadi):
+  - `vBot/vlib.lua`: mana 0-100 normalize gelebilir ("High-stat OTX") -> maliyet >100 ise mana kontrolu atlanir. Bizde `P.hasMana` ayni kural.
+  - `vBot/extras.lua`: 16 meslek (voc 1/5/9/13 MS, 2/6/10/14 ED, 3/7/11/15 RP, 4/8/12/16 EK); adlar wizard/illusionist, priest/elementalist, nobelman/elf, barbarian/ninja. Bizde `P.ROLE_ALIAS`.
+  - `vBot/main.lua` sadece surum kontrol eder (dosya ezmez); analyzer kapali; gerisi isim degisikligi + CRLF.
+- Kendi config'imiz: `scripts/pack-config.sh <EldervaleBot> PartyBot` -> `dist/PartyBot.zip` (vBot + Party, kullanicinin ayarlari korunur). Istemci var olan config'i ezmez (`bot.lua:298`).
 
 ## Kaldigimiz is
 - Depo: Nihilstein/tibia-otcv8. Kurulum PR'i (taslak): https://github.com/Nihilstein/tibia-otcv8/pull/1 — CI yesil.

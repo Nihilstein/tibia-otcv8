@@ -11,7 +11,7 @@
 - Referans kaynaklar: `scripts/fetch-refs.sh` -> `.refs/` (sabit commit'ler `scripts/versions.env`)
 - API ara: `scripts/api.sh <regex>` · API dogrula: `python3 scripts/verify-api.py --write`
 - Tip tanimlari yenile (referans degisince): `python3 scripts/gen-types.py`
-- Oyuna paket: `scripts/pack.sh` -> `dist/party_controller.zip`
+- Oyuna paket: `scripts/pack.sh` -> `dist/party_controller.zip`; tam config: `scripts/pack-config.sh <sunucu-config> [Ad]`
 
 ## Hedef surum
 - Istemci: OTClientV8 + vBot. Kaynak surumleri ve dogrulanmis API'ler: `docs/API_NOTES.md`.
