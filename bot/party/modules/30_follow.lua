@@ -205,6 +205,94 @@ local function inFrontCone(apos, adir, pos)
   return P.dist(apos, pos) <= cfg.frontGuard and (dx * v.x + dy * v.y) > 0
 end
 
+-- liderin onundeki serit (koridor): ileri 1..frontGuard+3, yan <= 1
+local function inLane(apos, adir, pos)
+  local v = P.DIRS[adir]
+  if not v then
+    return false
+  end
+  local dx, dy = pos.x - apos.x, pos.y - apos.y
+  local fwd = dx * v.x + dy * v.y
+  return fwd > 0 and fwd <= cfg.frontGuard + 3 and math.abs(dx * v.y - dy * v.x) <= 1
+end
+
+-- liderden uzaga (one) bos kare: duz, sonra capraz-on (koridorda zincirleme geri cekilme)
+local function aheadTile(my, adir)
+  local v = P.DIRS[adir]
+  if not v then
+    return nil
+  end
+  local cands = { { x = my.x + v.x, y = my.y + v.y, z = my.z } }
+  if v.x == 0 or v.y == 0 then
+    table.insert(cands, { x = my.x + v.x + v.y, y = my.y + v.y + v.x, z = my.z })
+    table.insert(cands, { x = my.x + v.x - v.y, y = my.y + v.y - v.x, z = my.z })
+  end
+  for _, p in ipairs(cands) do
+    local tile = g_map.getTile(p)
+    if tile and tile:isWalkable(false) and not F.isUnsafe(p) then
+      return p
+    end
+  end
+  return nil
+end
+
+-- seritten yana cik (acik alan); yoksa nil
+local function laneSide(apos, adir, my)
+  local best, bestD
+  for d = 0, 7 do
+    local p = P.offset(my, d)
+    local tile = g_map.getTile(p)
+    if
+      tile
+      and tile:isWalkable(false)
+      and not F.isUnsafe(p)
+      and not inLane(apos, adir, p)
+      and not inFrontCone(apos, adir, p)
+      and not P.samePos(p, apos)
+    then
+      local dd = P.dist(p, apos)
+      if not bestD or dd < bestD then
+        best, bestD = p, dd
+      end
+    end
+  end
+  return best
+end
+
+-- arkamda (lider tarafinda) parti uyesi var ve yana kacacak yeri yok (koridor):
+-- cekilmek icin benim kareme muhtac
+local function blockedBehind(apos, adir, my)
+  local v = P.DIRS[adir]
+  local bp = v and { x = my.x - v.x, y = my.y - v.y, z = my.z }
+  local tile = bp and g_map.getTile(bp)
+  if not tile then
+    return false
+  end
+  local member = false
+  for _, c in ipairs(tile:getCreatures()) do
+    if memberCreature(c) then
+      member = true
+    end
+  end
+  if not member then
+    return false
+  end
+  for d = 0, 7 do
+    local p = P.offset(bp, d)
+    local t = g_map.getTile(p)
+    if
+      t
+      and t:isWalkable(false)
+      and not inFrontCone(apos, adir, p)
+      and not inLane(apos, adir, p)
+      and not P.samePos(p, apos)
+    then
+      return false -- yana kacabilir, beni beklemesin
+    end
+  end
+  return true
+end
+
 --------------------------------------------------------------------------
 -- Liderin niyeti: yurume tusuna basinca yonu yayinlar (capraz tusla donulmez,
 -- takipciler aksi halde liderin geri/capraz gitmek istedigini bilemez)
@@ -243,6 +331,7 @@ if P.isLeader then
       return
     end
     local t = P.now()
+    F.lastKeyAt = t -- 75_pickup: lider elle yuruyor mu
     local cur = P.state.intent
     if cur and cur.d == d and t - lastAt < 150 then
       return
@@ -664,9 +753,13 @@ P.every("follow", cfg.interval, function(t)
   end
   stoppedOnce = false
 
-  -- NPC ile konusuyor (70_npc): hareketi o yonetir
+  -- NPC ile konusuyor (70_npc) / Box-Orb aliyor (75_pickup): hareketi o yonetir
   if P.Npc and P.Npc.busy then
     F.status = P.Npc.status
+    return
+  end
+  if P.Pickup and P.Pickup.busy then
+    F.status = P.Pickup.status
     return
   end
 
@@ -749,16 +842,29 @@ P.every("follow", cfg.interval, function(t)
   end
 
   -- lider bana dogru yurumek istiyor (LINE/CHAIN hedefi de onunde kalabilir): yana cekil
-  if
-    intent
-    and ctl.mode ~= "spread"
-    and inFrontCone(a.pos, adir, my)
-    and (not dest or P.samePos(dest, my) or inFrontCone(a.pos, adir, dest))
-  then
-    local side = dodgeTile(a.pos, adir, my)
-    if side then
-      dest, prec = side, 0
-      F.status = F.status .. " (yol ver)"
+  -- (eski V4.4.10 "yield": yana yer yoksa koridorda zincirleme one kac; ondeki uye de kacar)
+  if intent and ctl.mode ~= "spread" then
+    if
+      inFrontCone(a.pos, adir, my)
+      and (
+        not dest
+        or P.samePos(dest, my)
+        or inFrontCone(a.pos, adir, dest)
+        or inLane(a.pos, adir, dest)
+        or t - M.progAt > 300 -- hedefe gidemiyor (koridor): yine de cekil
+      )
+    then
+      local side = dodgeTile(a.pos, adir, my) or aheadTile(my, adir)
+      if side then
+        dest, prec = side, 0
+        F.status = F.status .. " (yol ver)"
+      end
+    elseif inLane(a.pos, adir, my) and blockedBehind(a.pos, adir, my) then
+      local ahead = laneSide(a.pos, adir, my) or aheadTile(my, adir)
+      if ahead then
+        dest, prec = ahead, 0
+        F.status = F.status .. " (yol ac)"
+      end
     end
   end
 

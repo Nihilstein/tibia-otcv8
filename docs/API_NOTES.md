@@ -57,6 +57,7 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `:getHealth` | `otcv8-dev/src/client/luafunctions_client.cpp:751` |
 | `:getHealthPercent` | `otcv8-dev/src/client/luafunctions_client.cpp:507` |
 | `:getId` | `otcv8-dev/src/client/luafunctions_client.cpp:390` |
+| `:getItems` | `otcv8-dev/src/client/luafunctions_client.cpp:386` |
 | `:getLevel` | `otcv8-dev/src/client/luafunctions_client.cpp:755` |
 | `:getMana` | `otcv8-dev/src/client/luafunctions_client.cpp:757` |
 | `:getMaxHealth` | `otcv8-dev/src/client/luafunctions_client.cpp:752` |

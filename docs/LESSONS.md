@@ -78,3 +78,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: raw.githubusercontent.com dal adresi CDN'de max-age=300 ile tutuluyor ve `?t=` sorgusunu YOK SAYIYOR (farkli sorgu, ayni source-age). Client 5 dk'ya kadar eski manifest aliyor.
 - Cozum: updater once `api.github.com/repos/<o>/<r>/git/ref/heads/<dal>` ile sha'yi alir (60 sn onbellek), manifest + dosyalari `raw.../<sha>/...` adresinden indirir. API ulasilamazsa dal adresine duser.
 - Test: spec/update_spec.lua "GitHub onbellegi (CDN) eski manifest verse de...", "GitHub API kapaliysa...".
+
+## Lider tek kisilik koridorda takipcilere dogru yuruyunce kilitlenir
+- Belirti: lider geri donup koridorda takipcilere yurur, adim atamaz (test: 3000 engel).
+- Sebep: on konideki takipci yana kacamaz; arkasindaki (koni disi) uye hic kipirdamaz. Ayrica LINE hedefi liderin arkasinda (ulasilamaz) kalinca kacis kosulu (hedef konide) saglanmiyordu.
+- Cozum (eski V4.4.10 yield karsiligi): konideki takipci 300 ms ilerleyemiyorsa hedefe bakmadan cekilir; yan yoksa liderden uzaga (one) kacar. Seritteki (ileri <= frontGuard+3, yan <= 1) uye, arkasindaki uyenin yana kacacak yeri yoksa one kacar (zincir). Acik alanda yan tercih edilir (formasyon bozulmasin).
+- Test: spec/stuck_spec.lua (koridor ters sira, koridorda geri donus, kapi araligi, tussuz).

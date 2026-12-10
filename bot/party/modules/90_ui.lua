@@ -24,6 +24,7 @@ local function refreshButtons()
   buttons.exeta:setText("Exeta: " .. onoff(c.exeta))
   buttons.heal:setText("Heal: " .. onoff(c.heal))
   buttons.npc:setText("NPC senk: " .. onoff(c.npcSync))
+  buttons.pickup:setText("Box/Orb toplama: " .. onoff(c.pickup))
 end
 
 if P.isLeader then
@@ -78,6 +79,9 @@ if P.isLeader then
   end)
   buttons.npc = UI.Button("NPC", function()
     toggleFlag("npcSync")
+  end)
+  buttons.pickup = UI.Button("Box/Orb", function()
+    toggleFlag("pickup")
   end)
   refreshButtons()
 
