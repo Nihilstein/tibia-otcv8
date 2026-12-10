@@ -26,6 +26,7 @@ local function refreshButtons()
   buttons.npc:setText("NPC senk: " .. onoff(c.npcSync))
   buttons.pickup:setText("Box/Orb toplama: " .. onoff(c.pickup))
   buttons.roam:setText("Gezgin (oto farm): " .. onoff(c.roam))
+  buttons.attack:setText("Oto saldiri (buyu+rune): " .. onoff(c.attack ~= false))
 end
 
 if P.isLeader then
@@ -87,6 +88,10 @@ if P.isLeader then
   buttons.roam = UI.Button("Gezgin", function()
     toggleFlag("roam")
   end)
+  buttons.attack = UI.Button("Oto saldiri", function()
+    P.setCtl("attack", P.store.ctl.attack == false)
+    refreshButtons()
+  end)
   refreshButtons()
 
   hotkey(HK.mode, cycleMode)
@@ -125,6 +130,15 @@ UI.Button("Config duzenle", function()
     end
   )
 end)
+if P.Book then
+  UI.Button("Buyu defterim (konsola yaz)", function()
+    P.Book.dump()
+  end)
+  UI.Button("Buyu defteri sifirla + !spells", function()
+    P.Book.reset()
+    P.log("Buyu defteri sifirlandi, liste yeniden istenecek.", "bookreset", 0)
+  end)
+end
 UI.Separator()
 
 -- Durum yazisi
@@ -173,6 +187,9 @@ P.every("ui", 400, function(t)
         )
         if type(s.npcr) == "string" then
           table.insert(lines, "  NPC> " .. s.npcr)
+        end
+        if type(s.bk) == "string" then
+          table.insert(lines, "  Buyu: " .. s.bk .. (type(s.au) == "string" and (" | " .. s.au) or ""))
         end
       else
         table.insert(lines, m.name .. " " .. m.role:sub(1, 3) .. " -- offline")

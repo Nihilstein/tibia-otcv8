@@ -33,7 +33,11 @@ local function cast(t, text, mana)
   if not P.hasMana(mana) then
     return false
   end
-  say(text)
+  if P.Book then
+    P.Book.say(text) -- defter: bekleme/grup ogrenilir
+  else
+    say(text)
+  end
   lastCast = t
   return true
 end

@@ -1,12 +1,12 @@
 {
  "files": {
   "PARTY_KURULUM.txt": {
-   "h": 1940557726,
-   "n": 4257
+   "h": 969304780,
+   "n": 5528
   },
   "party/core.lua": {
-   "h": 2184833005,
-   "n": 19070
+   "h": 2693431106,
+   "n": 20310
   },
   "party/modules/10_sync.lua": {
    "h": 1593436524,
@@ -25,16 +25,24 @@
    "n": 1804
   },
   "party/modules/50_heal.lua": {
-   "h": 813759630,
-   "n": 2754
+   "h": 3332186162,
+   "n": 2841
+  },
+  "party/modules/55_book.lua": {
+   "h": 406398051,
+   "n": 16412
   },
   "party/modules/60_spells.lua": {
-   "h": 1399997360,
-   "n": 3424
+   "h": 2064567829,
+   "n": 3594
+  },
+  "party/modules/65_auto.lua": {
+   "h": 3230108145,
+   "n": 5856
   },
   "party/modules/70_npc.lua": {
-   "h": 1189731083,
-   "n": 6033
+   "h": 1653658924,
+   "n": 7270
   },
   "party/modules/75_pickup.lua": {
    "h": 2271433449,
@@ -45,8 +53,8 @@
    "n": 11409
   },
   "party/modules/90_ui.lua": {
-   "h": 3243313601,
-   "n": 5238
+   "h": 11937114,
+   "n": 5870
   },
   "party/modules/92_icons.lua": {
    "h": 2548055608,
@@ -65,5 +73,5 @@
    "n": 1498
   }
  },
- "version": "5.0.0-dd17abd1"
+ "version": "5.0.0-af71ecf5"
 }

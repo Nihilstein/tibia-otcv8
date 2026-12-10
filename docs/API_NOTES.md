@@ -39,6 +39,7 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `g_game.partyShareExperience` | `otcv8-dev/src/client/luafunctions_client.cpp:249` |
 | `g_game.setChaseMode` | `otcv8-dev/src/client/luafunctions_client.cpp:255` |
 | `g_game.stop` | `otcv8-dev/src/client/luafunctions_client.cpp:212` |
+| `g_game.turn` | `otcv8-dev/src/client/luafunctions_client.cpp:211` |
 | `g_game.use` | `otcv8-dev/src/client/luafunctions_client.cpp:219` |
 | `g_game.useWith` | `otcv8-dev/src/client/luafunctions_client.cpp:220` |
 | `g_map.getCreatureById` | `otcv8-dev/src/client/luafunctions_client.cpp:134` |
@@ -54,6 +55,7 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `g_resources.readFileContents` | `otcv8-dev/src/framework/luafunctions.cpp:246` |
 | `g_resources.writeFileContents` | `otcv8-dev/src/framework/luafunctions.cpp:247` |
 | `:getCreatures` | `otcv8-dev/src/client/luafunctions_client.cpp:476` |
+| `:getDestination` | `otcv8-dev/src/client/luafunctions_client.cpp:706` |
 | `:getDirection` | `otcv8-dev/src/client/luafunctions_client.cpp:523` |
 | `:getGround` | `otcv8-dev/src/client/luafunctions_client.cpp:806` |
 | `:getHealth` | `otcv8-dev/src/client/luafunctions_client.cpp:751` |
@@ -61,16 +63,19 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `:getId` | `otcv8-dev/src/client/luafunctions_client.cpp:390` |
 | `:getItems` | `otcv8-dev/src/client/luafunctions_client.cpp:386` |
 | `:getLevel` | `otcv8-dev/src/client/luafunctions_client.cpp:755` |
+| `:getMagicLevel` | `otcv8-dev/src/client/luafunctions_client.cpp:759` |
 | `:getMana` | `otcv8-dev/src/client/luafunctions_client.cpp:757` |
 | `:getMaxHealth` | `otcv8-dev/src/client/luafunctions_client.cpp:752` |
 | `:getMaxMana` | `otcv8-dev/src/client/luafunctions_client.cpp:758` |
 | `:getName` | `otcv8-dev/src/client/luafunctions_client.cpp:389` |
 | `:getPosition` | `otcv8-dev/src/client/luafunctions_client.cpp:382` |
 | `:getShield` | `otcv8-dev/src/client/luafunctions_client.cpp:513` |
+| `:getSource` | `otcv8-dev/src/client/luafunctions_client.cpp:705` |
 | `:getTopUseThing` | `otcv8-dev/src/client/luafunctions_client.cpp:797` |
 | `:getVocation` | `otcv8-dev/src/client/luafunctions_client.cpp:768` |
 | `:hasCreature` | `otcv8-dev/src/client/luafunctions_client.cpp:813` |
 | `:isAutoWalking` | `otcv8-dev/src/client/luafunctions_client.cpp:774` |
+| `:isCreature` | `otcv8-dev/src/client/luafunctions_client.cpp:413` |
 | `:isDead` | `otcv8-dev/src/client/luafunctions_client.cpp:539` |
 | `:isItem` | `otcv8-dev/src/client/luafunctions_client.cpp:410` |
 | `:isMonster` | `otcv8-dev/src/client/luafunctions_client.cpp:411` |

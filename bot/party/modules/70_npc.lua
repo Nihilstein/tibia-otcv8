@@ -47,11 +47,13 @@ end
 -- Lider: kendi NPC konusmasini kaydet (P.state.npc -> takipcilere senk)
 --------------------------------------------------------------------------
 local lastLineAt = -1e9
-P.on("talk", function(name, _, mode, text)
-  if not P.isLeader or name ~= P.myName or type(text) ~= "string" or text == "" then
+local lastRec = { t = "", at = -1e9 }
+local function record(mode, text)
+  if type(text) ~= "string" or text == "" then
     return
   end
-  if mode ~= SAY and mode ~= NPC_TO then
+  -- ayni satir iki yoldan gelirse (filtre + sunucu yansimasi) bir kez
+  if lastRec.t == text and P.now() - lastRec.at < 1500 then
     return
   end
   local my = P.me():getPosition()
@@ -61,7 +63,8 @@ P.on("talk", function(name, _, mode, text)
   end
   local s = P.state.npc
   local greet = isGreeting(text)
-  local active = s and s.name == npc:getName() and P.now() - lastLineAt < 60000
+  -- 3 dk: uzun gorev metnini okurken konusma kopmasin
+  local active = s and s.name == npc:getName() and P.now() - lastLineAt < 180000
   -- varsayilan kanal: selamlama ya da suren konusma; buyu degil
   if mode == SAY and not greet and (not active or looksLikeSpell(text)) then
     return
@@ -80,7 +83,40 @@ P.on("talk", function(name, _, mode, text)
   end
   table.insert(s.lines, { m = mode, t = text, at = os.time() })
   lastLineAt = P.now()
+  lastRec = { t = text, at = lastLineAt }
+end
+
+P.on("talk", function(name, _, mode, text)
+  if not P.isLeader or name ~= P.myName then
+    return
+  end
+  if mode == SAY or mode == NPC_TO then
+    record(mode, text)
+  end
 end)
+
+-- NPC sekmesine yazilan mesaj sunucudan GERI GELMEZ (TFS playerSpeakToNpc sadece NPC'ye iletir;
+-- console.lua:859 sendMessage istemcide kendisi yazar) -> onTalk gormez. Konsol filtresiyle yakala
+-- (filtre false doner: mesaj normal gonderilir). Yeniden yuklemede eski filtre kaldirilir.
+if P.isLeader and type(modules) == "table" and type(modules.game_console) == "table" then
+  local gc = modules.game_console
+  if gc.addFilter and gc.getCurrentTab then
+    if gc._partyNpcFilter and gc.removeFilter then
+      pcall(gc.removeFilter, gc._partyNpcFilter)
+    end
+    local function filter(message)
+      pcall(function()
+        local tab = gc.getCurrentTab()
+        if tab and tab.npcChat then
+          record(NPC_TO, (tostring(message):gsub("^%s+", "")))
+        end
+      end)
+      return false
+    end
+    gc._partyNpcFilter = filter
+    gc.addFilter(filter)
+  end
+end
 
 --------------------------------------------------------------------------
 -- Takipci: liderin satirlarini sirayla soyle
