@@ -19,6 +19,8 @@
 - Party Controller 5.0.0 (bot/): senkron, parti, takip (AUTO/STACK/LINE/CHAIN/SPREAD/STOP, kat/teleport, kapi), hedef senk, druid heal, kural tabanli buyu, panel. Simulasyonda test edildi; **oyunda henuz denenmedi**.
 - Online guncelleme (`bot/party/updater.lua`): uzak `party/manifest.json` (djb2 hash, `scripts/manifest.py`, check.sh zorunlu tutar) -> degisen dosyalar -> hash tutarsa yedekle+yaz -> diskteki surum degisince tum clientler `reload()`. Varsayilan adres: `raw.githubusercontent.com/Nihilstein/tibia-otcv8/main/bot/` -> **depo gizli oldugu icin 404**; kullanici karari bekleniyor (depoyu ac / ayri acik dagitim deposu). Testler: `spec/update_spec.lua`.
 - Gelistirme dongusu: kullanici hata/log yazar -> kirmizi test -> duzelt -> check.sh -> PR -> main'e merge -> oyunda "Guncelle".
+- Yayin: kullanici depoyu herkese acmayi secti (gorunurlugu kendisi degistirir). PR #1 main'e merge edildi (3ded5a6). Updater `main/bot/` okur; main = yayin.
+- Kullanici kurulumu: `%APPDATA%\Eldervale\bot\PartyBot` (pack-config.sh ile; EldervaleBot yedek).
 - Oyunda dogrulanacak: online guncelleme (gercek HTTP, reload), kapi acma, ladder/ip gecisi, ozel buyu sozcukleri, BotServer yedegi.
 - Sonraki: loot (box/orb), NPC senk (hi -> report -> task), ekran ikonlari.
 
