@@ -29,3 +29,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: `context.error` mesaj yazicidir (`.refs/otclientv8/modules/game_bot/executor.lua:145`), Lua `error` degil.
 - Cozum: akisi `return` ile kes; testte bozuk dosyayi gercek calisma hatasiyla (`local x=nil; x.y=1`) taklit et.
 - Test: `spec/update_spec.lua` "core bozuk olsa bile updater duzeltmeyi indirip yeniden yukler".
+
+### Takipci istemeden portala/merdivene giriyor
+- Belirti: takip sirasinda karakter portala ya da merdivene kendiliginden girer (V4.4.10'da da vardi).
+- Sebep: `findPath(..., {ignoreNonPathable=true})` portal/forcefield karelerinden yol cizer (minimapte renkleri yok, sadece "pathable degil"); durma yeri secimi de bunu kontrol etmiyordu. Merdiven: OTCv8 `map.cpp` findEveryPath renk 210-213 + pathable degil -> kod sadece 210'a bakiyordu.
+- Cozum: `ignoreNonPathable` kullanma; `F.isUnsafe` = ogrenilmis gecis + minimap 210-213 + `tile:isPathable()==false`; tek adim ve durma yeri de buna bakar (`bot/party/modules/30_follow.lua`).
+- Test: `spec/follow_safety_spec.lua` (once kirmizi: iki senaryoda da portala girdi).

@@ -26,7 +26,8 @@ function M.new(opts)
   local W = {
     now = opts.start or 100000,
     blocked = {},
-    stairs = {},
+    stairs = {}, -- merdiven/delik: minimap 210 + pathable degil
+    portals = {}, -- portal/forcefield: minimap rengi YOK + pathable degil
     creatures = {},
     nextId = 1000,
     clients = {},
@@ -161,7 +162,7 @@ function M.new(opts)
       return false
     end
     local old = c.pos
-    local st = self.stairs[pk(np)]
+    local st = self.stairs[pk(np)] or self.portals[pk(np)]
     if st then
       np = { x = st.x, y = st.y, z = st.z }
     end
@@ -201,7 +202,10 @@ function M.new(opts)
           prev[k] == nil
           and dist(np, from) <= maxDist
           and walkable(np)
-          and not W.stairs[k]
+          -- map.cpp findEveryPath: merdiven (renk 210-213) ignoreStairs yoksa, pathable olmayan
+          -- ignoreNonPathable yoksa yasak; hedef karenin kendisi haric
+          and not (W.stairs[k] and not params.ignoreStairs and k ~= pk(to))
+          and not ((W.stairs[k] or W.portals[k]) and not params.ignoreNonPathable and k ~= pk(to))
           and (params.ignoreCreatures or not creatureAt(np) or (goal(np) and prec > 0))
         then
           prev[k] = { k = pk(p), d = d }
@@ -407,6 +411,9 @@ function M.new(opts)
         return {
           isWalkable = function(_, ignoreCreatures)
             return walkable(p) and (ignoreCreatures or not creatureAt(p))
+          end,
+          isPathable = function()
+            return not (W.stairs[pk(p)] or W.portals[pk(p)])
           end,
           getCreatures = function()
             local c = creatureAt(p)

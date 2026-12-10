@@ -58,8 +58,19 @@ function F.isUnsafe(pos)
   if unsafe[P.posKey(pos)] then
     return true
   end
+  -- merdiven/delik/rampa: minimap 210-213 (OTCv8 map.cpp findEveryPath ile ayni aralik)
   local ok, color = pcall(g_map.getMinimapColor, pos)
-  return ok and color == cfg.floorChangeMinimapColor
+  if
+    ok
+    and type(color) == "number"
+    and color >= cfg.floorChangeMinimapColor
+    and color <= cfg.floorChangeMinimapColor + 3
+  then
+    return true
+  end
+  -- portal/forcefield/alan: minimapte renk yok ama "pathable" degil
+  local tile = g_map.getTile(pos)
+  return tile ~= nil and not tile:isPathable()
 end
 
 local lastUse, lastUseWith
@@ -276,7 +287,7 @@ function F.goTo(t, dest, opts)
   if P.dist(my, dest) == 1 and prec == 0 then
     if not walking then
       local tile = g_map.getTile(dest)
-      if tile and tile:isWalkable(false) then
+      if tile and tile:isWalkable(false) and (opts.allowUnsafeLast or not F.isUnsafe(dest)) then
         M.issuedAt, M.dest = t, P.copyPos(dest)
         walk(P.dirTo(my, dest))
         return false
@@ -284,14 +295,10 @@ function F.goTo(t, dest, opts)
     end
   end
 
-  local path = findPath(my, dest, cfg.maxPath, { ignoreNonPathable = true, precision = prec })
+  -- ignoreNonPathable YOK: yol portal/alan uzerinden gecmesin (hedef karenin kendisi serbest)
+  local path = findPath(my, dest, cfg.maxPath, { precision = prec })
   if not path then
-    path = findPath(
-      my,
-      dest,
-      cfg.maxPath,
-      { ignoreNonPathable = true, ignoreCreatures = true, precision = math.max(prec, 1) }
-    )
+    path = findPath(my, dest, cfg.maxPath, { ignoreCreatures = true, precision = math.max(prec, 1) })
   end
   if not path then
     if tryDoor(t, my, dest) then

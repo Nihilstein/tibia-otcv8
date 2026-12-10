@@ -72,6 +72,7 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `:isItem` | `otcv8-dev/src/client/luafunctions_client.cpp:410` |
 | `:isMonster` | `otcv8-dev/src/client/luafunctions_client.cpp:411` |
 | `:isNotMoveable` | `otcv8-dev/src/client/luafunctions_client.cpp:428` |
+| `:isPathable` | `otcv8-dev/src/client/luafunctions_client.cpp:817` |
 | `:isPlayer` | `otcv8-dev/src/client/luafunctions_client.cpp:416` |
 | `:isRemoved` | `otcv8-dev/src/client/luafunctions_client.cpp:540` |
 | `:isWalkable` | `otcv8-dev/src/client/luafunctions_client.cpp:807` |
