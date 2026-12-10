@@ -115,14 +115,17 @@ P.on("selfMove", function(newPos, oldPos)
   local x = { id = os.time() * 100 + (trSeq % 100), at = t, from = P.copyPos(oldPos), to = P.copyPos(newPos) }
   if lastUse and t - lastUse.t < 2500 and P.dist(lastUse.pos, oldPos) <= 1 and lastUse.pos.z == oldPos.z then
     x.use = { pos = lastUse.pos, itemId = lastUse.itemId }
+    x.kind = "kullan"
   elseif lastUseWith and t - lastUseWith.t < 2500 and P.dist(lastUseWith.pos, oldPos) <= 1 then
     x.useWith = { pos = lastUseWith.pos, itemId = lastUseWith.itemId }
+    x.kind = "esya"
   elseif lastStep and lastStep.portal and P.samePos(lastStep.to, oldPos) and t - lastStep.at < 1500 then
     -- portal: once portal karesine adim (from->P), sonra isinlanma (P->to). Gecis = onceki kareden P'ye adim
-    x.from, x.enter = lastStep.from, P.copyPos(oldPos)
+    x.from, x.enter, x.kind = lastStep.from, P.copyPos(oldPos), "portal"
     F.markUnsafe(x.enter)
   else
     -- merdiven: sunucu dogrudan hedef kata tasir; girilen kare = from + son yon
+    x.kind = "kat/isinlanma"
     local d = g_game.getLastWalkDir()
     if d and P.DIRS[d] then
       x.enter = P.offset(oldPos, d)
@@ -497,8 +500,14 @@ end
 local function lineSlot(akey, a, idx)
   local tr = trailOf(akey, a)
   local n = 0
+  local prev = a.pos
   for _, p in ipairs(tr) do
-    if p.z == a.pos.z and not P.samePos(p, a.pos) then
+    -- iz kopugu (portal/kat): oncesi diger tarafta kalir, oraya donme
+    if p.z ~= prev.z or P.dist(p, prev) > 2 then
+      return nil
+    end
+    prev = p
+    if not P.samePos(p, a.pos) then
       n = n + 1
       if n == idx then
         return p
@@ -590,7 +599,7 @@ local function runTransition(t, my, x)
   local near = (x.enter and P.samePos(my, x.from)) or (not x.enter and P.dist(my, target) <= 1 and my.z == target.z)
   if not near then
     trArriveAt = 0
-    F.status = "gecise gidiyor"
+    F.status = string.format("gecise gidiyor (%s %d,%d)", tostring(x.kind or "?"), target.x, target.y)
     if x.enter then
       -- from portalin kendisiyse (eski kayit/portal pathable degil) uzerine basmaya izin ver
       return F.goTo(t, x.from, { allowUnsafeLast = true })
@@ -609,7 +618,7 @@ local function runTransition(t, my, x)
     return
   end
   F.trAt = t
-  F.status = "gecis"
+  F.status = "gecis: " .. tostring(x.kind or "?")
   if x.enter then
     walk(P.dirTo(my, x.enter))
   elseif x.use then
@@ -673,15 +682,18 @@ P.every("follow", cfg.interval, function(t)
   local x = pickTransition(akey, my, a.pos)
   local far = a.pos.z ~= my.z or (not a.visible and P.dist(a.pos, my) > 7)
   if x and not far and not (activeTr and activeTr.id == x.id) then
-    if findPath(my, a.pos, cfg.maxPath, { ignoreCreatures = true, precision = 1 }) then
-      x = nil -- yuruyerek ulasilir: gecise gerek yok
+    -- yuruyerek yol portaldan cok uzun degilse yuru; degilse liderin yaptigini yap (portal)
+    local path = findPath(my, a.pos, cfg.maxPath, { ignoreCreatures = true, precision = 1 })
+    local via = P.dist(my, x.from) + 1 + P.dist(x.to, a.pos)
+    if path and #path <= via + 4 then
+      x = nil
     end
   end
   if x then
     return runTransition(t, my, x)
   end
   if a.pos.z ~= my.z then
-    F.status = "kat farkli, gecis bilinmiyor"
+    F.status = "kat farkli, gecis yok (kayit " .. #transitionsOf(akey) .. ")"
     return
   end
   activeTr = nil
@@ -748,6 +760,9 @@ P.every("follow", cfg.interval, function(t)
   if dest and P.samePos(dest, my) and not inFrontCone(a.pos, adir, my) then
     M.dest = nil
     return
+  end
+  if far then
+    F.status = "lider uzak, gecis yok (kayit " .. #transitionsOf(akey) .. ")"
   end
   F.goTo(t, dest, { precision = prec or 0 })
 end)

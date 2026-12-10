@@ -131,6 +131,22 @@ P.every("ui", 400, function(t)
       .. tostring(ctl.mode):upper()
       .. (P.Follow and not P.isLeader and (" | " .. P.Follow.status) or "")
   )
+  local lt = P.state.tr and P.state.tr[1]
+  if lt and lt.from and lt.to then
+    table.insert(
+      lines,
+      string.format(
+        "Son gecisim: %s %d,%d,%d > %d,%d,%d",
+        tostring(lt.kind or "?"),
+        lt.from.x,
+        lt.from.y,
+        lt.from.z,
+        lt.to.x,
+        lt.to.y,
+        lt.to.z
+      )
+    )
+  end
   for _, m in ipairs(P.members) do
     if m.key ~= P.myKey then
       local p = P.peers[m.key]
