@@ -35,3 +35,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: `findPath(..., {ignoreNonPathable=true})` portal/forcefield karelerinden yol cizer (minimapte renkleri yok, sadece "pathable degil"); durma yeri secimi de bunu kontrol etmiyordu. Merdiven: OTCv8 `map.cpp` findEveryPath renk 210-213 + pathable degil -> kod sadece 210'a bakiyordu.
 - Cozum: `ignoreNonPathable` kullanma; `F.isUnsafe` = ogrenilmis gecis + minimap 210-213 + `tile:isPathable()==false`; tek adim ve durma yeri de buna bakar (`bot/party/modules/30_follow.lua`).
 - Test: `spec/follow_safety_spec.lua` (once kirmizi: iki senaryoda da portala girdi).
+
+### Lider capraz geriye yuruyunce takipcilere takiliyor
+- Belirti: lider (kuzeye bakarken) Numpad3 ile guneydogu yurumek ister, arkadaki takipciler yol vermez; ~1,5 sn takilir.
+- Sebep: capraz tusla karakter donmez (onTurn yok); takipciler "on"u liderin baktigi yonden hesapliyordu.
+- Cozum: lider `onKeyDown/onKeyPress` ile yurume tusunun yonunu `state.intent` olarak yayinlar (WASD sadece chat kapaliyken); takipciler 800 ms boyunca bu yonu "on" sayar, durma yeri/yana cekilme buna gore (`bot/party/modules/30_follow.lua`).
+- Test: `spec/formation_spec.lua` "capraz geriye" (tus bilgisi olmadan lider engel 150 -> kirmizi; simdi <=30).

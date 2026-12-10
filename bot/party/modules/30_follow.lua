@@ -191,6 +191,95 @@ local function inFrontCone(apos, adir, pos)
 end
 
 --------------------------------------------------------------------------
+-- Liderin niyeti: yurume tusuna basinca yonu yayinlar (capraz tusla donulmez,
+-- takipciler aksi halde liderin geri/capraz gitmek istedigini bilemez)
+-- Tuslar: game_walking/walking.lua:48-118 (ok, Numpad, chat kapaliyken WASD+QEZC)
+--------------------------------------------------------------------------
+local WALK_KEYS = {
+  Up = 0,
+  Right = 1,
+  Down = 2,
+  Left = 3,
+  Numpad8 = 0,
+  Numpad6 = 1,
+  Numpad2 = 2,
+  Numpad4 = 3,
+  Numpad9 = 4,
+  Numpad3 = 5,
+  Numpad1 = 6,
+  Numpad7 = 7,
+}
+local WASD_KEYS = { W = 0, D = 1, S = 2, A = 3, E = 4, C = 5, Z = 6, Q = 7 }
+local function chatOn()
+  local ok, v = pcall(function()
+    return modules.game_console.isChatEnabled()
+  end)
+  return not ok or v ~= false
+end
+
+if P.isLeader then
+  local n, lastAt = 0, -1000
+  local function onWalkKey(keys)
+    local d = WALK_KEYS[keys]
+    if d == nil and not chatOn() then
+      d = WASD_KEYS[keys]
+    end
+    if d == nil then
+      return
+    end
+    local t = P.now()
+    local cur = P.state.intent
+    if cur and cur.d == d and t - lastAt < 150 then
+      return
+    end
+    n, lastAt = n + 1, t
+    P.state.intent = { d = d, n = n }
+  end
+  local function safe(keys)
+    local ok, err = pcall(onWalkKey, keys)
+    if not ok then
+      P.warn("tus hatasi: " .. tostring(err), "intent")
+    end
+  end
+  onKeyDown(safe)
+  onKeyPress(safe)
+end
+
+-- takipci: liderin taze niyeti varsa onun yonu, yoksa baktigi yon
+local seen = { n = nil, at = -100000, d = nil }
+local function frontDir(akey, a)
+  if akey == P.leaderKey then
+    local p = P.peers[P.leaderKey]
+    local it = p and p.s and p.s.intent
+    if type(it) == "table" and it.n ~= nil and P.DIRS[it.d] then
+      if it.n ~= seen.n then
+        seen.n, seen.at, seen.d = it.n, P.now(), it.d
+      end
+      if P.now() - seen.at < cfg.intentMs then
+        return seen.d, true
+      end
+    end
+  end
+  return a.dir, false
+end
+F.frontDir = frontDir
+
+-- liderin onundeysem: on koni disinda, lidere en yakin bos komsu kare
+local function dodgeTile(apos, adir, my)
+  local best, bestD
+  for d = 0, 7 do
+    local p = P.offset(my, d)
+    if freeTile(p) and not inFrontCone(apos, adir, p) and not P.samePos(p, apos) then
+      local dd = P.dist(p, apos)
+      if not bestD or dd < bestD then
+        best, bestD = p, dd
+      end
+    end
+  end
+  return best
+end
+
+--------------------------------------------------------------------------
 -- Hareket yoneticisi
 --------------------------------------------------------------------------
 local M = { dest = nil, issuedAt = 0, progPos = nil, progAt = 0, doorAt = 0 }
@@ -580,6 +669,7 @@ P.every("follow", cfg.interval, function(t)
   end
   activeTr = nil
 
+  local adir, intent = frontDir(akey, a)
   local dest, prec
   if ctl.mode == "spread" then
     dest = spreadSlot(a, P.followerIndex)
@@ -594,7 +684,7 @@ P.every("follow", cfg.interval, function(t)
   else
     -- AUTO / STACK / LINE
     local followers = activeFollowers(a.pos.z)
-    local slots = rearSlots(a.pos, a.dir)
+    local slots = rearSlots(a.pos, adir)
     local want = ctl.mode
     if want == "auto" then
       want = (#slots >= #followers) and "stack" or "line"
@@ -623,8 +713,22 @@ P.every("follow", cfg.interval, function(t)
     F.status = (ctl.mode == "auto" and "AUTO-" or "") .. want:upper()
   end
 
+  -- lider bana dogru yurumek istiyor (LINE/CHAIN hedefi de onunde kalabilir): yana cekil
+  if
+    intent
+    and ctl.mode ~= "spread"
+    and inFrontCone(a.pos, adir, my)
+    and (not dest or P.samePos(dest, my) or inFrontCone(a.pos, adir, dest))
+  then
+    local side = dodgeTile(a.pos, adir, my)
+    if side then
+      dest, prec = side, 0
+      F.status = F.status .. " (yol ver)"
+    end
+  end
+
   -- on koniye asla girme: oradaysam hedefe hemen git (hedef koni disinda)
-  if dest and P.samePos(dest, my) and not inFrontCone(a.pos, a.dir, my) then
+  if dest and P.samePos(dest, my) and not inFrontCone(a.pos, adir, my) then
     M.dest = nil
     return
   end

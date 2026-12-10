@@ -106,6 +106,8 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `dofile` | `otclientv8/modules/game_bot/executor.lua:102` |
 | `reload` | `otclientv8/modules/game_bot/executor.lua:27` |
 | `HTTP` | `otclientv8/modules/game_bot/executor.lua:138` |
+| `onKeyDown` | `otclientv8/modules/game_bot/functions/callbacks.lua:49` |
+| `onKeyPress` | `otclientv8/modules/game_bot/functions/callbacks.lua:54` |
 | `UI.Label` | `otclientv8/modules/game_bot/functions/ui_elements.lua:205` |
 | `UI.Button` | `otclientv8/modules/game_bot/functions/ui_elements.lua:7` |
 | `UI.Separator` | `otclientv8/modules/game_bot/functions/ui_elements.lua:211` |
@@ -117,4 +119,5 @@ Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.re
 | `TargetBot.setOff` | `otclientv8/modules/game_bot/default_configs/cavebot_1.3/targetbot/target.lua:182` |
 | `modules.game_cooldown.isGroupCooldownIconActive` | `otclientv8/modules/game_cooldown/cooldown.lua:164` |
 | `HTTP.get` | `otclientv8/modules/corelib/http.lua:10` |
+| `modules.game_console.isChatEnabled` | `otclientv8/modules/game_console/console.lua:256` |
 <!-- /API-TABLE -->

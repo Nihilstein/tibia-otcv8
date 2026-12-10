@@ -30,15 +30,15 @@ def main():
         rows.append((f":{m}", loc)); loc or missing.append(f":{m}")
     ctx = ["macro", "hotkey", "schedule", "onPlayerPositionChange", "onCreaturePositionChange", "onCreatureHealthPercentChange",
            "onTextMessage", "onTalk", "onUse", "onUseWith", "onTurn", "findPath", "findItem", "getPlayerByName", "walk", "say",
-           "isInPz", "isInFight", "setDefaultTab", "storage", "configDir", "info", "warn", "dofile", "reload", "HTTP"]
+           "isInPz", "isInFight", "setDefaultTab", "storage", "configDir", "info", "warn", "dofile", "reload", "HTTP", "onKeyDown", "onKeyPress"]
     for name in ctx:
         if re.search(rf"\b{name}\b", code):
             loc = find([rf"context\.{name}\s*="], BOT)
             rows.append((name, loc)); loc or missing.append(name)
-    for t in ["UI.Label", "UI.Button", "UI.Separator", "UI.MultilineEditorWindow", "BotServer.init", "BotServer.listen", "BotServer.send", "CaveBot.setOff", "TargetBot.setOff", "modules.game_cooldown.isGroupCooldownIconActive", "HTTP.get"]:
+    for t in ["UI.Label", "UI.Button", "UI.Separator", "UI.MultilineEditorWindow", "BotServer.init", "BotServer.listen", "BotServer.send", "CaveBot.setOff", "TargetBot.setOff", "modules.game_cooldown.isGroupCooldownIconActive", "HTTP.get", "modules.game_console.isChatEnabled"]:
         if t in code:
             obj, m = t.rsplit(".", 1)
-            loc = find([rf"{re.escape(obj)}\.{m}\s*=\s*function", rf"^function {m}\(", rf"^function {re.escape(obj)}\.{m}\("], BOT + [REFS / "otclientv8/modules/corelib/http.lua"] + sorted((REFS / "otclientv8/modules/game_cooldown").glob("*.lua")) + sorted((REFS / "vBot").rglob("*.lua")))
+            loc = find([rf"{re.escape(obj)}\.{m}\s*=\s*function", rf"^function {m}\(", rf"^function {re.escape(obj)}\.{m}\("], BOT + [REFS / "otclientv8/modules/corelib/http.lua", REFS / "otclientv8/modules/game_console/console.lua"] + sorted((REFS / "otclientv8/modules/game_cooldown").glob("*.lua")) + sorted((REFS / "vBot").rglob("*.lua")))
             rows.append((t, loc)); loc or missing.append(t)
     table = "\n".join(f"| `{n}` | {('`' + l + '`') if l else '**BULUNAMADI**'} |" for n, l in rows)
     if "--write" in sys.argv:

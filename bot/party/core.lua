@@ -45,6 +45,7 @@ P.DEFAULT_CONFIG = {
   follow = {
     interval = 100,
     frontGuard = 2,
+    intentMs = 800, -- liderin yurume tusu yonu bu kadar sure 'on' sayilir
     spreadDistance = 4,
     maxPath = 60,
     repathMove = 2,

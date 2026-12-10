@@ -156,11 +156,12 @@ function M.new(opts)
   function W:step(c, d)
     local np = off(c.pos, d)
     if d <= 3 then
-      c.dir = d
+      c.dir = d -- engellense de doner
     end
     if not walkable(np) or creatureAt(np) then
       return false
     end
+    c.dir = d -- OTC creature.cpp:336 setDirection(m_lastStepDirection): capraz adimda da
     local old = c.pos
     local st = self.stairs[pk(np)] or self.portals[pk(np)]
     if st then
@@ -515,6 +516,8 @@ function M.new(opts)
       "onUse",
       "onUseWith",
       "onTurn",
+      "onKeyDown",
+      "onKeyPress",
     }) do
       ctx[ev] = function(fn)
         cl.cb[ev] = cl.cb[ev] or {}
