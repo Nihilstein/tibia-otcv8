@@ -614,7 +614,10 @@ function M.new(opts)
     local rel = path:sub(#W.remoteUrl + 1)
     local d = (W.corrupt and W.corrupt[rel]) or readAll(W.remoteDir .. "/" .. rel)
     if not d then
-      return req.cb("404: Not Found", nil) -- raw.githubusercontent gibi: govde doner, hata yok
+      if W.http404AsError then -- gercek istemci (ekran goruntusu): hata metni
+        return req.cb("", "Invalid http status code (404)")
+      end
+      return req.cb("404: Not Found", nil) -- govde olarak 404
     end
     req.cb(d, nil)
   end

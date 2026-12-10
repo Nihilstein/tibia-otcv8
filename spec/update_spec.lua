@@ -172,6 +172,17 @@ describe("online guncelleme", function()
     assert.are.same({}, W.failures)
   end)
 
+  it("istemci 404'u hata olarak verirse de acik mesaj (oyundaki ekran)", function()
+    W:serve()
+    W.http404AsError = true
+    os.remove(W.remoteDir .. "/party/manifest.json")
+    local cl = W:client("Tank", { x = 50, y = 50, z = 7 })
+    W:boot(cl)
+    W:run(6000)
+    assert.is_truthy(U(cl).state:find("depo gizli", 1, true))
+    assert.equal(0, cl.reloads)
+  end)
+
   it("gecersiz dosya yollari reddedilir", function()
     local cl = W:client("Tank", { x = 50, y = 50, z = 7 })
     W:boot(cl)

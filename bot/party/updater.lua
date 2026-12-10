@@ -217,6 +217,9 @@ function U.check(force)
   setState("kontrol ediliyor")
   HTTP.get(U.url .. MANIFEST .. "?t=" .. os.time(), function(data, err)
     local ok, e = pcall(function()
+      if err and tostring(err):find("404", 1, true) then
+        return finish("bulunamadi (404): depo gizli ya da guncelleme henuz yayinlanmadi")
+      end
       if err or type(data) ~= "string" or #data == 0 then
         return finish("ulasilamadi: " .. tostring(err))
       end
