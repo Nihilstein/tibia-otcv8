@@ -1,0 +1,134 @@
+-- Gezgin (80_roam): rota dosyasi olmadan harita acma + canavari bol bolgeye gitme
+local fake = require("spec.support.fake_otc")
+local dist = fake.dist
+
+-- iki oda: A x=36..54, B x=56..74 (y=41..59), aralarinda x=55 duvari, tek gecit y=45
+local function rooms(W)
+  for x = 35, 75 do
+    for y = 40, 60 do
+      local edge = x == 35 or x == 75 or y == 40 or y == 60
+      local mid = x == 55 and y ~= 45
+      if edge or mid then
+        W.blocked[fake.pk({ x = x, y = y, z = 7 })] = true
+      end
+    end
+  end
+  W.stairs[fake.pk({ x = 45, y = 55, z = 7 })] = { x = 45, y = 55, z = 8 } -- merdiven: girmemeli
+end
+local function config()
+  local c = {}
+  for k, v in pairs(fake.PARTY_CONFIG) do
+    c[k] = v
+  end
+  c.roam = { radius = 40, maxPath = 60 }
+  return c
+end
+local function world()
+  local W = fake.new({ config = config() })
+  rooms(W)
+  local tank = W:client("Tank", { x = 40, y = 50, z = 7 })
+  local sup = W:client("Support", { x = 38, y = 50, z = 7 })
+  W:bootAll()
+  W:run(2000)
+  return W, tank, sup
+end
+local function coverage(W)
+  local open, seen = 0, 0
+  for x = 36, 74 do
+    for y = 41, 59 do
+      local k = fake.pk({ x = x, y = y, z = 7 })
+      if not W.blocked[k] then
+        open = open + 1
+        if W.seen[k] then
+          seen = seen + 1
+        end
+      end
+    end
+  end
+  return seen / open
+end
+
+describe("Gezgin", function()
+  it("varsayilan kapali: acilmadan yurumez", function()
+    local W, tank = world()
+    W:run(5000)
+    assert.are.same({ x = 40, y = 50, z = 7 }, tank.player.pos)
+    assert.equal("kapali", tank.ctx.Party.Roam.status)
+    W:cleanup()
+  end)
+
+  it("haritayi kendi acar, merdivene girmez, takipci de gelir", function()
+    local W, tank, sup = world()
+    assert.is_true(coverage(W) < 0.5)
+    tank.ctx.Party.setCtl("roam", true)
+    W:run(90000)
+    assert.is_true(coverage(W) >= 0.97, "acilan " .. coverage(W))
+    assert.equal(7, tank.player.pos.z)
+    assert.equal(7, sup.player.pos.z)
+    assert.is_true(dist(sup.player.pos, tank.player.pos) <= 4)
+    assert.are.same({}, W.failures)
+    W:cleanup()
+  end)
+
+  it("canavari gorunce saldirir; harita acildiktan sonra canavarli odaya geri doner", function()
+    local W, tank = world()
+    W.killMs = 1500
+    local spots = { { x = 70, y = 52 }, { x = 71, y = 55 }, { x = 68, y = 56 } }
+    local function spawn()
+      for _, s in ipairs(spots) do
+        W:creature("Rat", { x = s.x, y = s.y, z = 7 }, "monster")
+      end
+    end
+    spawn()
+    tank.ctx.Party.setCtl("roam", true)
+    W:run(90000)
+    -- hepsi olduruldu, harita acik
+    local alive = 0
+    for _, c in pairs(W.creatures) do
+      if c.kind == "monster" then
+        alive = alive + 1
+      end
+    end
+    assert.equal(0, alive)
+    assert.is_true(coverage(W) >= 0.97)
+    -- oda A'ya git, sonra B'de yeniden dogsunlar: gezgin isi haritasiyla B'ye doner
+    local inB, total = 0, 0
+    W:run(60000, function()
+      if W.now % 1000 == 0 then
+        total = total + 1
+        if tank.player.pos.x > 55 then
+          inB = inB + 1
+        end
+      end
+    end)
+    assert.is_true(inB / total >= 0.5, "B odasinda zaman orani " .. inB / total)
+    spawn()
+    local found = false
+    W:run(40000, function()
+      if tank.attacked then
+        found = true
+      end
+    end)
+    assert.is_true(found, "yeniden dogan canavara saldirmadi")
+    assert.are.same({}, W.failures)
+    W:cleanup()
+  end)
+
+  it("tusa basinca bekler, can dusukse bekler", function()
+    local W, tank = world()
+    tank.ctx.Party.setCtl("roam", true)
+    W:run(1000)
+    local p0
+    W:run(6000, function()
+      if W.now % 500 == 0 then
+        W:fire(tank, "onKeyDown", "Up")
+        p0 = p0 or fake.pk(tank.player.pos)
+      end
+    end)
+    assert.equal("elle yuruyorsun, bekliyor", tank.ctx.Party.Roam.status)
+    tank.player.hp = 20
+    W:run(8000)
+    assert.equal("can dusuk, bekliyor", tank.ctx.Party.Roam.status)
+    W:cleanup()
+  end)
+end)

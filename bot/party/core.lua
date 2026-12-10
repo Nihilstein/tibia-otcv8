@@ -42,7 +42,16 @@ P.DEFAULT_CONFIG = {
       spells = { all = { { spell = "utani hur", every = 30000, notCombat = true } } },
     },
   },
-  control = { mode = "auto", targetSync = true, buffs = true, exeta = true, heal = true, npcSync = true, pickup = true },
+  control = {
+    mode = "auto",
+    targetSync = true,
+    buffs = true,
+    exeta = true,
+    heal = true,
+    npcSync = true,
+    pickup = true,
+    roam = false,
+  },
   sync = {
     dirName = "sync",
     writeInterval = 100,
@@ -190,6 +199,20 @@ P.DEFAULT_CONFIG = {
   npc = { hearRange = 4, range = 3, gapMs = 900, replyWaitMs = 2500, staggerMs = 2500, staleSec = 30, reachMs = 12000 },
   -- Box/Orb: ustune basinca alinir. Once lider (bossa ve ulasabiliyorsa), yoksa en yakin takipci (75_pickup)
   pickup = { ids = { 32612, 35575 }, radius = 8, maxPath = 30, leader = true, leaderIdleMs = 1500 },
+  -- Gezgin (lider, 80_roam): haritayi kendi acar, sonra canavari bol bolgelere gider. Varsayilan kapali.
+  roam = {
+    radius = 50,
+    step = 2,
+    cell = 8,
+    maxPath = 60,
+    fightRange = 6,
+    attack = true,
+    chase = true,
+    minHp = 35,
+    manualPauseMs = 5000,
+    stuckMs = 6000,
+    heatHalfLifeMs = 600000,
+  },
   hotkeys = { mode = "F6", spread = "F7", stop = "F8", buffs = "F9", targetSync = "F10", chain = "F11" },
 }
 

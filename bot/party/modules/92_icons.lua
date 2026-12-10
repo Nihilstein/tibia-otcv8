@@ -67,6 +67,7 @@ for _, f in ipairs({
   { "heal", "HEAL" },
   { "npcSync", "NPC" },
   { "pickup", "LOOT" },
+  { "roam", "GEZ" },
 }) do
   table.insert(defs, {
     id = f[1],
