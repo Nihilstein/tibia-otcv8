@@ -270,4 +270,62 @@ describe("Gezgin", function()
     assert.are_not.equal(p0, fake.pk(tank.player.pos))
     W:cleanup()
   end)
+
+  it("harita acikken olmus canavarlarin iki bolgesi arasinda ping-pong yapmaz, butun bolgeleri dolasir", function()
+    local W = fake.new({ config = config() })
+    rooms(W)
+    for x = 35, 75 do
+      for y = 40, 60 do
+        W.seen[fake.pk({ x = x, y = y, z = 7 })] = true
+      end
+    end
+    W.killMs = 1500
+    math.randomseed(tonumber(os.getenv("ROAM_SEED")) or 7)
+    local tank = W:client("Tank", { x = 40, y = 50, z = 7 })
+    W:creature("Rat", { x = 40, y = 44, z = 7 }, "monster")
+    W:creature("Rat", { x = 70, y = 56, z = 7 }, "monster")
+    W:bootAll()
+    W:run(1000)
+    tank.ctx.Party.setCtl("roam", true)
+    local last, prev, alt, picks, cells, waits = nil, nil, 0, 0, {}, 0
+    W:run(180000, function()
+      local R = tank.ctx.Party.Roam
+      local k = R.target and (R.target.x .. "," .. R.target.y)
+      if k and k ~= last then
+        if k == prev then
+          alt = alt + 1 -- A -> B -> A (ping-pong)
+        end
+        prev, last, picks = last, k, picks + 1
+      end
+      cells[math.floor(tank.player.pos.x / 8) .. "," .. math.floor(tank.player.pos.y / 8)] = true
+      if W.now % 300 == 0 and R.status:find("araniyor") then
+        waits = waits + 1
+      end
+    end)
+    local n = 0
+    for _ in pairs(cells) do
+      n = n + 1
+    end
+    assert.is_true(alt <= picks / 5, "ping-pong " .. alt .. "/" .. picks) -- once: neredeyse hep A-B-A
+    assert.is_true(n >= 12, "dolasilan bolge " .. n)
+    assert.is_true(waits <= 10, "sinir arama beklemesi " .. waits)
+    W:cleanup()
+  end)
+
+  it("sunucu saldiriyi hep iptal ederse yerinde beklemez, gezmeye devam eder", function()
+    local W, tank = world()
+    local m = W:creature("Rat", { x = 44, y = 50, z = 7 }, "monster")
+    m.hp = 1e9
+    W.refuseAttack[m] = true
+    tank.ctx.Party.setCtl("roam", true)
+    W:run(4000)
+    local p0 = fake.pk(tank.player.pos)
+    local moved = false
+    W:run(15000, function()
+      moved = moved or fake.pk(tank.player.pos) ~= p0
+    end)
+    assert.is_true(moved, tank.ctx.Party.Roam.status)
+    assert.is_true(coverage(W) > 0.5, "acilan " .. coverage(W))
+    W:cleanup()
+  end)
 end)

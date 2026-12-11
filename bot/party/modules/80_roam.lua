@@ -113,10 +113,25 @@ local function updateHeat(t, my)
     return
   end
   heatAt = t
+  local live = {}
   for _, c in ipairs(g_map.getSpectators(my, false)) do
     if c:isMonster() and not c:isDead() then
       local k = cellOf(c:getPosition())
+      live[k] = true
       heat[k] = { h = math.min(50, heatOf(k, t) + 1), at = t }
+    end
+  end
+  -- ekranda gordugum ama canavarsiz bolge artik sicak degil (olmus/gitmis canavarlarin bolgesine
+  -- tekrar tekrar gidip gelmesin: iki eski sicak bolge arasinda ping-pong)
+  local cs = cfg.cell
+  for k in pairs(heat) do
+    if not live[k] then
+      local cx, cy, cz = k:match("^(-?%d+),(-?%d+),(-?%d+)$")
+      cx, cy, cz = tonumber(cx), tonumber(cy), tonumber(cz)
+      local mx, my2 = cx and cx * cs + cs / 2, cy and cy * cs + cs / 2
+      if cz == my.z and mx and math.abs(mx - my.x) <= 6 and math.abs(my2 - my.y) <= 4 then
+        heat[k] = nil
+      end
     end
   end
 end
@@ -186,6 +201,7 @@ end
 
 -- ulasilamayan hedef: cevresindeki 3x3 blok 5 dk secilmez (duvar arkasi sinir kumesi tek tek denenmesin)
 local badBlock = {}
+local stuckN = {} -- blok -> takilma sayisi
 local function blockKey(p)
   return math.floor(p.x / 3) .. "," .. math.floor(p.y / 3) .. "," .. p.z
 end
@@ -233,6 +249,11 @@ local function pickFrontier(t, my)
     { r = math.min(cfg.maxRadius, cfg.radius * 2), st = cfg.step + 1 },
     { r = cfg.maxRadius, st = cfg.step + 3 },
   }
+  -- son tam taramada hic sinir yoktu (harita acik): bir sure sadece yakin halka, beklemeden ava
+  if ringNext > 1 and t < (R.noFrontierUntil or 0) then
+    ringNext = 1
+    return nil, false
+  end
   local ring = rings[ringNext]
   if not ring then
     ringNext = 1
@@ -256,8 +277,11 @@ local function pickFrontier(t, my)
     return p, false
   end
   ringNext = ringNext + 1
-  if rings[ringNext] and rings[ringNext].r > ring.r then
+  if rings[ringNext] and rings[ringNext].r > ring.r and t >= (R.noFrontierUntil or 0) then
     return nil, true -- sonraki turda daha genis halka
+  end
+  if ringNext > #rings then
+    R.noFrontierUntil = t + 60000
   end
   ringNext = 1
   return nil, false
@@ -288,7 +312,8 @@ local function pickHunt(t, my)
       end
       if best then
         local idle = (t - (visited[k] or (R.startedAt or 0))) / 60000 -- dakika
-        local score = heatOf(k, t) * 10 + math.min(idle, 10) - P.dist(best, my) * 0.05
+        -- en uzun suredir gidilmeyen bolge once (tur); canavar goruldugu bolge (isi) one gecer
+        local score = heatOf(k, t) * 10 + math.min(idle, 60) - P.dist(best, my) * 0.02
         table.insert(cands, { p = best, s = -score })
       end
     end
@@ -445,6 +470,19 @@ P.every("roam", 300, function(t)
     R.status = "savas"
     if cfg.attack and t - attackAt > 500 then
       attackAt = t
+      -- sunucu saldiriyi hep iptal ediyorsa (gorus yok, ulasilamaz) yerinde sonsuza kadar bekleme
+      local id = mob:getId()
+      local tries = R.tries
+      if not tries or tries.id ~= id or t - tries.at > 10000 then
+        tries = { id = id, n = 0, at = t }
+        R.tries = tries
+      end
+      tries.n = tries.n + 1
+      if tries.n >= 6 and t - tries.at > 2500 then
+        ignore[id] = t + 30000
+        R.tries = nil
+        return
+      end
       if cfg.chase and g_game.getChaseMode() ~= 1 then
         g_game.setChaseMode(1) -- yakin dovus: hedefe yuru
       end
@@ -463,6 +501,10 @@ P.every("roam", 300, function(t)
     elseif d < (R.bestD or 1e9) then
       R.bestD, R.progressAt = d, t
     elseif t - R.progressAt > cfg.stuckMs then
+      -- ulasilamadi: blogu sec(me), her takilmada sure katlanir (1, 2, 4 ... 30 dk) -> geri donup ayni yerde takilmasin
+      local bk = blockKey(R.target)
+      stuckN[bk] = (stuckN[bk] or 0) + 1
+      badBlock[bk] = t + math.min(1800000, 60000 * 2 ^ (stuckN[bk] - 1))
       bad[P.posKey(R.target)] = t + 60000
       R.target = nil
     end
