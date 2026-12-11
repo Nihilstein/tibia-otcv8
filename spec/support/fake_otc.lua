@@ -591,6 +591,9 @@ function M.new(opts)
         if not W.seen[pk(p)] or W.nocolor[pk(p)] then
           return 255
         end
+        if W.pzTiles[pk(p)] then
+          return 86 -- spawn platformu (tas): ayri renk
+        end
         return walkable(p) and 121 or 186
       end,
       -- map.cpp isWalkable: ekran disinda sadece minimap NotPathable bayragi -> duvar da "true"

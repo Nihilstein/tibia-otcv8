@@ -156,3 +156,14 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: F.goTo findPath(maxPath 60): uzun yol yok -> hic yurumuyordu. Gecis kaydi sadece son 6; olen takipcinin F.done'u eski gecisleri atliyordu.
 - Cozum: yol yoksa ve hedef >7 kare: LocalPlayer:autoWalk(dest) (istemci async findPath, 50000 karmasiklik, 127 adimda kendisi devam eder; localplayer.cpp:257). Gecis kaydi 20. Olum: 25_revive game_playerdeath.reset + client_entergame.CharacterList.doLogin (istemcinin "Ok" dugmesi), F.done sifir. DOGRULANMADI: Eldervale olumde baglantiyi kesiyor mu.
 - Test: spec/lost_spec.lua.
+
+## Oyunda: "buyu listesi yok (meslek?)" + gezgin PZ'de takili (config.lua:230)
+- Belirti (ekran): panelde herkes "Oto: bekliyor, buyu listesi yok (meslek?)"; konsolda "roam: /modules/game_bot/functions/config.lua:230: attempt to index field 'switch' (a nil value)"; "Slow macro (209ms)".
+- Sebep 1: Eldervale 8.6 protokolu vocation gondermiyor (parsePlayerInfo yok) -> getVocation() = 0 -> gomulu liste yuklenmedi.
+- Cozum 1: B.loadBuiltin meslek 0 ise config rolunu (P.role) kullanir; yuklemede konsola "Oto profil: <rol> (vocation N), X buyu, seviye L".
+- Sebep 2: sunucunun vBot CaveBot'unda isOn() hata atiyor -> roam turu her seferinde kiriliyordu (PZ cikisina hic gelmedi).
+- Cozum 2: P.botOn(bot) pcall; CaveBot/TargetBot her yerde bununla.
+- Sebep 3: PZ'de "canavarin yanina git" hedefi platform kenarinda kaliyordu (canavar PZ'ye girmez). Istemci PZ karesini bilmez (kare bayragi sunucudan gelmez).
+- Cozum 3: bastigi karede isInPz() + minimap rengi ogrenilir; PZ olmayan/farkli renkli bos kareye gider. Teleportla kat degisince gezgin durmaz, yeni katta devam.
+- Yavaslik: kesif halkalari tur basina bir halka; PZ cikisinda spectators bir kez.
+- Test: roam_spec "teleport varisi koruma alaninda...", "teleportla baska kata...", profile_spec "8.6 istemci meslek gondermez...".

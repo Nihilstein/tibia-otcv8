@@ -310,6 +310,16 @@ P.ROLE_ALIAS = {
 function P.key(name)
   return tostring(name or ""):lower()
 end
+-- vBot CaveBot/TargetBot acik mi: sunucunun config'i farkli olabilir (Eldervale: config.lua:230
+-- "attempt to index field 'switch'") -> hata yerine false
+function P.botOn(bot)
+  if type(bot) ~= "table" or type(bot.isOn) ~= "function" then
+    return false
+  end
+  local ok, res = pcall(bot.isOn)
+  return ok and res == true
+end
+
 function P.copyPos(p)
   if not p then
     return nil

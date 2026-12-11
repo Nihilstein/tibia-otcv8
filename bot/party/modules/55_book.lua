@@ -638,7 +638,8 @@ function B.loadBuiltin()
   if cfg.builtin == false or type(P.SPELL_LISTS) ~= "table" then
     return 0
   end
-  local role = B.myRole()
+  -- meslek: oyundan (vocation); 8.6 protokolu gondermezse (0) config rolu (Party sekmesi)
+  local role = B.myRole() or P.role
   local text = role and P.SPELL_LISTS[role]
   if not text or B.builtinRole == role then
     return 0
@@ -649,6 +650,17 @@ function B.loadBuiltin()
   if extra then
     n = n + B.parseList(extra)
   end
+  P.log(
+    string.format(
+      "Oto profil: %s (vocation %s), %d buyu, seviye %d",
+      role,
+      tostring(P.me():getVocation()),
+      n,
+      P.me():getLevel()
+    ),
+    "builtin",
+    0
+  )
   return n
 end
 
