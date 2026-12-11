@@ -185,3 +185,14 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep 2: canavar PZ'nin obur yaninda; saldiri -> sunucu takibi (chase) PZ'den gecirir -> PZ'de saldiri iptal -> pzExit geri cikarir -> yine saldiri. Ayrica yururken PZ'den gecen hedefte pzExit geri donduruyordu.
 - Cozum 2: saldiri sonrasi 2 sn icinde PZ'ye girildiyse (R.pzChase) PZ icinden canavarin PZ olmayan komsu karesine gec (15 sn, olmazsa 30 sn yoksay). Hedef PZ disindaysa PZ'den gecerken pzExit yok.
 - Test: rotation_spec "cantadaki bilinmeyen mana/heal rune'u look ile tanir...", roam_spec "canavar PZ seridinin arkasinda..." (fake W.serverChase).
+
+## Dusuk seviye buyu / AoE atmiyor / rune kullanmiyor (canta)
+- Belirti: takipciler strike atiyor, UE atmiyor; cantada MR ve UH var, kullanmiyorlar.
+- Sebep 1: alan karari "benim 3 karemde 2+ canavar"; takipci formasyonda liderin 3-5 kare arkasinda -> UE hic.
+- Cozum 1: alan buyusu kendi yaricapiyla (sureKind: exevo gran mas 5, exori/exori gran 1, exori mas/exevo mas san 3).
+- Sebep 2: tek/alan oylamasi parti uyelerinin vuruslariyla bozuluyor (Lightning "alan" sanildi).
+- Cozum 2: standart Tibia kelimeleri kesin tur (kindSure, oylama yok); BOOK_VER 4.
+- Kullanici istegi: hep en guclu (seviye) buyu; ayni seviye tek kademe; en guclu <= waitBestMs (2.5 sn) icinde hazirsa bekle. 8.6'da bekleme bildirimi yok: grup bosken "exhausted" -> e.cd = son basaridan gecen sure (+0.5 sn). Sessizce calismayan saldiri buyusu 5 denemede "etkisiz" (retryMin sonra yeniden) -> en gucluyu beklerken takilmaz.
+- Sebep 3: findItem sadece ACIK cantada arar; canta kapali -> esya "yok".
+- Cozum 3: 57_bags oyun basinda sirt cantasini + alt cantalari acar, id'leri P.store.seenItems'a yazar, look (56_identify hizli), acilanlari kapatir. Gorulen esya kapali cantada g_game.useInventoryItemWith (0xFFFF, sunucunun vBot healer'i da boyle); "Sorry, not possible" -> 2 dk yok.
+- Test: profile_spec "takipci arkada (4-5 kare)...", rotation_spec "canta kapali...", "en guclu tek hedef: uzun beklemesini...".

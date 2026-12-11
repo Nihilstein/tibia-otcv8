@@ -144,7 +144,7 @@ describe("Oto profil", function()
     local n = said(mage, "exori yalan")
     local ye = book()["exori yalan"]
     assert.is_true(
-      n >= 2 and n <= 3,
+      n >= 2 and n <= 5, -- bekleme bildirimi yoksa: 5 sessiz denemede birakir
       "deneme "
         .. n
         .. " src "
@@ -411,17 +411,60 @@ describe("Oto profil", function()
     local m = monster(0, -2)
     tank.ctx.g_game.attack(m)
     W:run(8000)
-    assert.is_true(attacks({ "exori tera", "utori pox" }) >= 2, "tek hedef")
+    -- en guclu tek hedef (utori pox, 50); dusuk seviye strike karistirmaz
+    assert.is_true(castsBy(W, "Mage", "utori pox") >= 2, "tek hedef")
+    assert.equal(0, castsBy(W, "Mage", "exori tera"))
     assert.equal(0, castsBy(W, "Mage", "exevo tera hur"))
     monster(-1, -2)
     monster(1, -2)
     W:run(8000)
-    assert.is_true(castsBy(W, "Mage", "exevo tera hur") >= 1, "2+ canavar: dalga")
+    -- seviye 50'de alan buyusu yok, dalga kullanilmaz (profile.waves)
+    assert.equal(0, castsBy(W, "Mage", "exevo tera hur"))
+    assert.equal(0, attacks({ "exori tera" }))
     assert.equal(0, castsBy(W, "Mage", "exevo gran mas tera")) -- seviye 50 < 55
     assert.equal(0, castsBy(W, "Mage", "exevo grav vita"))
     mage.player.level = 60
     W:run(15000)
     assert.is_true(castsBy(W, "Mage", "exevo gran mas tera") >= 1, "seviye atlayinca alan")
+    assert.are.same({}, W.failures)
+  end)
+
+  it("takipci arkada (4-5 kare): lider etrafindaki kumeye UE atar; parti vuruslari tek hedefi 'alan' yapmaz", function()
+    world({
+      profile = {},
+      spells = {
+        ["exori vis"] = { id = 88, grp = 1, cd = 2000, gcd = 2000, mana = 20, kind = "tek", dmg = 1 },
+        ["exori amp vis"] = { id = 149, grp = 1, cd = 8000, gcd = 2000, kind = "tek", dmg = 1, missile = false },
+        ["exevo gran mas vis"] = { id = 24, grp = 1, cd = 4000, gcd = 2000, kind = "alan", dmg = 1, radius = 5 },
+        ["exevo gran mas flam"] = { id = 150, grp = 1, cd = 4000, gcd = 2000, kind = "alan", dmg = 1, radius = 5 },
+      },
+      prep = function()
+        W.spellList = nil
+        mage.player.voc, mage.player.level = 0, 100 -- config: Mage = sorcerer
+      end,
+    })
+    -- once tek canavar: baska uyeler de baska canavara vuruyor (can dususu karisir)
+    local other = monster(-6, -4)
+    local m = monster(2, -4)
+    tank.ctx.g_game.attack(m)
+    local tick = 0
+    W:run(20000, function()
+      tick = tick + 1
+      if tick % 50 == 0 then
+        other.hp = other.hp - 1
+        W:fireAll("onCreatureHealthPercentChange", other, other.hp)
+      end
+    end)
+    assert.equal("tek", book()["exori amp vis"].kind)
+    assert.is_true(castsBy(W, "Mage", "exori amp vis") >= 2)
+    -- kume: hepsi takipciden 4-5 kare (3 karelik "yakin" sayimina girmez), UE yaricapi 5
+    monster(1, -4)
+    monster(3, -4)
+    monster(2, -5)
+    local before = castsBy(W, "Mage", "exevo gran mas vis") + castsBy(W, "Mage", "exevo gran mas flam")
+    W:run(10000)
+    local after = castsBy(W, "Mage", "exevo gran mas vis") + castsBy(W, "Mage", "exevo gran mas flam")
+    assert.is_true(after - before >= 2, "UE atmadi: " .. (after - before))
     assert.are.same({}, W.failures)
   end)
 

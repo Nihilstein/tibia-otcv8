@@ -13,7 +13,7 @@ if not P.isMember then
   return
 end
 local cfg = P.cfg.profile or {}
-local B = { cast = nil, gcdUntil = {}, cdSeen = false, lastSay = -1e9, asked = false }
+local B = { cast = nil, gcdUntil = {}, grpOkAt = {}, cdSeen = false, lastSay = -1e9, asked = false }
 P.Book = B
 
 P.store.book = type(P.store.book) == "table" and P.store.book or {}
@@ -22,7 +22,7 @@ B.book = book
 -- defter surumu: eski surumun yanlis kapattiklarini (gevsek "level" eslesmesi, bildirimsiz custom buyu
 -- "etkisiz", yuzde manada "mana yok") bir kez temizle; ogrenilen bekleme/grup/tur kalir
 -- surum 3: meslek listesi bota gomulu (54_spelllist) -> eski defter tamamen silinir, listeden yeniden kurulur
-local BOOK_VER = 3
+local BOOK_VER = 4
 if P.store.bookVer ~= BOOK_VER then
   for k in pairs(book) do
     book[k] = nil
@@ -133,6 +133,49 @@ local function guessKind(w)
   end
   return "?"
 end
+-- standart Tibia buyuleri: turu kesin (oyunda oylamayla degismez; parti vuruslari oylamayi bozuyordu).
+-- alan: yaricap (kendi etrafinda). Custom kelimeler (exevo surge vb.) tahmin + oylama ile kalir.
+local SURE_SINGLE = {}
+for _, w in ipairs({
+  "exori vis",
+  "exori tera",
+  "exori flam",
+  "exori frigo",
+  "exori mort",
+  "exori moe ico",
+  "exori ico",
+  "exori hur",
+  "exori con",
+  "exori san",
+  "exori amp vis",
+  "exori gran con",
+  "exori gran ico",
+  "exori gran vis",
+  "exori gran tera",
+  "exori gran flam",
+  "exori gran frigo",
+  "exori max vis",
+  "exori max tera",
+  "exori max flam",
+  "exori max frigo",
+}) do
+  SURE_SINGLE[w] = true
+end
+local SURE_AREA = { ["exori"] = 1, ["exori gran"] = 1, ["exori min"] = 1, ["exori mas"] = 3, ["exevo mas san"] = 3 }
+local function sureKind(w)
+  if SURE_SINGLE[w] then
+    return "tek"
+  end
+  if SURE_AREA[w] then
+    return "alan", SURE_AREA[w]
+  end
+  if w:find("^exevo gran mas ") then
+    return "alan", 5 -- ultimate explosion / rage of the skies / hells core / eternal winter / wrath of nature
+  end
+  return nil
+end
+B.sureKind = sureKind
+
 local function guessGroup(w)
   if w:find("^exura") then
     return 2
@@ -198,6 +241,10 @@ local function addSpell(w, info, src)
   e.grp = e.grp or guessGroup(w)
   if not e.kindLearned then
     e.kind = info.kind or e.kind or guessKind(w)
+  end
+  local sk, sr = sureKind(w)
+  if sk then
+    e.kind, e.kindLearned, e.kindSure, e.radius = sk, true, true, sr
   end
   return e
 end
@@ -366,17 +413,32 @@ function B.say(words)
 end
 
 -- rune kullan (hedef: yaratik ya da kendim)
+-- Acik cantada yoksa (canta kapali) ama daha once gorulduyse: hotkey gibi kullan
+-- (g_game.useInventoryItemWith: konum 0xFFFF; sunucunun kendi vBot healer'i da boyle kullanir).
+-- Sunucu "Sorry, not possible." derse 2 dk yok sayilir.
+P.store.seenItems = P.store.seenItems or {}
+local seenItems = P.store.seenItems
+B.seenItems = seenItems
 function B.useRune(id, target)
   local key = "#" .. id
   local item = findItem(id)
-  if not item then
+  if item then
+    seenItems[tostring(id)] = true
+  elseif not seenItems[tostring(id)] then
+    return false
+  end
+  local e = B.entry(key, true)
+  if not item and (e.noneUntil or 0) > P.now() then
     return false
   end
   B.noteCast(key, { target = target and target.getPosition and P.copyPos(target:getPosition()) })
   B.lastSay = P.now()
-  local e = B.entry(key, true)
   e._last = B.lastSay
-  g_game.useWith(item, target)
+  if item then
+    g_game.useWith(item, target)
+  else
+    pcall(g_game.useInventoryItemWith, id, target)
+  end
   return true
 end
 
@@ -454,6 +516,7 @@ local FAIL = {
   { "you are exhausted", "bekleme" },
   { "can only be consumed by", "meslek" }, -- potion meslek/seviye kisiti (TFS 0.4: "...of level 80 or higher")
   { "can only be used by", "meslek" },
+  { "sorry, not possible", "yok" }, -- hotkey kullanimi: esya ustunde yok
 }
 P.on("text", function(_, text)
   local l = tostring(text or ""):lower()
@@ -481,10 +544,19 @@ P.on("text", function(_, text)
         e.off, e.offMl = "ml", me:getMagicLevel()
       elseif f[2] == "mana" then
         e.needMana = me:getMana() + 1
-      elseif f[2] == "hedef" then
+      elseif f[2] == "yok" and c.key:find("^#") then
+        e.noneUntil, e.have = P.now() + 120000, false
+      elseif f[2] == "hedef" and not e.kindSure then
         e.kind, e.kindLearned = "tek", true
       elseif f[2] == "bekleme" and e.grp then
-        B.gcdUntil[e.grp] = math.max(B.gcdUntil[e.grp] or 0, P.now() + 1000) -- grup mesgul: bosuna deneme
+        local now = P.now()
+        B.gcdUntil[e.grp] = math.max(B.gcdUntil[e.grp] or 0, now + 1000) -- grup mesgul: bosuna deneme
+        -- grup bos (son basarili grup buyusu grup beklemesinden once) ama "exhausted": bu buyunun kendi
+        -- beklemesi uzun (8.6 bekleme bildirimi yok) -> en son basarisindan bu yana gecen sureden ogren
+        local gOk = B.grpOkAt[e.grp] or -1e9
+        if e.okAt and not e.cdLearned and now - gOk >= (e.gcd or B.DEF_GCD[e.grp] or 2000) then
+          e.cd = math.min(cfg.maxCdMs or 120000, math.max(e.cd or 0, now - e.okAt + 500))
+        end
       elseif f[2] == "uzak" and c.target then
         local d = P.dist(c.my, c.target)
         e.range = math.max(1, math.min(e.range or d, d - 1))
@@ -558,7 +630,11 @@ finish = function(c)
   -- basari kaniti: bekleme bildirimi, mermi, canavar hasari ya da mana dususu
   -- (custom buyu bildirim yollamayabilir)
   if c.cd or c.grp or c.missile or hasHit or c.manaDrop then
-    e.ok, e.miss = (e.ok or 0) + 1, 0
+    e.ok, e.miss, e.silent = (e.ok or 0) + 1, 0, 0
+    e.okAt = c.at
+    if e.grp then
+      B.grpOkAt[e.grp] = math.max(B.grpOkAt[e.grp] or -1e9, c.at)
+    end
     if e.off == "etkisiz" then
       e.off = nil
     end
@@ -596,11 +672,22 @@ finish = function(c)
         e.kind, e.kindLearned = "tek", true
       end
     end
-  elseif B.cdSeen and not c.key:find("^#") and e.src ~= "liste" then
-    -- sunucunun !spells listesindeki buyu gercektir: custom buyu bekleme bildirimi yollamayabilir
-    e.miss = (e.miss or 0) + 1
-    if e.miss >= 2 then
-      e.off = "etkisiz"
+  else
+    -- hedefe atilan saldiri buyusu ust uste hic iz birakmiyor (vurus/mermi/mana yok): sessizce calismiyor.
+    -- "En guclu"yu bekleyen secim takilmasin: bir sure birak (listedeki dahil), retryMin sonra yeniden
+    if e.grp == 1 and c.target and not c.key:find("^#") then
+      e.silent = (e.silent or 0) + 1
+      if e.silent >= (cfg.silentMax or 5) then
+        e.off, e.offAt, e.silent = "etkisiz", os.time(), 0
+        P.log("Oto: " .. (e.w or c.key) .. " etki birakmiyor, bir sure atilmayacak", "book:silent")
+      end
+    end
+    if B.cdSeen and not c.key:find("^#") and e.src ~= "liste" then
+      -- sunucunun !spells listesindeki buyu gercektir: custom buyu bekleme bildirimi yollamayabilir
+      e.miss = (e.miss or 0) + 1
+      if e.miss >= 2 then
+        e.off, e.offAt = "etkisiz", os.time()
+      end
     end
   end
 end
@@ -616,7 +703,7 @@ function B.usable(e)
   elseif e.off == "ml" and me:getMagicLevel() > (e.offMl or 0) then
     e.off = nil
   elseif
-    (e.off == "ogrenilmemis" or e.off == "meslek" or e.off == "durum")
+    (e.off == "ogrenilmemis" or e.off == "meslek" or e.off == "durum" or e.off == "etkisiz")
     and os.time() - (e.offAt or 0) > (cfg.retryMin or 30) * 60
   then
     e.off = nil
@@ -755,7 +842,11 @@ P.every("book", 100, function(t)
     B.runeScanAt = t
     for id, r in pairs(RUNES) do
       local key = "#" .. id
-      if findItem(id) then
+      local found = findItem(id) ~= nil
+      if found then
+        seenItems[tostring(id)] = true
+      end
+      if found or seenItems[tostring(id)] then
         local e = B.entry(key, true)
         e.rune, e.w = id, r.n
         e.kind, e.pow = r.k, r.p
@@ -766,7 +857,8 @@ P.every("book", 100, function(t)
         elseif not e.grp then
           e.grp = 1
         end
-        e.have = true
+        -- kapali cantada olabilir (once goruldu): "Sorry, not possible" gelene kadar var say
+        e.have = found or (e.noneUntil or 0) <= t
       elseif book[key] then
         book[key].have = false
       end
@@ -774,7 +866,11 @@ P.every("book", 100, function(t)
     -- elle ogrenilen esyalar (listede olmayan id: sunucunun mana rune'u gibi)
     for _, e in pairs(book) do
       if e.rune and not RUNES[e.rune] then
-        e.have = findItem(e.rune) ~= nil
+        local found = findItem(e.rune) ~= nil
+        if found then
+          seenItems[tostring(e.rune)] = true
+        end
+        e.have = found or (seenItems[tostring(e.rune)] and (e.noneUntil or 0) <= t) or false
       end
     end
   end
