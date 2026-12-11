@@ -176,19 +176,55 @@ describe("Gezgin", function()
     W:cleanup()
   end)
 
-  it("teleport varisi koruma alaninda (PZ): saldiri yerine disari, canavara yurur ve saldirir", function()
-    local W, tank = world()
-    for x = 38, 42 do
-      for y = 48, 52 do
+  it("teleport varisi koruma alaninda (PZ), etrafi canavarla sarili: bos kenardan cikar ve saldirir", function()
+    -- ekran goruntusu: tas platform (PZ) 46..52 x 47..53, sol/ust/alt kenarlar rotworm dolu, sag bos
+    local W = fake.new({ config = config() })
+    for x = 46, 52 do
+      for y = 47, 53 do
         W.pzTiles[fake.pk({ x = x, y = y, z = 7 })] = true
       end
     end
-    local m = W:creature("Rat", { x = 46, y = 50, z = 7 }, "monster")
-    m.hp = 1e9
+    local mobs = {}
+    local function mob(x, y)
+      local m = W:creature("Rotworm", { x = x, y = y, z = 7 }, "monster")
+      m.hp = 1e9
+      table.insert(mobs, m)
+    end
+    for y = 46, 54 do
+      mob(45, y)
+    end
+    for x = 46, 52 do
+      mob(x, 46)
+      mob(x, 54)
+    end
+    local tank = W:client("Tank", { x = 49, y = 50, z = 7 })
+    W:client("Support", { x = 48, y = 50, z = 7 })
+    -- Eldervale vBot: CaveBot.isOn hata atar (config.lua:230 "attempt to index field 'switch'")
+    tank.ctx.CaveBot = {
+      isOn = function()
+        error("config.lua:230: attempt to index field 'switch' (a nil value)")
+      end,
+    }
+    W:bootAll()
+    W:run(1000)
     tank.ctx.Party.setCtl("roam", true)
-    W:run(10000)
+    W:run(15000)
     assert.is_nil(W.pzTiles[fake.pk(tank.player.pos)], "PZ'de kaldi: " .. tank.ctx.Party.Roam.status)
-    assert.equal(m, tank.attacked)
+    assert.is_truthy(tank.attacked, tank.ctx.Party.Roam.status)
+    assert.are.same({}, W.failures)
+    W:cleanup()
+  end)
+
+  it("teleportla baska kata gecince gezmeye devam eder", function()
+    local W, tank = world()
+    tank.ctx.Party.setCtl("roam", true)
+    W:run(3000)
+    local old = tank.player.pos
+    tank.player.pos = { x = 40, y = 50, z = 8 }
+    W:moved(tank.player, old)
+    W:run(10000)
+    assert.are_not.equal("kat degisti, durdu (kapat-ac: burada baslar)", tank.ctx.Party.Roam.status)
+    assert.are_not.equal("40,50,8", fake.pk(tank.player.pos))
     W:cleanup()
   end)
 

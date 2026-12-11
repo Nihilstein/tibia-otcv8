@@ -424,4 +424,20 @@ describe("Oto profil", function()
     assert.is_true(castsBy(W, "Mage", "exevo gran mas tera") >= 1, "seviye atlayinca alan")
     assert.are.same({}, W.failures)
   end)
+
+  it("8.6 istemci meslek gondermez (vocation 0): liste config rolunden yuklenir", function()
+    world({
+      profile = {},
+      spells = { ["utani gran hur"] = { id = 39, grp = 3, cd = 2000, gcd = 2000, mana = 100, kind = "haste" } },
+      prep = function()
+        W.spellList = nil
+        mage.player.voc, mage.player.level = 0, 100 -- config: Mage = sorcerer
+      end,
+    })
+    assert.is_truthy(book()["exevo gran mas flam"])
+    assert.is_truthy(book()["utani gran hur"])
+    W:run(3000)
+    assert.is_true(castsBy(W, "Mage", "utani gran hur") >= 1)
+    assert.are.same({}, W.failures)
+  end)
 end)

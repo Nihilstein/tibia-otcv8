@@ -224,37 +224,43 @@ local function backPenalty(my, p)
   return dot < 0 and cfg.backPenalty or 0
 end
 
--- once yakin cevre, bulamazsa genisler (baslangic noktasina bagli degil: nereye gittiyse orasi)
+-- once yakin cevre, bulamazsa genisler (baslangic noktasina bagli degil: nereye gittiyse orasi).
+-- Tur basina tek halka taranir (buyuk halka agir: "Slow macro" olmasin); "aranıyor" icin true doner.
+local ringNext = 1
 local function pickFrontier(t, my)
   local rings = {
     { r = cfg.radius, st = cfg.step },
     { r = math.min(cfg.maxRadius, cfg.radius * 2), st = cfg.step + 1 },
-    { r = cfg.maxRadius, st = cfg.step + 2 },
+    { r = cfg.maxRadius, st = cfg.step + 3 },
   }
-  local lastR = 0
-  for _, ring in ipairs(rings) do
-    if ring.r > lastR then
-      lastR = ring.r
-      local cands = {}
-      for x = my.x - ring.r, my.x + ring.r, ring.st do
-        for y = my.y - ring.r, my.y + ring.r, ring.st do
-          local p = { x = x, y = y, z = my.z }
-          if not isBad(t, p) and isFrontier(p, ring.st) then
-            local s = P.dist(p, my) + math.random() * 3 + backPenalty(my, p)
-            table.insert(cands, { p = p, s = s })
-          end
-        end
-      end
-      R.frontier = #cands
-      if #cands > 0 then
-        local p = tryTargets(t, my, cands)
-        if p then
-          return p
-        end
+  local ring = rings[ringNext]
+  if not ring then
+    ringNext = 1
+    return nil, false
+  end
+  local cands = {}
+  local inner = ringNext > 1 and rings[ringNext - 1].r or -1
+  for x = my.x - ring.r, my.x + ring.r, ring.st do
+    for y = my.y - ring.r, my.y + ring.r, ring.st do
+      local p = { x = x, y = y, z = my.z }
+      if P.dist(p, my) > inner - ring.st and not isBad(t, p) and isFrontier(p, ring.st) then
+        local s = P.dist(p, my) + math.random() * 3 + backPenalty(my, p)
+        table.insert(cands, { p = p, s = s })
       end
     end
   end
-  return nil
+  R.frontier = #cands
+  local p = #cands > 0 and tryTargets(t, my, cands) or nil
+  if p then
+    ringNext = 1
+    return p, false
+  end
+  ringNext = ringNext + 1
+  if rings[ringNext] and rings[ringNext].r > ring.r then
+    return nil, true -- sonraki turda daha genis halka
+  end
+  ringNext = 1
+  return nil, false
 end
 
 -- av: isi + gidilmeyen sure; bolgenin ortasina en yakin acik kare (gordugum butun bolgeler)
@@ -290,6 +296,71 @@ local function pickHunt(t, my)
   return tryTargets(t, my, cands)
 end
 
+local notePz, pzExit
+-- PZ karelerini istemci bilmez (kare bayragi sadece harita dosyasindan; sunucu yollamaz).
+-- Ogrenilir: bastigim karede isInPz() + o karenin minimap rengi (spawn platformu genelde ayri renk).
+local pzKnown = {} -- anahtar -> true (PZ) / false
+local pzColor, okColor = {}, {}
+notePz = function(p, inPz)
+  local k = P.posKey(p)
+  if pzKnown[k] ~= inPz then
+    pzKnown[k] = inPz
+    local col = g_map.getMinimapColor(p)
+    if col and col ~= UNSEEN then
+      local tbl = inPz and pzColor or okColor
+      tbl[col] = (tbl[col] or 0) + 1
+    end
+  end
+end
+R.pzKnown = pzKnown
+
+-- en yakin bos, yurunur, PZ oldugu bilinmeyen kare; PZ rengindekiler (platform) cezali, canavar yani iyi
+pzExit = function(t, my)
+  local best, bestS
+  local mons = {}
+  for _, c in ipairs(g_map.getSpectators(my, false)) do
+    local cp = c:isMonster() and not c:isDead() and c:getPosition()
+    if cp and cp.z == my.z then
+      table.insert(mons, cp)
+    end
+  end
+  local function adj(p)
+    local n = 0
+    for _, cp in ipairs(mons) do
+      if P.dist(cp, p) <= 1 then
+        n = n + 1
+      end
+    end
+    return n
+  end
+  for dx = -8, 8 do
+    for dy = -6, 6 do
+      local p = { x = my.x + dx, y = my.y + dy, z = my.z }
+      local k = P.posKey(p)
+      local tile = (dx ~= 0 or dy ~= 0) and pzKnown[k] ~= true and g_map.getTile(p)
+      if tile and tile:isWalkable(false) and not F.isUnsafe(p) and not isBad(t, p) then
+        local col = g_map.getMinimapColor(p)
+        local s = P.dist(my, p)
+        if (pzColor[col] or 0) > (okColor[col] or 0) then
+          s = s + 10
+        end
+        if pzKnown[k] == false then
+          s = s - 2
+        end
+        s = s - math.min(3, adj(p)) * 0.5
+        if not bestS or s < bestS then
+          best, bestS = p, s
+        end
+      end
+    end
+  end
+  if best and not findPath(my, best, 20, { precision = 0 }) then
+    badBlock[blockKey(best)] = t + 5000
+    return nil
+  end
+  return best
+end
+
 local attackAt = 0
 P.every("roam", 300, function(t)
   local ctl = P.ctl()
@@ -314,8 +385,8 @@ P.every("roam", 300, function(t)
   visited[cellOf(my)] = t
 
   if my.z ~= R.z then
-    R.status = "kat degisti, durdu (kapat-ac: burada baslar)"
-    return
+    -- teleport / gecis sonrasi yeni katta devam (merdivene gezgin kendisi girmez: F.isUnsafe)
+    R.z, R.target, R.heading, R.fight = my.z, nil, nil, nil
   end
   if P.hpPercent(me) < cfg.minHp then
     R.status = "can dusuk, bekliyor"
@@ -329,17 +400,20 @@ P.every("roam", 300, function(t)
     R.status = "Box/Orb"
     return
   end
-  if type(CaveBot) == "table" and CaveBot.isOn and CaveBot.isOn() then
+  if P.botOn(CaveBot) then
     R.status = "CaveBot acik: Gezgin icin kapat"
     return
   end
 
-  -- koruma alani (teleport varisi gibi): saldiri reddedilir -> en yakin canavara yuruyerek cik
-  if isInPz() then
-    local mob = nearestMonster(t, my)
-    if mob then
-      R.status = "koruma alani: canavara yuruyor"
-      F.goTo(t, mob:getPosition(), { precision = 1 })
+  -- koruma alani (teleport varisi gibi): saldiri reddedilir -> PZ olmayan bos kareye cik
+  local inPz = isInPz()
+  notePz(my, inPz)
+  if inPz then
+    local out = pzExit(t, my)
+    if out then
+      R.status = string.format("koruma alani: disari cikiyor -> %d,%d", out.x, out.y)
+      R.target = nil
+      F.goTo(t, out, { precision = 0 })
       return
     end
   end
@@ -394,8 +468,12 @@ P.every("roam", 300, function(t)
     end
   end
   if not R.target then
-    local p = pickFrontier(t, my)
+    local p, searching = pickFrontier(t, my)
     R.kind = "kesif"
+    if searching then
+      R.status = "kesif: daha genis alanda sinir araniyor"
+      return
+    end
     if not p then
       p = pickHunt(t, my)
       R.kind = "av"

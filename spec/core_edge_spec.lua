@@ -44,7 +44,12 @@ end)
 describe("buyu kurallari (sahte saat)", function()
   local W, knight, rat
   before_each(function()
-    W = fake.new({ config = fake.PARTY_CONFIG })
+    local cfg = {}
+    for k, v in pairs(fake.PARTY_CONFIG) do
+      cfg[k] = v
+    end
+    cfg.profile = { builtin = false } -- sadece 60_spells kurallari (oto profil listesi araya girmesin)
+    W = fake.new({ config = cfg })
     knight = W:client("Tank", { x = 50, y = 50, z = 7 })
     rat = W:creature("Rat", { x = 51, y = 50, z = 7 })
     W:boot(knight)

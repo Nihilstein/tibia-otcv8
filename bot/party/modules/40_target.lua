@@ -24,12 +24,12 @@ P.every("target", cfg.interval, function(t)
   -- takipcide CaveBot / TargetBot kendi hareketiyle takibi bozar
   if not P.isLeader and t - lastBotCheck > 3000 then
     lastBotCheck = t
-    if cfg.disableCaveBotOnFollowers and type(CaveBot) == "table" and CaveBot.isOn and CaveBot.isOn() then
-      CaveBot.setOff()
+    if cfg.disableCaveBotOnFollowers and P.botOn(CaveBot) then
+      pcall(CaveBot.setOff)
       P.log("Takipci: CaveBot kapatildi (takip ile cakisir)")
     end
-    if cfg.disableTargetBotOnFollowers and type(TargetBot) == "table" and TargetBot.isOn and TargetBot.isOn() then
-      TargetBot.setOff()
+    if cfg.disableTargetBotOnFollowers and P.botOn(TargetBot) then
+      pcall(TargetBot.setOff)
       P.log("Takipci: TargetBot kapatildi (hedef senkronu aktif)")
     end
     if cfg.setChaseStand and g_game.getChaseMode() ~= 0 then
