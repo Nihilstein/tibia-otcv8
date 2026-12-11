@@ -24,6 +24,8 @@ GEZGIN (OTO FARM, rota dosyasi yok) - sadece Tank, varsayilan KAPALI
      Harita acildiktan sonra da bu sekilde gezmeye devam eder.
   Canavar gorunce durur ve saldirir (takipciler ayni hedefe vurur). Merdiven/portal'a girmez.
   Koruma alaninda (teleport varis platformu gibi) saldirmaz: en yakin canavara yuruyerek disari cikar.
+  Canavarin peşinden PZ'ye girerse geri donmez: PZ'nin icinden canavarin obur yanindaki (PZ olmayan)
+  kareye gecip oradan vurur (15 sn'de olmazsa o canavari 30 sn birakir). Yururken PZ'den geciyorsa devam eder.
   Ulasilamayan hedef (cani inmiyor, yaklasamiyor) 8 sn sonra birakilir, gezmeye devam eder.
   Durur: yon tusuna basinca 5 sn, can %35 altindayken, kat degisince, Box/Orb alinirken, STOP modunda.
   TargetBot aciksa saldiriyi o da yapabilir; CaveBot'u kapali tut (ikisi birden Tank'i yurutur).
@@ -34,7 +36,9 @@ OTO PROFIL (tam otomatik) - lider (knight) dahil herkes; config profile.leader =
   seviyesini kendisi algilar, seviyesinin yettigi buyuleri atar. Ek: paladin utani hur, mage/druid/paladin utamo vita.
   Sira:
     - esya (1 sn'de bir, buyuyu beklemez): can %40 alti heal rune, %50 alti can potu, mana %50 alti mana potu.
-      Bilinmeyen esyayi (or. mana rune) bir kez elle kendine kullan: can/mana artisindan ogrenir, sonra kendisi kullanir.
+      Cantadaki bilinmeyen rune/potion'a (sunucunun mana rune'u gibi) kendisi bir kez "look" atar, adindan
+      tanir (konsol: "Esya tanindi: mana rune (#id) -> potmana") ve gerektiginde basar. Canta ACIK olmali.
+      Tanimazsa: bir kez elle kendine kullan, can/mana artisindan ogrenir.
       Meslegine uymayan pot ("can only be consumed by") birakilir, sonrakine gecer. Id'ler 8.6 (istemci 860).
     - kendi heal'i: %50 alti en guclu, %80 alti en ucuz
     - utamo vita: mage + druid hep acik, paladin can %30 altinda (profile.shield)

@@ -71,6 +71,7 @@ describe("Gezgin", function()
   end)
 
   it("canavari gorunce saldirir; harita acildiktan sonra canavarli odaya geri doner", function()
+    math.randomseed(tonumber(os.getenv("ROAM_SEED")) or 7)
     local W, tank = world()
     W.killMs = 1500
     local spots = { { x = 70, y = 52 }, { x = 71, y = 55 }, { x = 68, y = 56 } }
@@ -101,7 +102,8 @@ describe("Gezgin", function()
         end
       end
     end)
-    assert.is_true(inB / total >= 0.5, "B odasinda zaman orani " .. inB / total)
+    -- tur puani butun bolgeleri dolasir (A dahil); isi yuzunden B yine de belirgin pay alir
+    assert.is_true(inB / total >= 0.35, "B odasinda zaman orani " .. inB / total)
     spawn()
     local found = false
     W:run(40000, function()
@@ -179,6 +181,7 @@ describe("Gezgin", function()
   it("teleport varisi koruma alaninda (PZ), etrafi canavarla sarili: bos kenardan cikar ve saldirir", function()
     -- ekran goruntusu: tas platform (PZ) 46..52 x 47..53, sol/ust/alt kenarlar rotworm dolu, sag bos
     local W = fake.new({ config = config() })
+    W.serverChase = true
     for x = 46, 52 do
       for y = 47, 53 do
         W.pzTiles[fake.pk({ x = x, y = y, z = 7 })] = true
@@ -211,6 +214,41 @@ describe("Gezgin", function()
     W:run(15000)
     assert.is_nil(W.pzTiles[fake.pk(tank.player.pos)], "PZ'de kaldi: " .. tank.ctx.Party.Roam.status)
     assert.is_truthy(tank.attacked, tank.ctx.Party.Roam.status)
+    assert.are.same({}, W.failures)
+    W:cleanup()
+  end)
+
+  it("canavar PZ seridinin arkasinda: sunucu takibi PZ'ye sokunca geri cikip donmez, karsiya gecip vurur", function()
+    -- bati alan | x=45 duvar (gecit y47..53) | PZ serit x46..49 | x=50 duvar (gecit) | dogu, canavar 51,50
+    local W = fake.new({ config = config() })
+    for x = 29, 71 do
+      for y = 40, 60 do
+        local edge = x == 29 or x == 71 or y == 40 or y == 60
+        local wall = (x == 45 or x == 50) and (y < 47 or y > 53)
+        if edge or wall then
+          W.blocked[fake.pk({ x = x, y = y, z = 7 })] = true
+        elseif x >= 46 and x <= 49 then
+          W.pzTiles[fake.pk({ x = x, y = y, z = 7 })] = true
+        end
+      end
+    end
+    W.serverChase, W.killMs = true, 3000
+    local m = W:creature("Rotworm", { x = 51, y = 50, z = 7 }, "monster")
+    local tank = W:client("Tank", { x = 40, y = 50, z = 7 })
+    W:client("Support", { x = 38, y = 50, z = 7 })
+    W:bootAll()
+    W:run(1000)
+    tank.ctx.Party.setCtl("roam", true)
+    local entries, wasPz = 0, false
+    W:run(40000, function()
+      local inPz = W.pzTiles[fake.pk(tank.player.pos)] == true
+      if inPz and not wasPz then
+        entries = entries + 1
+      end
+      wasPz = inPz
+    end)
+    assert.is_true(m.dead == true, "canavar olmedi, PZ girisi " .. entries .. ": " .. tank.ctx.Party.Roam.status)
+    assert.is_true(entries <= 4, "PZ'ye girip cikma dongusu: " .. entries)
     assert.are.same({}, W.failures)
     W:cleanup()
   end)

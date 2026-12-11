@@ -221,6 +221,7 @@ P.DEFAULT_CONFIG = {
     minHp = 35,
     manualPauseMs = 5000,
     stuckMs = 6000,
+    pzChaseMs = 15000, -- PZ'nin obur yanindaki canavara gecme denemesi (sonra birak)
     fightStuckMs = 8000, -- hedefin cani inmiyor ve yaklasamiyorsak birak (ulasilamayan canavar)
     heatHalfLifeMs = 600000,
   },

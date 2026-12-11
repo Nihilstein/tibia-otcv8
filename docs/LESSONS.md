@@ -176,3 +176,12 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep 3: sunucu saldiriyi hemen iptal ediyorsa "savas"ta sonsuz bekleme. Cozum: ayni canavara 6 deneme / 2.5 sn sonra 30 sn yoksay.
 - Sebep 4: harita acikken her hedef seciminde 2 tur sinir aramasi. Cozum: tam taramada sinir yoksa 60 sn sadece yakin halka.
 - Test: roam_spec "ping-pong yapmaz...", "saldiriyi hep iptal ederse...".
+
+## Mana rune basmiyor / tank spawn PZ'sine girince takiliyor
+- Belirti 1: takipcilerin cantasinda mana rune var, mana bitiyor, kullanmiyorlar.
+- Sebep 1: Eldervale'in mana rune'u sunucuya ozel (id RUNES listesinde yok); sadece elle bir kez kullaninca ogreniliyordu. 8.6 dat'ta esya adi yok.
+- Cozum 1: 56_identify: cantadaki bilinmeyen multi-use esyaya bir kez g_game.look; "You see 12 mana runes." -> potmana / heal rune -> heal / health potion -> potheal. Sonuc P.store.looked (yeniden look yok), B.RUNES'a eklenir.
+- Belirti 2: tank spawn PZ'sine girince yerinde gir-cik yapiyor (simulasyonda 40 sn'de 38 PZ girisi).
+- Sebep 2: canavar PZ'nin obur yaninda; saldiri -> sunucu takibi (chase) PZ'den gecirir -> PZ'de saldiri iptal -> pzExit geri cikarir -> yine saldiri. Ayrica yururken PZ'den gecen hedefte pzExit geri donduruyordu.
+- Cozum 2: saldiri sonrasi 2 sn icinde PZ'ye girildiyse (R.pzChase) PZ icinden canavarin PZ olmayan komsu karesine gec (15 sn, olmazsa 30 sn yoksay). Hedef PZ disindaysa PZ'den gecerken pzExit yok.
+- Test: rotation_spec "cantadaki bilinmeyen mana/heal rune'u look ile tanir...", roam_spec "canavar PZ seridinin arkasinda..." (fake W.serverChase).

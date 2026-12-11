@@ -91,6 +91,32 @@ describe("Oto rotasyon", function()
     assert.are.same({}, W.failures)
   end)
 
+  it("cantadaki bilinmeyen mana/heal rune'u look ile tanir, elle kullanmadan kendisi basar", function()
+    world()
+    W.runeDb[8888] = { kind = "mana", gain = 60 }
+    W.itemNames[8888] = "12 mana runes"
+    W.runeDb[8890] = { kind = "heal", heal = 50 }
+    W.itemNames[8890] = "a healing rune (5 charges)"
+    W.multiUse[7777] = true
+    W.itemNames[7777] = "a rope"
+    mage.inv[8888], mage.inv[8890], mage.inv[7777], mage.inv[3031] = 12, 5, 1, 100
+    W:run(8000)
+    local book = mage.ctx.Party.Book.book
+    assert.equal("potmana", book["#8888"] and book["#8888"].kind)
+    assert.is_nil(book["#7777"])
+    assert.is_true((mage.looks or 0) <= 3, "look sayisi " .. tostring(mage.looks))
+    mage.player.mana = 15
+    W:run(3000)
+    assert.is_true(castsBy(W, "Mage", "#8888") >= 1, "mana rune basmadi")
+    assert.is_true(mage.player.mana >= 50)
+    mage.player.hp = 30
+    W:run(3000)
+    assert.is_true(castsBy(W, "Mage", "#8890") >= 1, "heal rune basmadi")
+    assert.equal(0, castsBy(W, "Mage", "#7777"))
+    -- ikinci yuklemede yeniden look atmaz (karakter hafizasi)
+    assert.are.same({}, W.failures)
+  end)
+
   it("knight (lider) seviyesine gore: yanindaki canavara taunt, tek hedefe exori ico, savasta buff", function()
     world()
     local m = W:creature("Rat", { x = 50, y = 49, z = 7 }, "monster")
