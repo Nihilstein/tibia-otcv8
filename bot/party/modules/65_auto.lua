@@ -219,11 +219,17 @@ P.every("auto", 100, function(t)
   end
 
   local L = {}
+  local C = {} -- kategori -> { e, ready, own (kendi beklemesinden kalan ms) }: hazir + sadece beklemede olanlar
   local why = {} -- kategori -> en dusuk seviyeli hazir olmayanin sebebi (konsol teshisi)
   for _, e in pairs(B.book) do
     local cat = category(e)
     if cat then
       local ok, reason = ready(e, t)
+      if ok or reason == "bekleme" or reason == "grup bekleme" then
+        C[cat] = C[cat] or {}
+        local own = (e._last or -1e9) + (e.cd or DEF_CD[e.grp or 0] or 2000) - t
+        table.insert(C[cat], { e = e, ready = ok == true, own = math.max(0, own) })
+      end
       if ok then
         L[cat] = L[cat] or {}
         table.insert(L[cat], e)
@@ -300,16 +306,50 @@ P.every("auto", 100, function(t)
     end
   end
 
-  -- 6) saldiri: 1 canavar tek hedef, areaMin+ alan
+  local waiting = nil -- en guclu saldiri buyusu bekleniyor (teshis)
+  -- 6) saldiri: 1 canavar -> en guclu tek hedef; 2+ canavar -> en guclu alan (kullanici istegi).
+  -- "En guclu": seviyesi en yuksek (esitse guc/mana). Hazir degilse dusuk seviyeye gecmez, bekler;
+  -- sadece kendi beklemesi uzunsa (> waitBestMs, "exhausted"tan ogrenilir) siradakini atar.
+  -- Dalga/isin (exevo * hur/lux) varsayilan kapali (profile.waves = true ile acilir).
   if ctl.attack ~= false and not pz then
     local d = tp and P.dist(my, tp) or 99
     local clear = tp ~= nil and sight(my, tp)
-    local function tryArea()
-      return has("area") and act(best(L.area), t, nil, "alan")
+    local min = cfg.areaMin or 2
+    local waitMs = cfg.waitBestMs or 2500
+    -- en guclu uygun buyu; nil, true = en gucluyu bekle
+    local function pickBest(cat, fits)
+      local list = C[cat]
+      if not list then
+        return nil, false
+      end
+      table.sort(list, function(a, b)
+        return byPower(a.e, b.e)
+      end)
+      for i, x in ipairs(list) do
+        if fits(x.e) then
+          if x.ready then
+            return x.e, false
+          end
+          -- ayni seviye (ayni kademe) hazir olan varsa o
+          for j = i + 1, #list do
+            local y = list[j]
+            if (y.e.pow or 0) ~= (x.e.pow or 0) or (y.e.lvl or 0) < (x.e.lvl or 0) then
+              break
+            end
+            if y.ready and fits(y.e) then
+              return y.e, false
+            end
+          end
+          if x.own <= waitMs then
+            return nil, true
+          end
+        end
+      end
+      return nil, false
     end
     local function tryLine()
       local ld = tp and lineDir(my, tp)
-      if has("line") and ld and d <= 5 then
+      if cfg.waves and has("line") and ld and d <= 5 then
         if me:getDirection() ~= ld then
           g_game.turn(ld)
         end
@@ -321,34 +361,46 @@ P.every("auto", 100, function(t)
       return has("arune")
         and clear
         and d <= (cfg.runeRange or 7)
-        and P.countMonsters(cfg.runeArea or 2, tp) >= (cfg.areaMin or 2)
+        and P.countMonsters(cfg.runeArea or 2, tp) >= min
         and act(best(L.arune), t, att, "alan rune")
-    end
-    local function trySingle()
-      if not clear or not has("single") then
-        return false
-      end
-      table.sort(L.single, byPower)
-      for _, e in ipairs(L.single) do
-        if d <= (e.range or cfg.singleRange or 4) then
-          return act(e, t, att, "tek")
-        end
-      end
-      return false
     end
     local function trySingleRune()
       return has("srune") and clear and d <= (cfg.runeRange or 7) and act(best(L.srune), t, att, "rune")
     end
-    -- 1'den fazla canavar (etrafimda ya da hedefin etrafinda) -> alan; tek canavar -> tek hedef
-    local cluster = tp and P.countMonsters(cfg.runeArea or 2, tp) or 0
-    local min = cfg.areaMin or 2
-    if near >= min and tryArea() then
-      return
+    -- alan: buyunun kendi yaricapinda (UE 5, exori 1, bilinmeyen areaRange) min+ canavar
+    -- (takipci formasyonda liderin 3-5 kare arkasinda: sabit 3 karelik sayim UE'yi atmiyordu)
+    -- true: atti ya da en gucluyu bekliyor (buff'lar yine de atilabilir)
+    local function attack()
+      local ae, aWait = pickBest("area", function(e)
+        return P.countMonsters(e.radius or cfg.areaRange or 3) >= min
+      end)
+      if ae then
+        return act(ae, t, nil, "alan")
+      end
+      if aWait then
+        return false, "en guclu alan buyusu bekleniyor"
+      end
+      local cluster = tp and P.countMonsters(cfg.runeArea or 2, tp) or 0
+      if (near >= min or cluster >= min) and (tryAreaRune() or tryLine()) then
+        return true
+      end
+      if not tp then
+        return false
+      end
+      local se, sWait = pickBest("single", function(e)
+        return clear and d <= (e.range or cfg.singleRange or 4)
+      end)
+      if se then
+        return act(se, t, att, "tek")
+      end
+      if sWait then
+        return false, "en guclu tek hedef buyusu bekleniyor"
+      end
+      return trySingleRune() or tryLine()
     end
-    if (near >= min or cluster >= min) and (tryLine() or tryAreaRune()) then
-      return
-    end
-    if tp and (trySingle() or trySingleRune() or tryLine()) then
+    local acted
+    acted, waiting = attack()
+    if acted then
       return
     end
   end
@@ -404,6 +456,8 @@ P.every("auto", 100, function(t)
   end
   if n == 0 then
     A.idle = "buyu listesi yok (meslek?)"
+  elseif waiting then
+    A.idle = waiting
   elseif pz then
     A.idle = "koruma alani (PZ)"
   elseif ctl.attack == false then

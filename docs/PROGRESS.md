@@ -48,3 +48,4 @@
 - Oyun ekranindan: vocation 0 -> config rolu; CaveBot.isOn hatasi pcall; PZ cikisi ogrenilen PZ kareleri/rengiyle; teleport sonrasi gezgin devam; slow macro azaltildi.
 - Gezgin: olu canavar bolgesi isisi silinir (ping-pong yok), takilinan hedef katlanan sure, iptal edilen saldiri dongusu, gereksiz sinir aramasi. Oyunda test bekleniyor.
 - Mana/heal rune: cantadaki bilinmeyen esyaya bir kez look, adindan tanir ve basar (56_identify). Gezgin: canavari kovalarken PZ'ye girince karsiya gecer (gir-cik dongusu yok), PZ'den gecen hedefe devam. Oyunda test bekleniyor.
+- Saldiri: hep en guclu (1 canavar tek, 2+ alan, yaricapa gore UE), dalga yok, bekleme "exhausted"tan ogrenilir. Esya: oyun basinda canta ac-bak-kapat, kapali cantadan hotkey kullanim (UH/MR). Oyunda test bekleniyor.

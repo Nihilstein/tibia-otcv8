@@ -123,6 +123,14 @@ function M.new(opts)
   function Creature:isMonster()
     return self.kind == "monster"
   end
+  -- sirt cantasi (slot 3): sahibi client'in cantasi
+  function Creature:getInventoryItem(slot)
+    local cl = self.cl
+    if slot ~= 3 or not cl or cl.noBag then
+      return nil
+    end
+    return cl.bagItem
+  end
   function Creature:isDead()
     return self.dead == true
   end
@@ -274,6 +282,16 @@ function M.new(opts)
     o = o or {}
     local cl = { name = name, cb = {}, macros = {}, said = {}, attacked = nil, chase = 1, autowalks = 0 }
     cl.player = self:creature(name, pos, "player")
+    cl.player.cl = cl
+    cl.bagItem = {
+      isBag = true,
+      getId = function()
+        return 2854
+      end,
+      isContainer = function()
+        return true
+      end,
+    }
     self:reveal(pos)
     -- LocalPlayer:autoWalk(hedef): istemcinin uzun yol aramasi (gercekte minimap, 127 adimlik parcalar)
     cl.longWalks = 0
@@ -618,6 +636,7 @@ function M.new(opts)
     ctx.findPath = function(a, b, m, prm)
       return bfs(a, b, m, prm)
     end
+    ctx.InventorySlotBack = 3
     local function mkItem(id)
       return {
         runeId = id,
@@ -636,7 +655,7 @@ function M.new(opts)
       }
     end
     ctx.findItem = function(id)
-      if (cl.inv[id] or 0) > 0 then
+      if (cl.inv[id] or 0) > 0 and not cl.bagClosed then
         return mkItem(id)
       end
       return nil
@@ -645,7 +664,7 @@ function M.new(opts)
     ctx.getContainers = function()
       local items, ids = {}, {}
       for id, n in pairs(cl.inv) do
-        if n > 0 then
+        if n > 0 and not cl.bagClosed then
           table.insert(ids, id)
         end
       end
@@ -653,15 +672,41 @@ function M.new(opts)
       for _, id in ipairs(ids) do
         table.insert(items, mkItem(id))
       end
+      if cl.bagClosed then
+        return {}
+      end
       return {
         [0] = {
           getItems = function()
             return items
           end,
+          getContainerItem = function()
+            return cl.bagItem
+          end,
         },
       }
     end
+    -- canta ac/kapat (tek canta modeli: hepsi birlikte)
+    ctx.g_game.open = function(item)
+      if item and item.isBag then
+        cl.bagClosed = false
+        cl.bagOpens = (cl.bagOpens or 0) + 1
+      end
+      return 1
+    end
+    ctx.g_game.close = function()
+      cl.bagClosed = true
+    end
     ctx.g_game.getContainers = ctx.getContainers
+    -- hotkey kullanimi (konum 0xFFFF): canta kapali olsa da sunucu bulur; yoksa "Sorry, not possible."
+    ctx.g_game.useInventoryItemWith = function(id, target)
+      cl.hotkeyUses = (cl.hotkeyUses or 0) + 1
+      if (cl.inv[id] or 0) > 0 and W.runeDb[id] then
+        cl.castRune(id, target)
+      else
+        W:fire(cl, "onTextMessage", 17, "Sorry, not possible.")
+      end
+    end
     -- look: sunucu 100 ms sonra "You see ..." (MessageInfoDescription) yollar
     ctx.g_game.look = function(thing)
       local id = thing and thing.getId and thing.getId()

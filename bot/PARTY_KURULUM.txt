@@ -35,17 +35,22 @@ OTO PROFIL (tam otomatik) - lider (knight) dahil herkes; config profile.leader =
   Buyu listesi bota gomulu (Eldervale !spells: knight, paladin, druid, sorcerer). Karakter meslegini ve
   seviyesini kendisi algilar, seviyesinin yettigi buyuleri atar. Ek: paladin utani hur, mage/druid/paladin utamo vita.
   Sira:
-    - esya (1 sn'de bir, buyuyu beklemez): can %40 alti heal rune, %50 alti can potu, mana %50 alti mana potu.
+    - esya (1 sn'de bir, buyuyu beklemez): can %50 alti heal rune (UH/IH), %50 alti can potu, mana %60 alti
+      mana rune / mana potu. Oyuna girince sirt cantasini (ve icindeki cantalari) kendisi acar, id'lere bakar,
+      kapatir; sonra canta KAPALIYKEN de hotkey gibi basar. Bitince ("Sorry, not possible") 2 dk denemez.
+      Konsolda dakikada bir: "Esyalar: ultimate healing #2273 heal: hotkey, mana rune #... potmana: hotkey".
       Cantadaki bilinmeyen rune/potion'a (sunucunun mana rune'u gibi) kendisi bir kez "look" atar, adindan
-      tanir (konsol: "Esya tanindi: mana rune (#id) -> potmana") ve gerektiginde basar. Canta ACIK olmali.
+      tanir (konsol: "Esya tanindi: mana rune (#id) -> potmana") ve gerektiginde basar.
       Tanimazsa: bir kez elle kendine kullan, can/mana artisindan ogrenir.
       Meslegine uymayan pot ("can only be consumed by") birakilir, sonrakine gecer. Id'ler 8.6 (istemci 860).
     - kendi heal'i: %50 alti en guclu, %80 alti en ucuz
     - utamo vita: mage + druid hep acik, paladin can %30 altinda (profile.shield)
     - haste yoksa utani
     - knight: yaninda canavar varsa taunt (exeta)
-    - saldiri (lider hedefine): 1 canavar -> tek hedef; 2+ canavar (yaninda ya da hedefin etrafinda) -> alan,
-      dalga/isin (hizaya doner), alan rune. Baska oyuncu olsa da atar.
+    - saldiri (lider hedefine): 1 canavar -> EN GUCLU tek hedef; 2+ canavar -> EN GUCLU alan buyusu
+      (kendi yaricapinda: UE 5 kare, exori 1). En guclu = seviyesi en yuksek; birazdan hazir olacaksa dusuk
+      seviyeyi atmaz, bekler. Kendi beklemesi uzunsa ("exhausted"tan ogrenir) arada bir alt kademeyi atar.
+      Dalga/isin kullanilmaz (profile.waves = true ile acilir). 5 kez iz birakmayan buyu 30 dk birakilir.
     - buff (savasta): kendine utito/bless/tempo (10 sn), takima "... mas sio" (2 dk, yakinda uye varken), utura
     - druid: lazim olana sio, birden cok yarali -> toplu heal (heal ayarlari)
     Wild Growth (exevo grav vita) ve parti buyuleri saldirida atilmaz. Haste/kalkan atilip gelmiyorsa 30 dk birakir.

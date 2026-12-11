@@ -87,6 +87,10 @@ local function nextUnknown()
   return nil
 end
 
+function I.hasUnknown()
+  return I.pending ~= nil or nextUnknown() ~= nil
+end
+
 P.on("text", function(_, text)
   local pd = I.pending
   if not pd or type(text) ~= "string" or not text:find("^You see ") then
@@ -120,7 +124,7 @@ P.every("identify", 500, function(t)
     end
     I.pending = nil
   end
-  if t - I.scanAt < (cfg.identifyMs or 3000) then
+  if t - I.scanAt < (I.fast and 700 or cfg.identifyMs or 3000) then
     return
   end
   I.scanAt = t
@@ -129,4 +133,23 @@ P.every("identify", 500, function(t)
     I.pending = { id = id, at = t }
     pcall(g_game.look, item)
   end
+end)
+
+-- teshis (konsol, dakikada bir): can/mana esyalari ve nasil kullanilacagi
+P.every("itemdiag", 1000, function(t)
+  I.diagAt = I.diagAt or (t - 50000) -- ilk satir ~10 sn sonra
+  if t - I.diagAt < 60000 then
+    return
+  end
+  I.diagAt = t
+  local parts = {}
+  for k, e in pairs(B.book) do
+    if e.rune and (e.kind == "heal" or e.kind == "potheal" or e.kind == "potmana") then
+      local where = findItem(e.rune) and "acik canta" or (e.have and "hotkey" or "yok")
+      table.insert(parts, string.format("%s #%d %s: %s", e.w or k, e.rune, e.kind, where))
+    end
+  end
+  table.sort(parts)
+  local text = #parts > 0 and table.concat(parts, ", ") or "can/mana esyasi yok (canta bir kez acik olmali)"
+  P.log("Esyalar: " .. text, "itemdiag", 0)
 end)
