@@ -47,3 +47,4 @@
 - Kayip takipci uzun yol (LocalPlayer:autoWalk), olunce yeniden giris + tapinaktan donus (25_revive), gecis kaydi 20. Oyunda test bekleniyor.
 - Oyun ekranindan: vocation 0 -> config rolu; CaveBot.isOn hatasi pcall; PZ cikisi ogrenilen PZ kareleri/rengiyle; teleport sonrasi gezgin devam; slow macro azaltildi.
 - Gezgin: olu canavar bolgesi isisi silinir (ping-pong yok), takilinan hedef katlanan sure, iptal edilen saldiri dongusu, gereksiz sinir aramasi. Oyunda test bekleniyor.
+- Mana/heal rune: cantadaki bilinmeyen esyaya bir kez look, adindan tanir ve basar (56_identify). Gezgin: canavari kovalarken PZ'ye girince karsiya gecer (gir-cik dongusu yok), PZ'den gecen hedefe devam. Oyunda test bekleniyor.

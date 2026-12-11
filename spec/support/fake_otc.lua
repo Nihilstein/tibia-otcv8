@@ -46,6 +46,8 @@ function M.new(opts)
     spellDb = nil,
     runeDb = {},
     refuseAttack = {}, -- creature -> true: saldiri hemen iptal
+    itemNames = {}, -- esya id -> look adi ("a mana rune")
+    multiUse = {}, -- esya id -> true (runeDb disinda "kullan ... ile" esyalari)
     pzTiles = {}, -- koruma alani kareleri (pk -> true): saldiri reddedilir, isInPz
     spellList = nil, -- "!spells" metin penceresi
     casts = {}, -- { by, w, at }
@@ -616,19 +618,61 @@ function M.new(opts)
     ctx.findPath = function(a, b, m, prm)
       return bfs(a, b, m, prm)
     end
+    local function mkItem(id)
+      return {
+        runeId = id,
+        getId = function()
+          return id
+        end,
+        getCount = function()
+          return cl.inv[id]
+        end,
+        isMultiUse = function()
+          return W.runeDb[id] ~= nil or W.multiUse[id] == true
+        end,
+        isContainer = function()
+          return false
+        end,
+      }
+    end
     ctx.findItem = function(id)
       if (cl.inv[id] or 0) > 0 then
-        return {
-          runeId = id,
-          getId = function()
-            return id
-          end,
-          getCount = function()
-            return cl.inv[id]
-          end,
-        }
+        return mkItem(id)
       end
       return nil
+    end
+    -- acik canta: cl.inv'deki esyalar (id sirasiyla)
+    ctx.getContainers = function()
+      local items, ids = {}, {}
+      for id, n in pairs(cl.inv) do
+        if n > 0 then
+          table.insert(ids, id)
+        end
+      end
+      table.sort(ids)
+      for _, id in ipairs(ids) do
+        table.insert(items, mkItem(id))
+      end
+      return {
+        [0] = {
+          getItems = function()
+            return items
+          end,
+        },
+      }
+    end
+    ctx.g_game.getContainers = ctx.getContainers
+    -- look: sunucu 100 ms sonra "You see ..." (MessageInfoDescription) yollar
+    ctx.g_game.look = function(thing)
+      local id = thing and thing.getId and thing.getId()
+      local seen = id and W.itemNames[id] or "a strange object"
+      cl.looks = (cl.looks or 0) + 1
+      table.insert(W.later, {
+        at = W.now + 100,
+        fn = function()
+          W:fire(cl, "onTextMessage", 22, "You see " .. seen .. ".\nIt weighs 0.50 oz.")
+        end,
+      })
     end
     ctx.getPlayerByName = function(n)
       for _, c in pairs(W.creatures) do
@@ -1057,6 +1101,29 @@ function M.new(opts)
           local ok, err = pcall(job.fn)
           if not ok then
             table.insert(self.failures, "later: " .. tostring(err))
+          end
+        end
+      end
+      -- W.serverChase: sunucu takip modu (chase 1) oyuncuyu saldirilan canavara yurutur (PZ'den de gecer);
+      -- PZ karesine girince sunucu saldiriyi iptal eder (TFS Player::onChangeZone)
+      if self.serverChase then
+        for _, cl in ipairs(self.clients) do
+          local p, c = cl.player, cl.attacked
+          if c and self.pzTiles[pk(p.pos)] then
+            cl.attacked = nil
+          elseif
+            c
+            and not c.dead
+            and cl.chase == 1
+            and #p.queue == 0
+            and self.now >= (p.stepEnd or 0)
+            and c.pos.z == p.pos.z
+            and dist(p.pos, c.pos) > 1
+          then
+            local dirs = bfs(p.pos, c.pos, 30, { precision = 1 })
+            if dirs and dirs[1] then
+              p.queue = { dirs[1] }
+            end
           end
         end
       end

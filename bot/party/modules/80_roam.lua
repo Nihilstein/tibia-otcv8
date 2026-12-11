@@ -386,6 +386,30 @@ pzExit = function(t, my)
   return best
 end
 
+-- saldirirken sunucu takibi PZ'ye soktu (canavar PZ'nin obur yaninda): geri cikinca yine takip edip
+-- girer (dongu). Onun yerine PZ icinden canavarin PZ olmayan bir komsu karesine gec.
+local function pzSide(t, my, id)
+  local c = g_map.getCreatureById(id)
+  local cp = c and not c:isDead() and c:getPosition()
+  if not cp or cp.z ~= my.z or P.dist(cp, my) > 10 then
+    return nil
+  end
+  local best, bestN
+  for dx = -1, 1 do
+    for dy = -1, 1 do
+      local p = { x = cp.x + dx, y = cp.y + dy, z = cp.z }
+      local tile = (dx ~= 0 or dy ~= 0) and pzKnown[P.posKey(p)] ~= true and g_map.getTile(p)
+      if tile and tile:isWalkable(false) and not F.isUnsafe(p) then
+        local path = findPath(my, p, 20, { precision = 0 })
+        if path and (not bestN or #path < bestN) then
+          best, bestN = p, #path
+        end
+      end
+    end
+  end
+  return best
+end
+
 local attackAt = 0
 P.every("roam", 300, function(t)
   local ctl = P.ctl()
@@ -433,7 +457,28 @@ P.every("roam", 300, function(t)
   -- koruma alani (teleport varisi gibi): saldiri reddedilir -> PZ olmayan bos kareye cik
   local inPz = isInPz()
   notePz(my, inPz)
-  if inPz then
+  if inPz and R.lastAtk and t - R.lastAtk.at < 2000 and not R.pzChase then
+    R.pzChase = { id = R.lastAtk.id, at = t }
+  end
+  local pc = R.pzChase
+  if pc and t - pc.at > cfg.pzChaseMs then
+    ignore[pc.id] = t + 30000 -- karsiya gecilemedi: bir sure baska canavar
+    R.pzChase, pc = nil, nil
+  end
+  if inPz and pc then
+    local side = pzSide(t, my, pc.id)
+    if side then
+      R.status = string.format("PZ: canavarin obur yanina geciyor -> %d,%d", side.x, side.y)
+      R.target = nil
+      F.goTo(t, side, { precision = 0 })
+      return
+    end
+    ignore[pc.id] = t + 30000
+    R.pzChase = nil
+  end
+  -- yururken PZ'den geciyorsam (hedef PZ disinda) geri donme: hedefe devam (yoksa gir-cik dongusu)
+  local passing = R.target and pzKnown[P.posKey(R.target)] ~= true
+  if inPz and not passing then
     local out = pzExit(t, my)
     if out then
       R.status = string.format("koruma alani: disari cikiyor -> %d,%d", out.x, out.y)
@@ -446,6 +491,11 @@ P.every("roam", 300, function(t)
   -- savas: hedef varsa ya da yakinda ulasilabilir canavar varsa yurume
   local att = g_game.getAttackingCreature()
   if att and not att:isDead() and not att:isRemoved() then
+    R.lastAtk = { id = att:getId(), at = t }
+    local cp0 = att:getPosition()
+    if R.pzChase and R.pzChase.id == att:getId() and not inPz and cp0 and P.dist(my, cp0) <= 1 then
+      R.pzChase = nil -- karsi taraftan, yanindan vuruyor
+    end
     -- ilerleme yok (can inmiyor, yaklasamiyoruz, yaninda degiliz) -> ulasilamiyor: birak, gezmeye devam
     local f = R.fight
     local ap, ahp = att:getPosition(), att:getHealthPercent()
@@ -487,6 +537,7 @@ P.every("roam", 300, function(t)
         g_game.setChaseMode(1) -- yakin dovus: hedefe yuru
       end
       g_game.attack(mob)
+      R.lastAtk = { id = id, at = t }
     end
     return
   end
