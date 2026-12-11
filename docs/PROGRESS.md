@@ -46,3 +46,4 @@
 - Gezgin: PZ'den canavara yuruyerek cikar, ulasilamayan hedefi 8 sn sonra birakir, uzak sinire beklemeden gider (goTo maxPath). Oyunda test bekleniyor.
 - Kayip takipci uzun yol (LocalPlayer:autoWalk), olunce yeniden giris + tapinaktan donus (25_revive), gecis kaydi 20. Oyunda test bekleniyor.
 - Oyun ekranindan: vocation 0 -> config rolu; CaveBot.isOn hatasi pcall; PZ cikisi ogrenilen PZ kareleri/rengiyle; teleport sonrasi gezgin devam; slow macro azaltildi.
+- Gezgin: olu canavar bolgesi isisi silinir (ping-pong yok), takilinan hedef katlanan sure, iptal edilen saldiri dongusu, gereksiz sinir aramasi. Oyunda test bekleniyor.

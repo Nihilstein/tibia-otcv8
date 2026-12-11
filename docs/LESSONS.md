@@ -167,3 +167,12 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Cozum 3: bastigi karede isInPz() + minimap rengi ogrenilir; PZ olmayan/farkli renkli bos kareye gider. Teleportla kat degisince gezgin durmaz, yeni katta devam.
 - Yavaslik: kesif halkalari tur basina bir halka; PZ cikisinda spectators bir kez.
 - Test: roam_spec "teleport varisi koruma alaninda...", "teleportla baska kata...", profile_spec "8.6 istemci meslek gondermez...".
+
+## Gezgin ileri-geri / sabit yerde takilma (harita acildiktan sonra)
+- Belirti: tank otomatik gezerken iki yer arasinda gidip geliyor, bazen yerinde bekliyor.
+- Sebep 1 (simulasyonda 52 secimin 35'i A-B-A): av puani isi*10; olmus canavarlarin bolgesinin isisi 10 dk yari omurle kaliyordu -> iki eski sicak bolge arasinda ping-pong.
+- Cozum 1: ekranda gorulen canavarsiz bolgenin isisi silinir; av en uzun suredir gidilmeyen bolgeye (60 dk tavan) -> tur.
+- Sebep 2: takilinan hedef 60 sn sonra yine secilebiliyordu. Cozum: blok bazli, her takilmada katlanan sure (1..30 dk).
+- Sebep 3: sunucu saldiriyi hemen iptal ediyorsa "savas"ta sonsuz bekleme. Cozum: ayni canavara 6 deneme / 2.5 sn sonra 30 sn yoksay.
+- Sebep 4: harita acikken her hedef seciminde 2 tur sinir aramasi. Cozum: tam taramada sinir yoksa 60 sn sadece yakin halka.
+- Test: roam_spec "ping-pong yapmaz...", "saldiriyi hep iptal ederse...".

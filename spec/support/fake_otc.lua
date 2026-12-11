@@ -45,6 +45,7 @@ function M.new(opts)
     --   dmg, heal, learn = true (ogrenilmesi gerek; cl.learned[kelime]) }; runeDb[itemId] = { grp, gcd, kind, dmg, heal }
     spellDb = nil,
     runeDb = {},
+    refuseAttack = {}, -- creature -> true: saldiri hemen iptal
     pzTiles = {}, -- koruma alani kareleri (pk -> true): saldiri reddedilir, isInPz
     spellList = nil, -- "!spells" metin penceresi
     casts = {}, -- { by, w, at }
@@ -454,6 +455,10 @@ function M.new(opts)
         return cl.attacked
       end,
       attack = function(c)
+        if c and W.refuseAttack[c] then
+          cl.attacked = nil -- sunucu hedefi hemen iptal eder (gorus yok vb.)
+          return
+        end
         if c and W.pzTiles[pk(cl.player.pos)] then
           W:fire(cl, "onTextMessage", 17, "You may not attack a person while you are in a protection zone.")
           cl.attacked = nil
