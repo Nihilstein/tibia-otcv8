@@ -182,6 +182,11 @@ end
 -- After the first server receipt, stage the leader two tiles away and let
 -- followers approach one at a time. Never infer another player's reward.
 local relay,assigned
+local previous=P.store.talentResult
+if previous and previous.n<4 and not previous.clearance and os.time()-previous.at<360 then
+  P.store.talentClosed=nil
+  previous.clearance=true
+end
 local function recentPoint(my)
   local key,latest=nil,0
   for k,v in pairs(done) do
@@ -264,7 +269,7 @@ function T.relay(t,my)
     elseif r.tried[m.key] then n=n+1 end
   end
   P.store.talentClosed=r.key
-  P.store.talentResult={key=r.key,n=n,at=os.time()}
+  P.store.talentResult={key=r.key,n=n,at=os.time(),clearance=true}
   A.note("talent","Takim "..n.."/4 "..r.key)
   release()
   return false
@@ -275,6 +280,32 @@ P.every("talent.wait",250,function(t)
     if P.state.talentOrder then P.state.talentOrder.at=t end
   end
 end)
+-- Keep the only adjacent square free for the member whose turn it is.
+local function clearApproach(my,t)
+  if P.isLeader then return false end
+  local lead=A.data(P.leaderKey)
+  local order=lead and lead.talentOrder
+  if not order or order.run~=A.run or order.who==P.myKey or A.distance(my,order.pos)>6 then return false end
+  T.busy,T.cur,T.status=true,nil,"Talent sira "..order.who
+  if t-(T.yieldAt or 0)<500 or A.distance(my,order.pos)>=3 then return true end
+  local best,bestScore=nil,-999
+  for i=0,7 do
+    local p=P.offset(my,i)
+    local tile=g_map.getTile(p)
+    if tile and tile:isWalkable(false) and not P.Follow.isUnsafe(p)
+      and P.dist(p,lead.pos)<=4 and P.dist(p,order.pos)>P.dist(my,order.pos) then
+      local actor=A.data(order.who)
+      local score=10*P.dist(p,order.pos)+P.dist(p,actor and actor.pos)-P.dist(p,lead.pos)
+      if score>bestScore then best,bestScore=p,score end
+    end
+  end
+  if best then
+    T.yieldAt=t
+    P.Follow.goTo(t,best,{steps=1,longWalk=false})
+  end
+  return true
+end
+
 local function dispatch()
   local lead=A.data(P.leaderKey)
   local order=lead and lead.talentOrder
@@ -326,6 +357,7 @@ end
 P.every("talent", 250, function(t)
   local me = P.me()
   local my = me and me:getPosition()
+  if my and enabled() and not isInPz() and clearApproach(my,t) then return end
   local directed=dispatch()
   if not my or directed==false or not enabled() or (T.total and not T.remaining()) then
     return drop()
