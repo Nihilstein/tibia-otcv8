@@ -25,6 +25,20 @@ P.Auto = A
 
 local DEF_CD = { [1] = 2000, [2] = 1000, [3] = 2000 }
 
+-- "Edit config" writes every setting to the file: old defaults stay frozen there. User rule
+-- (UH/MR at 99%, heal spells under heavy damage): old default values are migrated to the new defaults.
+do
+  local OLD = { healRuneHp = { 40, 50 }, manaPct = { 50, 60 }, healHigh = { 80 }, healLow = { 50 } }
+  local NEW = { healRuneHp = 99, manaPct = 99, healHigh = 60, healLow = 60 }
+  for k, olds in pairs(OLD) do
+    for _, v in ipairs(olds) do
+      if cfg[k] == v then
+        cfg[k] = NEW[k]
+      end
+    end
+  end
+end
+
 -- ready?; if not, the reason (panel/console diagnostics)
 local function ready(e, t)
   if not B.usable(e) then
@@ -254,12 +268,17 @@ P.every("auto", 100, function(t)
   -- 1) items (own gap)
   if t - (A.itemAt or -1e9) >= (cfg.itemGap or 1000) then
     local e, what
-    if hp < (cfg.healRuneHp or 40) and has("healrune") then
+    -- if both are needed, the lower percent first (with UH constantly at 99% MR never got a turn)
+    local uh = hp < (cfg.healRuneHp or 99) and has("healrune")
+    local mr = mp < (cfg.manaPct or 99) and has("potmana")
+    if uh and (not mr or hp <= mp) then
       e, what = best(L.healrune), "heal rune"
     elseif hp < (cfg.potHp or 50) and has("potheal") then
       e, what = best(L.potheal), "health potion"
-    elseif mp < (cfg.manaPct or 50) and has("potmana") then
+    elseif mr then
       e, what = best(L.potmana), "mana"
+    elseif uh then
+      e, what = best(L.healrune), "heal rune"
     end
     if e and act(e, t, me, what) then
       A.itemAt = t
@@ -307,46 +326,12 @@ P.every("auto", 100, function(t)
   end
 
   local waiting = nil -- waiting for the strongest attack spell (diagnostics)
-  -- 6) attack: 1 monster -> strongest single target; 2+ monsters -> strongest area (user request).
-  -- "Strongest": highest level (ties: power/mana). If not ready it does not fall back to a lower level, it waits;
-  -- only if its own cooldown is long (> waitBestMs, learned from "exhausted") the next one is cast.
+  -- 6) attack (user rule): no single/area split; the strongest ready spell for the level is spammed.
   -- Waves/beams (exevo * hur/lux) are off by default (enable with profile.waves = true).
   if ctl.attack ~= false and not pz then
     local d = tp and P.dist(my, tp) or 99
     local clear = tp ~= nil and sight(my, tp)
     local min = cfg.areaMin or 2
-    local waitMs = cfg.waitBestMs or 2500
-    -- strongest fitting spell; nil, true = wait for the strongest
-    local function pickBest(cat, fits)
-      local list = C[cat]
-      if not list then
-        return nil, false
-      end
-      table.sort(list, function(a, b)
-        return byPower(a.e, b.e)
-      end)
-      for i, x in ipairs(list) do
-        if fits(x.e) then
-          if x.ready then
-            return x.e, false
-          end
-          -- if one of the same level (same tier) is ready, use it
-          for j = i + 1, #list do
-            local y = list[j]
-            if (y.e.pow or 0) ~= (x.e.pow or 0) or (y.e.lvl or 0) < (x.e.lvl or 0) then
-              break
-            end
-            if y.ready and fits(y.e) then
-              return y.e, false
-            end
-          end
-          if x.own <= waitMs then
-            return nil, true
-          end
-        end
-      end
-      return nil, false
-    end
     local function tryLine()
       local ld = tp and lineDir(my, tp)
       if cfg.waves and has("line") and ld and d <= 5 then
@@ -370,15 +355,29 @@ P.every("auto", 100, function(t)
     -- area: min+ monsters within the spell's own radius (UE 5, exori 1, unknown areaRange)
     -- (followers are 3-5 sqm behind the leader in formation: a fixed 3 sqm count never cast UE)
     -- true: cast, or waiting for the strongest (buffs may still be cast)
+    -- user rule: no single/area split; spam the STRONGEST attack spell for the level.
+    -- If it is on cooldown, the next strongest ready one; no spell -> rune.
     local function attack()
-      local ae, aWait = pickBest("area", function(e)
-        return P.countMonsters(e.radius or cfg.areaRange or 3) >= min
-      end)
-      if ae then
-        return act(ae, t, nil, "area")
+      local all = {}
+      for _, cat in ipairs({ "single", "area" }) do
+        for _, x in ipairs(C[cat] or {}) do
+          x.cat = cat
+          table.insert(all, x)
+        end
       end
-      if aWait then
-        return false, "waiting for the strongest area spell"
+      table.sort(all, function(a, b)
+        return byPower(a.e, b.e)
+      end)
+      for _, x in ipairs(all) do
+        if x.ready then
+          if x.cat == "area" then
+            if P.countMonsters(x.e.radius or cfg.areaRange or 3) >= 1 then
+              return act(x.e, t, nil, "area")
+            end
+          elseif tp and clear and d <= (x.e.range or cfg.singleRange or 4) then
+            return act(x.e, t, att, "single")
+          end
+        end
       end
       local cluster = tp and P.countMonsters(cfg.runeArea or 2, tp) or 0
       if (near >= min or cluster >= min) and (tryAreaRune() or tryLine()) then
@@ -386,15 +385,6 @@ P.every("auto", 100, function(t)
       end
       if not tp then
         return false
-      end
-      local se, sWait = pickBest("single", function(e)
-        return clear and d <= (e.range or cfg.singleRange or 4)
-      end)
-      if se then
-        return act(se, t, att, "single")
-      end
-      if sWait then
-        return false, "waiting for the strongest single target spell"
       end
       return trySingleRune() or tryLine()
     end

@@ -678,8 +678,10 @@ finish = function(c)
     end
   else
     -- an attack spell cast at the target leaves no trace repeatedly (no hit/missile/mana): silently failing.
-    -- Do not let the "strongest" pick get stuck waiting: drop it for a while (listed ones too), retry after retryMin
-    if e.grp == 1 and c.target and not c.key:find("^#") then
+    -- Do not let the "strongest" pick get stuck waiting: drop it for a while, retry after retryMin.
+    -- EXCEPT spells from the server list (built-in / !spells): Eldervale sends no cooldown packets, mana arrives
+    -- as a percent and monster HP is very high -> a real spell leaves no trace either; turning it off left no attack.
+    if e.grp == 1 and c.target and not c.key:find("^#") and e.src ~= "list" then
       e.silent = (e.silent or 0) + 1
       if e.silent >= (cfg.silentMax or 5) then
         e.off, e.offAt, e.silent = "noeffect", os.time(), 0

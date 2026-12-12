@@ -148,7 +148,7 @@ describe("Auto rotation", function()
   )
 
   it(
-    "strongest single target: learns its long cooldown from 'exhausted', casts the next tier in between, no strike",
+    "strongest: learns its long cooldown from 'exhausted', spams the next ready spell in between, no strike",
     function()
       world()
       W.spellDb["exori vis holy"] = { id = 500, grp = 1, cd = 20000, gcd = 2000, kind = "single", dmg = 1 }
@@ -161,7 +161,15 @@ describe("Auto rotation", function()
       W:run(45000)
       local holy, amp = castsBy(W, "Mage", "exori vis holy"), castsBy(W, "Mage", "exori amp vis")
       assert.is_true(holy >= 2, "strongest " .. holy)
-      assert.is_true(amp >= 5, "next tier in between " .. amp)
+      -- while holy is on cooldown the next strongest ready attack spell is spammed (server-list spells leave
+      -- no trace in the fake world, so the spoken words are counted)
+      local others = 0
+      for _, x in ipairs(mage.said) do
+        if not x.failed and x.text ~= "exori vis holy" and (x.text:find("^exori") or x.text:find("^exevo")) then
+          others = others + 1
+        end
+      end
+      assert.is_true(others >= 5, "others in between " .. amp .. "/" .. others)
       assert.equal(0, castsBy(W, "Mage", "exori vis"))
       local fails = 0
       for _, s in ipairs(mage.said) do

@@ -225,3 +225,9 @@ When a new bug arrives, search here first. Keep each entry short.
 - Cause: in 5.0.0-07e2f685 "far" became more than 8 squares and when far the recorded route plan (Dijkstra) was used. Walking cost is straight-line distance (unaware of walls): if a nearby portal's destination was close to the leader as the crow flies (but a closed-off other spawn), the portal was chosen.
 - Fix: on the same floor the route plan is only used if direct walking made no progress for 15 s; if even the leader's own transition is farther than walking to the leader, walk first.
 - Test: lost_spec "same floor, far leader: does not enter a nearby portal to another spawn...".
+
+## Characters stop casting attack spells after a while (Eldervale)
+- Symptom: they cast at first, then no attack spell at all.
+- Cause: the "silent failure" rule (no trace in 5 tries -> off for 30 min) also applied to server-list spells. Eldervale sends no cooldown packets, mana arrives as a percent (0-100) and monster HP is very high -> even a real strike leaves no trace (hp percent / mana unchanged) -> every attack spell was turned off as "noeffect".
+- Fix: the rule only applies to words not in the list (client table / guess). Old "noeffect" entries of listed spells are re-enabled when the list loads (addSpell).
+- Test: profile_spec "a server-list spell is not turned off even if it leaves no trace...". The fake server no longer sends an event when the hp percent does not change.

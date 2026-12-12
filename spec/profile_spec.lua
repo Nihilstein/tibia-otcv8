@@ -102,20 +102,19 @@ describe("Auto profile", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("area spell: not cast on a single monster, cast on 3+ monsters (even with another player around)", function()
-    world()
-    W:creature("Stranger", { x = 53, y = 53, z = 7 }, "player")
-    local m = monster(0, -3)
-    tank.ctx.g_game.attack(m)
-    W:run(8000)
-    assert.equal(0, castsBy(W, "Mage", "exevo gran mas vis"))
-    monster(-1, -2)
-    monster(1, -2)
-    monster(1, -1)
-    W:run(8000)
-    assert.is_true(castsBy(W, "Mage", "exevo gran mas vis") >= 1)
-    assert.are.same({}, W.failures)
-  end)
+  -- user rule: no single/area split, the strongest spell for the level is spammed (on a single monster too)
+  it(
+    "strongest spell: the strongest (area) is cast on a single monster too, even with another player around",
+    function()
+      world()
+      W:creature("Stranger", { x = 53, y = 53, z = 7 }, "player")
+      local m = monster(0, -3)
+      tank.ctx.g_game.attack(m)
+      W:run(8000)
+      assert.is_true(castsBy(W, "Mage", "exevo gran mas vis") >= 1)
+      assert.are.same({}, W.failures)
+    end
+  )
 
   it("level too low -> turned off, no retries; retries after leveling up", function()
     world()
@@ -167,15 +166,72 @@ describe("Auto profile", function()
     end
   )
 
-  it("own hp: strongest heal when low, cheapest when medium", function()
+  -- in game: after a while the characters cast no attack spell at all. Eldervale: mana arrives as a percent (0-100),
+  -- monster HP is very high -> the strike's trace (mana drop / hp percent) is invisible; the listed spell was
+  -- taken for "noeffect" and turned off
+  it("a server-list spell is not turned off even if it leaves no trace (high HP monster, percent mana)", function()
+    local spells = {}
+    for k, v in pairs(SPELLS) do
+      spells[k] = v
+    end
+    spells["exori magia"] =
+      { id = 300, grp = 1, cd = 4000, gcd = 2000, mana = 50, kind = "single", dmg = 0, missile = false }
+    spells["exori vis"] =
+      { id = 88, grp = 1, cd = 2000, gcd = 2000, mana = 20, kind = "single", dmg = 0, missile = false }
+    world({
+      spells = spells,
+      prep = function()
+        mage.player.realMana = 1e6 -- real mana on the server; the client sees no drop
+        W.cdPackets = false -- Eldervale: no cooldown packets
+      end,
+    })
+    local m = monster(0, -3)
+    tank.ctx.g_game.attack(m)
+    W:run(60000)
+    local n = castsBy(W, "Mage", "exori magia") + castsBy(W, "Mage", "exori vis")
+    assert.is_true(n >= 15, "cast " .. n)
+    assert.is_nil(book()["exori magia"].off)
+    assert.is_nil(book()["exori vis"].off)
+    assert.are.same({}, W.failures)
+  end)
+
+  it("own hp: heal spell only under heavy damage (below 60, strongest); none at 75 (UH is enough)", function()
     world()
     mage.player.hp = 40
     W:run(600)
     assert.equal(1, castsBy(W, "Mage", "exura vita"))
     mage.player.hp = 75
     W:run(1500)
-    assert.is_true(castsBy(W, "Mage", "exura") >= 1)
+    assert.equal(0, castsBy(W, "Mage", "exura"))
     assert.equal(1, castsBy(W, "Mage", "exura vita"))
+    assert.are.same({}, W.failures)
+  end)
+
+  -- user rule: UH below 99% hp, MR below 99% mana; if both are needed, the lower percent first
+  it("UH and MR at 99%: both are used when both are low", function()
+    world({
+      spells = { ["exura"] = SPELLS["exura"] },
+      prep = function()
+        W.runeDb[3160] = { grp = 2, gcd = 1000, kind = "heal", heal = 1 }
+        W.runeDb[2001] = { grp = 2, gcd = 1000, kind = "potmana", mana = 1 }
+        mage.inv[3160], mage.inv[2001] = 50, 50
+      end,
+    })
+    mage.ctx.Party.Book.RUNES[2001] = { n = "mana rune", k = "potmana", p = 1 }
+    mage.ctx.Party.Book.runeScanAt = nil
+    mage.player.hp = 90
+    mage.player.mana = 4500 -- 90%
+    W:run(6000)
+    local uh, mr = 0, 0
+    for _, c in ipairs(W.casts) do
+      if c.by == "Mage" and c.w == "#3160" then
+        uh = uh + 1
+      elseif c.by == "Mage" and c.w == "#2001" then
+        mr = mr + 1
+      end
+    end
+    assert.is_true(uh >= 1, "UH " .. uh)
+    assert.is_true(mr >= 1, "MR " .. mr)
     assert.are.same({}, W.failures)
   end)
 
@@ -212,8 +268,8 @@ describe("Auto profile", function()
     assert.equal(0, castsBy(W, "Mage", "exori vis"))
     tank.ctx.Party.setCtl("attack", true)
     W:run(6000)
-    assert.is_true(castsBy(W, "Mage", "exori vis") >= 1)
-    assert.is_true(castsBy(W, "Tank", "exori vis") >= 1)
+    assert.is_true(castsBy(W, "Mage") >= 1) -- strongest ready spell
+    assert.is_true(castsBy(W, "Tank") >= 1)
     assert.are.same({}, W.failures)
   end)
 
@@ -400,6 +456,7 @@ describe("Auto profile", function()
         ["utori pox"] = { id = 142, grp = 1, cd = 2000, gcd = 2000, mana = 30, kind = "single", dmg = 1 },
         ["exevo tera hur"] = { id = 120, grp = 1, cd = 4000, gcd = 2000, mana = 210, kind = "area", dmg = 1 },
         ["exevo gran mas tera"] = { id = 56, grp = 1, cd = 4000, gcd = 2000, mana = 800, kind = "area", dmg = 1 },
+        ["exevo gran mas frigo"] = { id = 118, grp = 1, cd = 4000, gcd = 2000, mana = 1050, kind = "area", dmg = 1 },
         ["exevo grav vita"] = { id = 105, grp = 1, cd = 2000, gcd = 2000, mana = 220, kind = "area", dmg = 0 },
       },
       prep = function()
@@ -440,7 +497,8 @@ describe("Auto profile", function()
     assert.equal(0, castsBy(W, "Mage", "exevo grav vita"))
     mage.player.level = 60
     W:run(15000)
-    assert.is_true(castsBy(W, "Mage", "exevo gran mas tera") >= 1, "area after leveling up")
+    -- level 60: the strongest listed area spell (Eternal Winter 60 > Wrath of Nature 55)
+    assert.is_true(castsBy(W, "Mage", "exevo gran mas frigo") >= 1, "area after leveling up")
     assert.are.same({}, W.failures)
   end)
 
@@ -473,7 +531,7 @@ describe("Auto profile", function()
         end
       end)
       assert.equal("single", book()["exori amp vis"].kind)
-      assert.is_true(castsBy(W, "Mage", "exori amp vis") >= 2)
+      assert.is_true(castsBy(W, "Mage", "exevo gran mas vis") + castsBy(W, "Mage", "exevo gran mas flam") >= 2)
       -- cluster: all 4-5 tiles from the follower (outside the 3-tile "near" count), UE radius 5
       monster(1, -4)
       monster(3, -4)

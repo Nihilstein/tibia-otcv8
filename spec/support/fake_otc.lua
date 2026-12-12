@@ -762,7 +762,10 @@ function M.new(opts)
       W:fire(cl, "onTextMessage", 17, msg)
     end
     local function hit(c, dmg)
-      c.hp = c.hp - (dmg or 0)
+      if (dmg or 0) == 0 then
+        return -- client: no event if the health percent does not change (very high HP monster)
+      end
+      c.hp = c.hp - dmg
       W:fireAll("onCreatureHealthPercentChange", c, c.hp)
       if c.hp <= 0 then
         c.dead = true

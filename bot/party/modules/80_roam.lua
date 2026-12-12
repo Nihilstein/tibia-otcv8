@@ -244,8 +244,53 @@ local stuckN = {} -- block -> stuck count
 local function blockKey(p)
   return math.floor(p.x / 3) .. "," .. math.floor(p.y / 3) .. "," .. p.z
 end
+-- Town: the roamer only works in hunting grounds. A place with no monster in view that has an NPC in view, or a
+-- protection zone reached by login/death (temple), counts as town: roaming pauses there, the area is remembered
+-- (never picked as a target, never walked into) and roaming resumes as soon as a monster is in view.
+P.store.townZones = type(P.store.townZones) == "table" and P.store.townZones or {}
+local towns = P.store.townZones
+local function inTown(p)
+  local r = cfg.townRadius or 30
+  for _, z in ipairs(towns) do
+    if z.z == p.z and P.dist(z, p) <= r then
+      return true
+    end
+  end
+  return false
+end
+R.inTown = inTown
+local function addTown(p)
+  if inTown(p) then
+    return
+  end
+  table.insert(towns, { x = p.x, y = p.y, z = p.z })
+  while #towns > 20 do
+    table.remove(towns, 1)
+  end
+  P.log(string.format("Roam: town at %d,%d,%d remembered, no roaming there", p.x, p.y, p.z), "roam:town", 0)
+end
+function R.forgetTowns()
+  for i = #towns, 1, -1 do
+    towns[i] = nil
+  end
+end
+local function seeing(my)
+  local mob, npc = false, false
+  for _, c in ipairs(g_map.getSpectators(my, false)) do
+    local cp = c:getPosition()
+    if cp and cp.z == my.z then
+      if c:isMonster() then
+        mob = true
+      elseif c:isNpc() then
+        npc = true
+      end
+    end
+  end
+  return mob, npc
+end
+
 local function isBad(t, p)
-  return (bad[P.posKey(p)] or 0) >= t or (badBlock[blockKey(p)] or 0) >= t
+  return (bad[P.posKey(p)] or 0) >= t or (badBlock[blockKey(p)] or 0) >= t or inTown(p)
 end
 
 local function tryTargets(t, my, cands)
@@ -583,6 +628,36 @@ P.every("roam", 300, function(t)
   if my.z ~= R.z then
     -- after a teleport / transition continue on the new floor (the roamer never enters stairs itself: F.isUnsafe)
     R.z, R.target, R.heading, R.fight = my.z, nil, nil, nil
+  end
+
+  -- town check: after a jump (teleport, death, login) look around for townCheckMs
+  local lp = R.lastPos
+  if not lp then
+    R.arriveAt, R.login = t, true -- first tick (login / roam just switched on)
+  elseif lp.z ~= my.z or P.dist(lp, my) > 3 then
+    R.arriveAt, R.login = t, false
+  end
+  R.lastPos = P.copyPos(my)
+  local mobInView, npc = seeing(my)
+  if mobInView then
+    R.arriveAt, R.town = nil, nil
+  elseif R.arriveAt and t - R.arriveAt >= (cfg.townCheckMs or 2000) then
+    if npc or (R.login and isInPz()) then
+      R.town = true
+      addTown(my)
+    end
+    R.arriveAt = nil
+  end
+  if not mobInView and inTown(my) then
+    R.town = true
+  end
+  if R.town then
+    R.status, R.target = "town: waiting (roams again when a monster is in view)", nil
+    return
+  end
+  if R.arriveAt then
+    R.status = "looking around"
+    return
   end
   if P.hpPercent(me) < cfg.minHp then
     R.status = "low HP, waiting"

@@ -224,6 +224,8 @@ P.DEFAULT_CONFIG = {
     pzChaseMs = 15000, -- trying to reach a monster on the other side of a PZ (then give up)
     fightStuckMs = 8000, -- give up if the target's hp doesn't drop and we can't get closer (unreachable monster)
     heatHalfLifeMs = 600000,
+    townRadius = 30, -- remembered town area (no roaming inside)
+    townCheckMs = 2000, -- after a teleport/login: look this long for monsters before deciding "town"
   },
   -- Auto profile: each character learns its own spells/runes (55_book) and uses them (65_auto).
   -- Source: client spell table + "!spells" list + server info from spells cast in game
@@ -234,11 +236,12 @@ P.DEFAULT_CONFIG = {
     builtin = true, -- built-in Eldervale spell list per vocation (54_spelllist)
     askSpells = "", -- fill in to say "!spells" and read the reply (default: not needed)
     askDelayMs = 4000,
-    healLow = 50, -- below this: strongest own heal
-    healHigh = 80, -- below this: cheapest own heal
-    healRuneHp = 50, -- below this: heal rune (UH/IH)
+    -- user rule: UH/MR constantly at 99%; heal spells only under heavy damage
+    healLow = 60, -- below this: strongest own heal
+    healHigh = 60, -- below this: cheapest own heal (same as healLow = strongest only)
+    healRuneHp = 99, -- below this: heal rune (UH/IH)
     potHp = 50, -- below this: health potion
-    manaPct = 60, -- mana % below this: mana potion / mana rune
+    manaPct = 99, -- mana % below this: mana potion / mana rune
     itemGap = 1000, -- ms between two items (potion/rune)
     shield = { sorcerer = 101, druid = 101, paladin = 30 }, -- utamo vita: when hp % is below this (101 = always on)
     tauntRange = 2, -- knight: exeta if a monster is within this distance

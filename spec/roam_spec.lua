@@ -305,6 +305,36 @@ describe("Roam", function()
     W:cleanup()
   end)
 
+  -- user: after the tank teleports to town with roam on, it starts roaming the town. Roam only in hunting grounds.
+  it("teleport to town (NPC, no monster in view): does not roam there; roams again back in the hunt", function()
+    local c = config()
+    c.roam.townRadius = 10
+    local W = fake.new({ config = c })
+    rooms(W)
+    local tank = W:client("Tank", { x = 40, y = 50, z = 7 })
+    W:bootAll()
+    W:run(2000)
+    tank.ctx.Party.setCtl("roam", true)
+    W:run(3000)
+    W:creature("Banker", { x = 66, y = 50, z = 7 }, "npc")
+    local old = tank.player.pos
+    tank.player.pos = { x = 64, y = 50, z = 7 }
+    W:moved(tank.player, old)
+    W:run(1000)
+    local town = { x = 64, y = 50, z = 7 }
+    W:run(8000)
+    assert.is_true(dist(tank.player.pos, town) <= 1, "walked in town to " .. fake.pk(tank.player.pos))
+    assert.is_truthy(tank.ctx.Party.Roam.status:find("town"), tank.ctx.Party.Roam.status)
+    -- back in the hunt: a monster in view -> roams again
+    W:creature("Rat", { x = 44, y = 52, z = 7 }, "monster").hp = 1e9
+    old = tank.player.pos
+    tank.player.pos = { x = 40, y = 50, z = 7 }
+    W:moved(tank.player, old)
+    W:run(6000)
+    assert.equal("fighting", tank.ctx.Party.Roam.status)
+    W:cleanup()
+  end)
+
   it("far frontier (path longer than 60 steps): walks without waiting", function()
     local W = fake.new({ config = config() })
     for x = 19, 160 do
