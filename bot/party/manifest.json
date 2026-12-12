@@ -21,8 +21,8 @@
    "n": 3013
   },
   "party/modules/30_follow.lua": {
-   "h": 1571354495,
-   "n": 35527
+   "h": 1229907773,
+   "n": 36893
   },
   "party/modules/40_target.lua": {
    "h": 618325874,
@@ -89,5 +89,5 @@
    "n": 1511
   }
  },
- "version": "5.0.0-20dde11b"
+ "version": "5.0.0-c872aee5"
 }

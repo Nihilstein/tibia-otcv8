@@ -231,3 +231,9 @@ When a new bug arrives, search here first. Keep each entry short.
 - Cause: the "silent failure" rule (no trace in 5 tries -> off for 30 min) also applied to server-list spells. Eldervale sends no cooldown packets, mana arrives as a percent (0-100) and monster HP is very high -> even a real strike leaves no trace (hp percent / mana unchanged) -> every attack spell was turned off as "noeffect".
 - Fix: the rule only applies to words not in the list (client table / guess). Old "noeffect" entries of listed spells are re-enabled when the list loads (addSpell).
 - Test: profile_spec "a server-list spell is not turned off even if it leaves no trace...". The fake server no longer sends an event when the hp percent does not change.
+
+## Followers returning from town go to another spawn first
+- Symptom: after death the follower takes a town portal to the wrong spawn, then comes back and only then joins the party.
+- Cause: once the leader's last 20 transitions no longer hold the way in (stairs while roaming), the route plan (Dijkstra) costs walking as straight-line distance through walls -> the town portal whose arrival is closest to the leader as the crow flies wins. Also "direct walk makes no progress" stayed set after a portal, so in the right area it went back to town.
+- Fix: learned walk links (`r.next`: after arriving via r I walked to q) + the leader publishes the transition it arrived through (`state.ent`, cleared on death); unseen walk legs cost `routeUnknownCost` (200) extra. A transition resets the no-progress flag.
+- Test: town_return_spec (two town portals, with and without the leader's records).

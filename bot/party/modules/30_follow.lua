@@ -161,6 +161,12 @@ local function addRoute(x)
 end
 F.addRoute = addRoute
 F.routes = routes
+-- Known areas: r.next[q.k] = after arriving via r I walked to q (same area, no transition in between).
+-- P.store.ent = the transition I last arrived through (my current area; published as state.ent, cleared on death).
+-- The route plan trusts these; a walk leg it has never seen (straight line, ignores walls) costs routeUnknownCost
+-- extra. In game: from the temple the follower took the town portal whose arrival was closest to the leader as the
+-- crow flies (another spawn) once the leader's last 20 transitions no longer held the way in.
+F.via = P.store.ent
 
 P.on("selfMove", function(newPos, oldPos)
   pushTrail(P.myKey, newPos)
@@ -176,6 +182,7 @@ P.on("selfMove", function(newPos, oldPos)
   end
   -- floor change / teleport (death -> temple teleport is not a transition)
   if P.Revive and P.Revive.armed then
+    F.via, P.store.ent = nil, nil
     return
   end
   if F.escapePending and P.now() - F.escapePending < 1500 then
@@ -213,6 +220,13 @@ P.on("selfMove", function(newPos, oldPos)
   lastUse, lastUseWith = nil, nil
   table.insert(P.state.tr, 1, x)
   addRoute(x)
+  local k = rkey(x)
+  local prev = F.via and routeIdx[F.via]
+  if prev and prev.k ~= k then
+    prev.next = type(prev.next) == "table" and prev.next or {}
+    prev.next[k] = true
+  end
+  F.via, P.store.ent = k, k
   while #P.state.tr > 20 do -- so a follower returning from the temple after death can follow a long transition chain
     table.remove(P.state.tr)
   end
@@ -221,6 +235,8 @@ P.on("selfMove", function(newPos, oldPos)
     activeTr = nil
   end
   F.plan = nil -- replan from the new position
+  -- new area: walking to the leader may work from here (it was "no progress" only in the old area)
+  F.directBadUntil, F.farBest = nil, nil
 end)
 
 P.on("creatureMove", function(c, newPos)
@@ -252,6 +268,7 @@ P.on("beforeWrite", function(st)
   local tr = F.trails[P.myKey]
   st.trail = tr and { tr[1], tr[2], tr[3], tr[4], tr[5], tr[6], tr[7], tr[8] } or nil
   st.fs = F.status
+  st.ent = P.store.ent
 end)
 
 --------------------------------------------------------------------------
@@ -859,8 +876,9 @@ end
 -- leader; returns the first transition. Walk cost is tile distance (ignores walls); if direct walking makes no
 -- progress (same floor but separate area: town / hunting ground) the direct path is invalid for a while.
 -- An unreachable transition is excluded for 5 min.
-local function planRoute(t, my, apos)
+local function planRoute(t, my, apos, ent)
   local walkMax = cfg.routeWalkMax or 250
+  local unknown = cfg.routeUnknownCost or 200
   local bestCost, best = math.huge, nil
   if my.z == apos.z and (F.directBadUntil or 0) < t then
     bestCost = P.dist(my, apos)
@@ -886,14 +904,17 @@ local function planRoute(t, my, apos)
     end
     done[i] = true
     local r = routes[i]
-    if r.to.z == apos.z and c + P.dist(r.to, apos) < bestCost then
-      bestCost, best = c + P.dist(r.to, apos), first[i]
+    -- last leg: known only if this is the transition the leader itself arrived through
+    local last = P.dist(r.to, apos) + ((ent and r.k ~= ent) and unknown or 0)
+    if r.to.z == apos.z and c + last < bestCost then
+      bestCost, best = c + last, first[i]
     end
     for j, q in ipairs(routes) do
       if not done[j] and q.from.z == r.to.z and (q.badUntil or 0) < t then
         local d = P.dist(r.to, q.from)
-        if d <= walkMax and c + d + 1 < (cost[j] or math.huge) then
-          cost[j], first[j] = c + d + 1, first[i]
+        local w = d + ((type(r.next) == "table" and r.next[q.k]) and 0 or unknown)
+        if d <= walkMax and c + w + 1 < (cost[j] or math.huge) then
+          cost[j], first[j] = c + w + 1, first[i]
         end
       end
     end
@@ -1039,7 +1060,9 @@ P.every("follow", cfg.interval, function(t)
   end
   if far and (not sameZ or directBad) then
     if not F.plan or t - F.plan.at > 2000 then
-      F.plan = { at = t, x = planRoute(t, my, a.pos) }
+      local ps = P.peers[akey]
+      local ent = ps and ps.s and type(ps.s.ent) == "string" and ps.s.ent or nil
+      F.plan = { at = t, x = planRoute(t, my, a.pos, ent) }
     end
     local px = F.plan.x
     if px and (not x or px.id ~= x.id) then
