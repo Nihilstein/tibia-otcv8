@@ -212,6 +212,60 @@ if onModalDialog then
     end
   end)
 end
+
+-- A reward chest is used by each party member in order. A click alone is never a receipt.
+local attempt
+local function chestJob()
+  if not A.active or A.mode~="auto" then return end
+  local lead=A.data(P.leaderKey)
+  local job=lead and lead.treasure
+  if job and lead.run==A.run and job.run==A.run and job.who==P.myKey then return job end
+end
+function A.fixedChest(it)
+  return it and it.isItem and it:isItem() and it.isNotMoveable and it:isNotMoveable() and
+    it.isContainer and it:isContainer() and not (it.isLyingCorpse and it:isLyingCorpse()) and
+    not (it.isPickupable and it:isPickupable())
+end
+P.on("aiReset",function()
+  attempt,A.claiming,P.state.claim,P.state.treasure=nil,nil,nil,nil
+end)
+P.on("text",function(_,text)
+  local job=chestJob()
+  if not job or not attempt or attempt.code~=job.code or not attempt.used or now-attempt.used>4500 then return end
+  local s=clean(text)
+  if s:find("^you have found ") or s:find("^you have received your reward") or
+    s:find("^you have already received") or s:find("^you already completed this quest") then
+    P.state.claim={code=job.code,ok=true}
+    A.note("sandik",s:sub(1,60))
+  end
+end)
+P.every("ai.chest",200,function(t)
+  local job=chestJob()
+  A.claiming=false
+  if not job or A.manual or A.fighting or A.updating or not A.groupOK or A.busy or A.scan then return end
+  if P.state.claim and P.state.claim.code==job.code then return end
+  if not attempt or attempt.code~=job.code then attempt={code=job.code,at=t} end
+  A.claiming=true
+  if t-attempt.at>13000 or (attempt.used and t-attempt.used>4800) then
+    P.state.claim={code=job.code,ok=false}
+    return
+  end
+  if attempt.used then return end
+  local p=job.pos
+  local d=A.distance(P.me():getPosition(),p)
+  if d>1 then
+    if d<=8 then P.Follow.goTo(t,p,{precision=1,steps=2,longWalk=false}) end
+    return
+  end
+  local tile=g_map.getTile(p)
+  local it=tile and tile:getTopUseThing()
+  if A.fixedChest(it) and it:getId()==job.item then
+    attempt.used=t
+    A.act("Sandik kontrol")
+    g_game.use(it)
+  end
+end)
+
 local function validNPC(key)
   local c=A.screen and A.screen.npcs[key]
   return c and not c:isRemoved() and A.distance(P.me():getPosition(),c:getPosition())<=C.npcRange and c
@@ -361,6 +415,7 @@ P.every("ai.quests",250,function(t)
   if not A.active or A.mode~="auto" or not A.screen then return end
   if A.updating and not A.busy and not A.scan then return end
   if not A.readyFight then if A.busy then A.cancelConversation("Eksik takim") end;if A.scan then closeScan() end;return end
+  if A.claiming or P.state.treasure then return end
   readAdvice(t)
   if C.autoTalk then conversations(t) end
   if A.scan then
