@@ -16,7 +16,7 @@ P.on("beforeWrite",function(s)
   s.range=s.locked and A.distance(P.me():getPosition(),c:getPosition()) or nil
   s.enemyHP=s.locked and c:getHealthPercent() or nil
   s.fieldSteps=P.Follow.fieldSteps or 0
-  s.version="1.3.0"
+  s.version="1.3.1"
   s.crossed=P.Follow.crossed or 0
   s.mobs=A.screen and #A.screen.monsters or 0
   s.gap=A.maxGap

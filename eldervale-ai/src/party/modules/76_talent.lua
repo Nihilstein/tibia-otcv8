@@ -61,6 +61,7 @@ local function entry(p)
   T.origin=P.copyPos(p)
   T.zone=P.posKey(p)
   T.entryAt=now
+  T.heading,T.provisional,T.signalAt=nil,nil,nil
   T.cur,T.usedAt,T.usedKey,T.busy,T.area,T.count,T.total=nil,nil,nil,false,nil,nil,nil
   T.list,T.tries,T.startAt,T.skip={},{},{},{}
   local last=ledger[T.zone]
@@ -88,8 +89,22 @@ local function counter(text)
   if type(text)~="string" or not P.me() then return end
   local s=text:lower():gsub("[{}]",""):gsub("%s+"," ")
   local explicit=s:find("talent",1,true) or s:find("hidden point",1,true)
-  if not explicit then return end
+  if not explicit then
+    local fraction=s:match("^%s*%[?%s*(%d+%s*/%s*%d+)%s*%]?%s*$")
+    if not fraction then return end
+    if T.heading and now-T.heading<=2500 then
+      T.heading=nil
+      s="hidden talent points "..fraction
+    elseif T.entryAt and now-T.entryAt<3500 and fraction:match("^0%s*/%s*[12]$") and not T.total then
+      -- A bare entry counter can trigger a search, but never credits a reward.
+      T.provisional=fraction
+      T.untilAt=now+90000
+      A.note("talent","Aday "..fraction)
+      return
+    else return end
+  end
   if not T.zone then entry(P.me():getPosition()) end
+  if s:find("hidden talent") and not s:find("%d") and not s:find("you ") then T.heading=now end
   local part=s:match("hidden[^%.]*talent[^%.]*") or s:match("talent[^%.]*") or s
   local a,b=part:match("(%d+)%s*/%s*(%d+)")
   if not a then a,b=part:match("(%d+)%s+of%s+(%d+)") end
@@ -98,6 +113,7 @@ local function counter(text)
   local prev=T.count
   local valid=a and b and b>0 and b<=12 and a<=b and (s:find("hidden") or s:find("area") or s:find("found") or s:find("zone") or s:find("talent point"))
   if valid and (not prev or a>=prev or T.total~=b) then
+    T.provisional,T.heading=nil,nil
     T.count,T.total,T.area=a,b,a.."/"..b
     T.signalAt=now
     A.note("talent",T.area.." "..T.zone)
@@ -136,6 +152,7 @@ end)
 P.on("aiReset",function() T.busy,T.cur,T.usedAt,T.usedKey=false,nil,nil,nil end)
 function T.observe(p,text)
   if not posOk(p) or type(text)~="string" or text=="" then return end
+  if A.active and text:lower():find("hidden talent",1,true) and A.distance(p,P.me():getPosition())<=1 then counter(text) end
   if matches(text) then
     local k=P.posKey(p)
     if not T.list[k] and not done[k] then found(p,"tile");save();A.note("talent","Isaret "..k) end
@@ -153,6 +170,7 @@ function T.remaining()
   return T.total and T.count<T.total or false
 end
 function T.need()
+  if T.provisional and now<(T.untilAt or 0) then return true end
   if T.remaining() then return true end
   for _,m in ipairs(P.members) do
     local s=A.data(m.key)
@@ -162,7 +180,8 @@ function T.need()
 end
 -- share with the others
 P.on("beforeWrite", function(st)
-  st.talent={left=(T.total or 0)-(T.count or 0),area=T.area,zone=T.zone,busy=T.busy}
+  if T.provisional and now>=(T.untilAt or 0) then T.provisional=nil end
+  st.talent={candidate=T.provisional,left=(T.total or 0)-(T.count or 0),area=T.area,zone=T.zone,busy=T.busy}
   local ht = {}
   for _, v in pairs(T.list) do
     ht[#ht + 1] = v.pos
@@ -170,7 +189,7 @@ P.on("beforeWrite", function(st)
   st.ht = #ht > 0 and ht or nil
 end)
 P.on("peerState", function(_, s)
-  if type(s.ht) == "table" and (not s.talent or not T.total or s.talent.zone==T.zone) then
+  if type(s.ht) == "table" and (not s.talent or not T.total or s.talent.zone==T.zone or A.distance(s.pos,P.me():getPosition())<=6) then
     for _, p in ipairs(s.ht) do
       found(p, "party")
     end
@@ -243,7 +262,7 @@ P.every("talent", 250, function(t)
       return drop()
     end
     local tile = g_map.getTile(best.pos)
-    local thing = tile and tile:getTopUseThing()
+    local thing = tile and tile.getTopUseThing and tile:getTopUseThing()
     if thing and (not thing.isItem or thing:isItem()) and not (thing.isPickupable and thing:isPickupable()) and not (thing.isGround and thing:isGround()) then
       T.usedKey=bestKey
       T.tries[bestKey], T.usedAt = tries + 1, t

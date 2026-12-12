@@ -73,6 +73,16 @@ local function loadPlan()
     map.journey=data
   end
   data.history=data.history or {}
+  -- Migrate a successful crossing learned before history was recorded separately.
+  if data.depth==1 and not data.history[1] and data.origin then
+    for _,r in ipairs(F.routes) do
+      if r.kind=="portal" and r.enter and P.samePos(r.to,data.origin) and
+        P.samePos(data.outcomes[P.posKey(r.enter)],r.to) then
+        data.history[1]={enter=P.copyPos(r.enter),to=P.copyPos(r.to),origin=P.copyPos(edges[#edges].to)}
+        break
+      end
+    end
+  end
   if data.schema~=2 then data.ids,data.gates,data.schema={},{},2 end
   J.home,J.edges,J.data,J.ids,J.gates=q.home,edges,data,data.ids,data.gates
 end

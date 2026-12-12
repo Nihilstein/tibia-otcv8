@@ -39,7 +39,7 @@ local function line(g)
   return g.kind.." "..text
 end
 function A.report()
-  local lines={"EldervaleAI 1.3.0 | "..P.myName.." | "..A.status.." | "..os.date("%d.%m %H:%M:%S"),
+  local lines={"EldervaleAI 1.3.1 | "..P.myName.." | "..A.status.." | "..os.date("%d.%m %H:%M:%S"),
     "Mod "..A.mode.." | "..A.msg.." | "..(A.travel or P.Follow.status or "-"),
     "Gorev "..line(P.state.goal).." | Log "..(P.store.quests.last or "-"),
     "Talent "..(P.Talent and P.Talent.area or "-").." | "..(A.zoneName or "-"),
@@ -124,7 +124,7 @@ if P.isLeader and A.journey and A.journey.data then addButton("evReplay","Temple
 addButton("evReport","Kisa rapor kaydet",function() A.report();info("ai/rapor_"..P.myKey..".txt") end)
 P.on("aiStart",function() A.note("kontrol",A.mode) end)
 P.every("ai.panel",450,function(t)
-  release:setText(shorten("1.3.0  "..(P.state.update or "-"),25))
+  release:setText(shorten("1.3.1  "..(P.state.update or "-"),25))
   state:setText(A.status.."  "..(A.count or 1).."/4")
   for _,m in ipairs(P.members) do
     local s=A.data(m.key)
@@ -137,7 +137,7 @@ P.every("ai.panel",450,function(t)
   route:setText(shorten(A.busy and "NPC" or A.travel or (not P.isLeader and A.active and P.Follow.status) or "-",23))
   local e=P.state.explore
   local caption=e and (e.pause or (e.step<=e.total and ("Gecit "..e.step.."/"..e.total) or ("Kesif "..e.depth.." | Portal "..e.found)))
-  local ht=P.Talent and P.Talent.area
+  local ht=P.Talent and (P.Talent.area or (P.Talent.provisional and ("? "..P.Talent.provisional)))
   if P.state.goal and P.state.goal.kind=="interact" then caption=P.state.goal.verb.." "..P.state.goal.name end
   if ht then caption="Talent "..ht.." "..(caption or "") end
   objective:setText(shorten(caption or line(P.state.goal),23))
