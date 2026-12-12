@@ -1,5 +1,7 @@
 # Status / memory (across sessions)
 
+- EldervaleAI 1.7 now skips ordinary treasure chests, checks explicit reward or large blue chest wording, scans minimap paths beyond the viewport and temporarily excludes repeated endpoints. During expeditions it protects nearby allies instead of chasing distant spawns. A confirmed finish can lead to a known return and another labelled quest. The local survey is private.
+
 - EldervaleAI 1.6 recognizes a fixed treasure chest in an active stage, checks the actual container again at use time and records individual server confirmations. Selected Eldervale Wiki facts support gate levels, hunt names and receipt recognition. Site item numbers are distinct from client IDs.
 
 - EldervaleAI 1.5 supports continuous short paths, haste with effect confirmation and a shared team preference in auto/farm. A previously paused expedition can resume on a confirmed checkpoint or observed successor after manual reentry. Automatic releases still wait for all four in PZ.

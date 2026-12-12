@@ -16,7 +16,7 @@ P.on("beforeWrite",function(s)
   s.range=s.locked and A.distance(P.me():getPosition(),c:getPosition()) or nil
   s.enemyHP=s.locked and c:getHealthPercent() or nil
   s.fieldSteps=P.Follow.fieldSteps or 0
-  s.version="1.6.0"
+  s.version="1.7.0"
   s.crossed=P.Follow.crossed or 0
   s.mobs=A.screen and #A.screen.monsters or 0
   s.gap=A.maxGap
@@ -108,7 +108,13 @@ local function choose(t,s)
   for _,c in ipairs(s.monsters) do
     local pos,id=c:getPosition(),c:getId()
     local d=P.dist(my,pos)
-    if d<=C.attackRange and (avoid[id] or 0)<=t and (sight(my,pos) or d<=1) then
+    local pathFocus=A.pathPriority and A.pathPriority() and d>3
+    if pathFocus then
+      for _,ally in pairs(s.friends) do
+        if A.distance(ally:getPosition(),pos)<=2 then pathFocus=false;break end
+      end
+    end
+    if not pathFocus and d<=C.attackRange and (avoid[id] or 0)<=t and (sight(my,pos) or d<=1) then
       local score=40-4*d+(100-c:getHealthPercent())/8
       if id==focus then score=score+12 end
       if A.want and A.matches(c:getName(),A.want) then score=score+16 end
