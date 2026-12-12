@@ -420,6 +420,19 @@ if P.isLeader then
     n, lastAt = n + 1, t
     P.state.intent = { d = d, n = n }
   end
+  -- bot yuruyusu (gezgin / Box-Orb / donus): tus yok ama takipciler ayni sekilde yol versin
+  function F.setIntent(d)
+    if not P.DIRS[d] then
+      return
+    end
+    local t = P.now()
+    local cur = P.state.intent
+    if cur and cur.d == d and t - lastAt < 150 then
+      return
+    end
+    n, lastAt = n + 1, t
+    P.state.intent = { d = d, n = n }
+  end
   local function safe(keys)
     local ok, err = pcall(onWalkKey, keys)
     if not ok then
@@ -567,6 +580,23 @@ local function tryDoor(t, my, dest)
   return false
 end
 
+-- yol uzerindeki creature'lar sadece parti uyesi mi (canavar/yabanci oyuncu varsa dolanmak dogru)
+local function memberOnly(from, path)
+  local p = from
+  for i = 1, math.min(#path, 12) do
+    p = P.offset(p, path[i])
+    local tile = g_map.getTile(p)
+    if tile then
+      for _, c in ipairs(tile:getCreatures()) do
+        if not memberCreature(c) then
+          return false
+        end
+      end
+    end
+  end
+  return true
+end
+
 -- opts: precision (0), allowUnsafeLast (bool)
 function F.goTo(t, dest, opts)
   opts = opts or {}
@@ -601,6 +631,9 @@ function F.goTo(t, dest, opts)
       local tile = g_map.getTile(dest)
       if tile and tile:isWalkable(false) and (opts.allowUnsafeLast or not F.isUnsafe(dest)) then
         M.issuedAt, M.dest = t, P.copyPos(dest)
+        if F.setIntent then
+          F.setIntent(P.dirTo(my, dest))
+        end
         walk(P.dirTo(my, dest))
         return false
       end
@@ -610,6 +643,13 @@ function F.goTo(t, dest, opts)
   -- ignoreNonPathable YOK: yol portal/alan uzerinden gecmesin (hedef karenin kendisi serbest)
   local maxPath = opts.maxPath or cfg.maxPath -- gezgin uzak hedef: kendi siniri
   local path = findPath(my, dest, maxPath, { precision = prec })
+  -- lider (bot yuruyusu): onumu sadece takipci kapatiyorsa uzun dolambac yerine duz yol + niyet (takipciler cekilir)
+  if F.setIntent and (not path or #path > 4) then
+    local direct = findPath(my, dest, maxPath, { ignoreCreatures = true, precision = prec })
+    if direct and (not path or #path > #direct + 4) and memberOnly(my, direct) then
+      path = direct
+    end
+  end
   if not path then
     path = findPath(my, dest, maxPath, { ignoreCreatures = true, precision = math.max(prec, 1) })
   end
@@ -647,6 +687,9 @@ function F.goTo(t, dest, opts)
     path = cut
   end
   M.issuedAt, M.dest = t, P.copyPos(dest)
+  if F.setIntent then
+    F.setIntent(path[1])
+  end
   g_game.autoWalk(path, my)
   return false
 end

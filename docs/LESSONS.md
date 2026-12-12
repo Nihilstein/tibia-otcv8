@@ -213,3 +213,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep 2: CHAIN'de yol verme liderin degil capanin (ondeki uye) yon/niyetine bakiyordu -> hic kacmiyorlardi.
 - Cozum: kacacak kare yoksa ve onumdeki kare merdiven (minimap kat rengi ya da kayitli kat gecisi; portal degil) -> ona bas; inince lider gelene kadar 6 sn geri cikma (escapeHoldMs), varis karesinden cekil. Yol verme her modda liderle.
 - Test: formation_spec "AUTO/CHAIN: cikmaz koridor + merdiven...".
+
+## Gezgin acikken tank takipcilerin arasinda takiliyor
+- Belirti (oyun ekrani): GEZ acik, harita kenarinda (ustu kara bosluk) tank iki takipci arasinda, ilerlemiyor.
+- Sebep: takipcilerin yol vermesi sadece liderin YON TUSU niyetiyle calisiyordu; gezgin (bot) yururken niyet yok -> takipci onde kalir. Lider de uyeyi dolanan uzun yola sapar (koridorda etrafindan ~28 sn) ya da takilir.
+- Cozum: liderin F.goTo'su yurume emrinde niyeti yayinlar (F.setIntent, tus gibi); onu sadece parti uyesi kapatiyorsa dolambac (> duz + 4) yerine duz yol. Gezgin takilinca konsola "Gezgin takildi: ... yanimda: ..." teshis satiri.
+- Test: formation_spec "gezgin (bot yuruyusu) koridorda geri donunce...".
