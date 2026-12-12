@@ -168,11 +168,27 @@ F.routes = routes
 -- crow flies (another spawn) once the leader's last 20 transitions no longer held the way in.
 F.via = P.store.ent
 
+-- Footprints (state.crumbs, newest first, every crumbGap tiles): a follower left far behind whose long path search
+-- fails (unseen tiles / node limit) walks the leader's real path back to it.
+P.state.crumbs = P.state.crumbs or {}
+local function addCrumb(p)
+  local cr = P.state.crumbs
+  local c1 = cr[1]
+  if c1 and c1.z == p.z and P.dist(c1, p) < (cfg.crumbGap or 3) then
+    return
+  end
+  table.insert(cr, 1, { x = p.x, y = p.y, z = p.z })
+  while #cr > (cfg.crumbMax or 40) do
+    table.remove(cr)
+  end
+end
+
 P.on("selfMove", function(newPos, oldPos)
   pushTrail(P.myKey, newPos)
   if not newPos or not oldPos then
     return
   end
+  addCrumb(newPos)
   if newPos.z == oldPos.z and P.dist(newPos, oldPos) <= 1 then
     -- portal tile is not pathable: record it the moment it is stepped on (after teleport it may leave the map)
     local tile = g_map.getTile(newPos)
@@ -183,6 +199,7 @@ P.on("selfMove", function(newPos, oldPos)
   -- floor change / teleport (death -> temple teleport is not a transition)
   if P.Revive and P.Revive.armed then
     F.via, P.store.ent = nil, nil
+    P.state.crumbs = {}
     return
   end
   if F.escapePending and P.now() - F.escapePending < 1500 then
@@ -979,6 +996,33 @@ local function runTransition(t, my, x)
   end
 end
 
+-- newest footprint of the leader near me (on screen: real tile info) that I can walk to; nil if the newest one is
+-- where I stand (footprints continue elsewhere, e.g. through a portal -> transition logic)
+local function pickCrumb(t, akey, my)
+  if F.crumb and t - F.crumb.at < 500 and P.dist(my, F.crumb.pos) > 1 then
+    return F.crumb.pos
+  end
+  F.crumb = nil
+  local ps = P.peers[akey]
+  local cr = ps and ps.s and ps.s.crumbs
+  if type(cr) ~= "table" then
+    return nil
+  end
+  local range = cfg.crumbRange or 7
+  for _, c in ipairs(cr) do
+    if posOk(c) and c.z == my.z and P.dist(my, c) <= range then
+      if P.dist(my, c) <= 1 then
+        return nil
+      end
+      if findPath(my, c, cfg.maxPath, { ignoreCreatures = true, precision = 1 }) then
+        F.crumb = { at = t, pos = { x = c.x, y = c.y, z = c.z } }
+        return F.crumb.pos
+      end
+    end
+  end
+  return nil
+end
+
 --------------------------------------------------------------------------
 -- Main follow tick
 --------------------------------------------------------------------------
@@ -1057,6 +1101,16 @@ P.every("follow", cfg.interval, function(t)
   local directBad = (F.directBadUntil or 0) >= t
   if x and sameZ and not directBad and P.dist(my, x.from) >= P.dist(my, a.pos) then
     x = nil -- leader's transition is farther than walking to the leader: walk first
+  end
+  -- left behind on the same floor and not getting closer (long path search fails): the leader's footprints
+  if not x and far and sameZ and (t - (F.farAt or t) > (cfg.crumbAfterMs or 4000) or (F.crumbUntil or 0) >= t) then
+    local c = pickCrumb(t, akey, my)
+    if c then
+      F.crumbUntil = t + 10000
+      F.status = "following the leader's footprints"
+      F.goTo(t, c, { precision = 1, longWalk = false })
+      return
+    end
   end
   if far and (not sameZ or directBad) then
     if not F.plan or t - F.plan.at > 2000 then

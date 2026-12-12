@@ -55,4 +55,5 @@
 - User rule (attack/heal): strongest ready attack spell for the level is spammed (no single/area split; user will send example code for later optimization); UH below 99% hp, MR below 99% mana (lower percent first); heal spells only below 60%. Server-list spells are never turned off as "noeffect" (Eldervale: no cd packets, % mana, very high monster HP). Waiting for in-game test.
 - Roam town detection: after a teleport/login, NPC in view (or login in PZ) with no monster -> town, remembered in `P.store.townZones` (radius 30); roam waits there, resumes when a monster is in view. Waiting for in-game test.
 - Return from town: route plan uses known walk links + leader arrival transition (state.ent); no other-spawn portal from the temple. Waiting for in-game test.
+- Left-behind follower: follows the leader's footprints (state.crumbs) when the long path search fails. Waiting for in-game test.
 - Open: Farm Mode (monster death -> return; PK death -> whole party waits in the temple; design agreed, not implemented). "Problem on the way back" reported by the user: details not yet known.

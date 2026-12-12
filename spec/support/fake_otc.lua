@@ -296,6 +296,10 @@ function M.new(opts)
     -- LocalPlayer:autoWalk(dest): the client's long path search (really minimap, 127-step chunks)
     cl.longWalks = 0
     cl.player.autoWalk = function(c, dest)
+      -- W.longWalkFails: the real async search gave up (map.cpp newFindPath: 50000 nodes, > 50 unseen tiles)
+      if W.longWalkFails then
+        return false
+      end
       local dirs = bfs(c.pos, dest, 400, { ignoreCreatures = true, precision = 1 })
       if not dirs then
         return false

@@ -237,3 +237,9 @@ When a new bug arrives, search here first. Keep each entry short.
 - Cause: once the leader's last 20 transitions no longer hold the way in (stairs while roaming), the route plan (Dijkstra) costs walking as straight-line distance through walls -> the town portal whose arrival is closest to the leader as the crow flies wins. Also "direct walk makes no progress" stayed set after a portal, so in the right area it went back to town.
 - Fix: learned walk links (`r.next`: after arriving via r I walked to q) + the leader publishes the transition it arrived through (`state.ent`, cleared on death); unseen walk legs cost `routeUnknownCost` (200) extra. A transition resets the no-progress flag.
 - Test: town_return_spec (two town portals, with and without the leader's records).
+
+## A follower left behind stands AFK and never finds the group
+- Symptom: one member falls far behind (blocked / stuck), the group moves on, it stands still ("leader far, no transition").
+- Cause: off screen, walking relies on the client's long path search (LocalPlayer:autoWalk -> map.cpp newFindPath: 50000-node limit, gives up after > 50 unseen tiles); when it fails nothing moves.
+- Fix: every member publishes footprints (`state.crumbs`, every 3 tiles, last 40); a far follower that makes no progress for 4 s walks to the leader's newest footprint on screen it can path to, step by step. Footprints are cleared on death.
+- Test: lost_spec "left behind far away and the long path search fails..." (fake `W.longWalkFails`).
