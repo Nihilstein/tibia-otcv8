@@ -14,7 +14,7 @@ describe("screen icons", function()
     W:cleanup()
   end)
 
-  it("11 icons only on the leader, at the bottom edge and centered", function()
+  it("12 icons only on the leader, at the bottom edge and centered", function()
     local n = 0
     for _, w in pairs(tank.icons) do
       n = n + 1
@@ -22,7 +22,7 @@ describe("screen icons", function()
       assert.is_true(w.opts.x > 0.2 and w.opts.x < 0.8)
       assert.is_false(w.opts.switchable)
     end
-    assert.equal(11, n)
+    assert.equal(12, n)
     assert.equal(38, tank.icons.party_mode.width) -- smaller than the default (50)
     assert.equal(38, tank.icons.party_mode.height)
     assert.equal("verdana-9px", tank.icons.party_mode.font)
@@ -45,6 +45,13 @@ describe("screen icons", function()
     tank.icons.party_heal.click()
     assert.is_false(tank.ctx.Party.store.ctl.heal)
     assert.equal("#ff4040", tank.icons.party_heal.color)
+    -- auto attack: on by default (green), click -> off, click -> on
+    assert.equal("#00ff00", tank.icons.party_attack.color)
+    tank.icons.party_attack.click()
+    assert.is_false(tank.ctx.Party.store.ctl.attack)
+    assert.equal("#ff4040", tank.icons.party_attack.color)
+    tank.icons.party_attack.click()
+    assert.is_true(tank.ctx.Party.store.ctl.attack)
     tank.icons.party_mode.click()
     assert.equal("MODE\nSTACK\n[F6]", tank.icons.party_mode.label)
     assert.are.same({}, W.failures)

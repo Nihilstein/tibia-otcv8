@@ -671,6 +671,10 @@ P.every("roam", 300, function(t)
     R.status = "Box/Orb"
     return
   end
+  if P.Talent and P.Talent.busy then
+    R.status = "hidden talent"
+    return
+  end
   if P.botOn(CaveBot) then
     R.status = "CaveBot on: turn it off for Roam"
     return

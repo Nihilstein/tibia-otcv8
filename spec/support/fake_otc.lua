@@ -231,6 +231,21 @@ function M.new(opts)
       end
     end
   end
+  -- text above a map position (animated text kind "animated" / static text "static"), seen within 8 tiles
+  function W:mapText(pos, text, kind)
+    local ev = kind == "static" and "onStaticText" or "onAnimatedText"
+    local thing = {
+      getPosition = function()
+        return { x = pos.x, y = pos.y, z = pos.z }
+      end,
+    }
+    for _, cl in ipairs(self.clients) do
+      local p = cl.player.pos
+      if p.z == pos.z and dist(p, pos) <= 8 then
+        self:fire(cl, ev, thing, text)
+      end
+    end
+  end
   function W:moved(c, old)
     if c.kind == "player" then
       self:reveal(c.pos)
@@ -345,7 +360,9 @@ function M.new(opts)
       date = os.date,
       difftime = os.difftime,
     }
-    ctx.print = function() end
+    ctx.print = function(t)
+      table.insert(W.logs, name .. " PRINT " .. tostring(t))
+    end
     ctx.info = function(t)
       table.insert(W.logs, name .. " INFO " .. t)
     end
@@ -566,7 +583,26 @@ function M.new(opts)
       stop = function()
         cl.player.queue = {}
       end,
-      use = function() end,
+      -- use (right click): W.talents[pos] = reward message for each client once
+      use = function(thing)
+        local tp = thing and thing.tilePos
+        if not tp then
+          return
+        end
+        cl.uses = cl.uses or {}
+        table.insert(cl.uses, pk(tp))
+        local msg = W.talents and W.talents[pk(tp)]
+        -- W.talentMiss: the first N clicks of each client are ignored (one click is not always taken)
+        cl.talentClicks = (cl.talentClicks or 0) + 1
+        if msg and cl.talentClicks <= (W.talentMiss or 0) then
+          return
+        end
+        if msg and not (cl.talents or {})[pk(tp)] then
+          cl.talents = cl.talents or {}
+          cl.talents[pk(tp)] = true
+          W:fire(cl, "onTextMessage", 22, msg)
+        end
+      end,
       useWith = function(item, target)
         if item and item.runeId then
           cl.castRune(item.runeId, target)
@@ -615,7 +651,19 @@ function M.new(opts)
             return creatureAt(p) ~= nil
           end,
           getTopUseThing = function()
-            return nil
+            local ids = W.items[pk(p)]
+            return ids
+                and ids[1]
+                and {
+                  tilePos = { x = p.x, y = p.y, z = p.z },
+                  getId = function()
+                    return ids[1]
+                  end,
+                  getPosition = function()
+                    return { x = p.x, y = p.y, z = p.z }
+                  end,
+                }
+              or nil
           end,
           getItems = function()
             local r = {}
@@ -1041,6 +1089,8 @@ function M.new(opts)
       "onSpellCooldown",
       "onGroupSpellCooldown",
       "onMissle",
+      "onAnimatedText",
+      "onStaticText",
       "onManaChange",
       "onGameEditText",
     }) do

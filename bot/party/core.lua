@@ -207,6 +207,16 @@ P.DEFAULT_CONFIG = {
   npc = { hearRange = 4, range = 3, gapMs = 900, replyWaitMs = 2500, staggerMs = 2500, staleSec = 30, reachMs = 12000 },
   -- Box/Orb: picked up by stepping on it. Leader first (if idle and reachable), else the nearest follower (75_pickup)
   pickup = { ids = { 32612, 35575 }, radius = 8, maxPath = 30, leader = true, leaderIdleMs = 1500 },
+  -- hidden talent: "Do you see me?" above an object -> every member walks there and uses it once
+  talent = {
+    enabled = true,
+    texts = { "do you see me" },
+    range = 30,
+    useGapMs = 700,
+    maxTries = 8,
+    giveUpMs = 30000,
+    keepMin = 30,
+  },
   -- empty neck (amulet of loss used up on death) -> buy one with the server command
   aol = {
     enabled = true,
@@ -420,9 +430,11 @@ local function throttled(key, every)
   lastLog[key] = t
   return true
 end
+-- status/diagnostic lines: client terminal only (Ctrl+T), not the bot panel (user request: nothing visible there).
+-- print = corelib/util.lua print -> g_logger. Real problems still show in the panel (P.warn).
 function P.log(msg, key, every)
   if throttled(key or msg, every) then
-    info("[Party] " .. msg)
+    print("[Party] " .. msg)
   end
 end
 function P.warn(msg, key, every)
@@ -712,7 +724,8 @@ function P.countMonsters(range, center)
 end
 
 -- Main driver macro
-P.driver = macro(50, "Party Controller", function()
+-- unnamed: no on/off switch in the panel, always enabled (main.lua: "unnamed macros are enabled by default")
+P.driver = macro(50, function()
   if not P.online() then
     return
   end
@@ -728,9 +741,6 @@ P.driver = macro(50, "Party Controller", function()
     end
   end
 end)
-if storage._macros and storage._macros["Party Controller"] == nil then
-  P.driver.setOn()
-end
 
 -- when config.json changes (in-game editor or by hand) every client reloads itself
 local cfgText = g_resources.fileExists(P.configPath) and g_resources.readFileContents(P.configPath) or ""
