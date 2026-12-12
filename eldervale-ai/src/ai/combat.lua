@@ -16,7 +16,7 @@ P.on("beforeWrite",function(s)
   s.range=s.locked and A.distance(P.me():getPosition(),c:getPosition()) or nil
   s.enemyHP=s.locked and c:getHealthPercent() or nil
   s.fieldSteps=P.Follow.fieldSteps or 0
-  s.version="1.4.0"
+  s.version="1.5.0"
   s.crossed=P.Follow.crossed or 0
   s.mobs=A.screen and #A.screen.monsters or 0
   s.gap=A.maxGap
@@ -204,8 +204,48 @@ local function damage(t,c,s)
     return true
   end
 end
+-- Only cast ordinary learned haste spells. A state change proves success.
+local hasteCheck,hasteAfter,misses=nil,0,0
+local function checkHaste(t)
+  if type(hasHaste)~="function" then return nil end
+  local ok,on=pcall(hasHaste)
+  if not ok or type(on)~="boolean" then return nil end
+  P.state.hasted=on
+  if on then
+    if hasteCheck then metric("hasteConfirmed") end
+    hasteCheck,misses=nil,0
+  elseif hasteCheck and t-hasteCheck>2200 then
+    misses=misses+1
+    hasteAfter=t+(misses==1 and 8000 or (misses==2 and 25000 or 120000))
+    hasteCheck=nil
+  end
+  return on
+end
+local function haste(t,s,me,hp,mp)
+  if not A.cruise() or A.inTown or hasteCheck or t<hasteAfter or P.state.hasted~=false or hp<90 or mp<75 then return false end
+  local move=P.Follow.move
+  local walking=me:isWalking() or me:isAutoWalking() or (move.dest and t-move.issuedAt<=500)
+  if not walking or (P.isLeader and (not A.groupOK or A.maxGap>=4)) then return false end
+  if not P.isLeader then
+    local lead=A.data(P.leaderKey)
+    if not lead or lead.fighting or lead.npcBusy or lead.talentOrder or lead.useJob or lead.treasure then return false end
+  end
+  if s.danger>0 or (P.role=="druid" and #s.monsters>0) then return false end
+  for _,ally in pairs(s.friends) do if ally:getHealthPercent()<88 then return false end end
+  local word=(P.role=="sorcerer" or P.role=="druid") and "utani gran hur" or "utani hur"
+  local e=B.book[word]
+  if not e or not B.usable(e) then word="utani hur";e=B.book[word] end
+  if not e or (e.src~="list" and (e.ok or 0)<1) then return false end
+  if cast(word,t) then
+    hasteCheck,hasteAfter=t,t+4000
+    metric("hasteCasts")
+    return true
+  end
+  return false
+end
 local function fight(t)
   if (not A.active and not A.guard) or not A.ready or P.me():isDead() then return end
+  if A.quick() then P.state.hasted=checkHaste(t) else P.state.hasted=nil end
   local s=inspect()
   A.screen=s
   A.inTown=isInPz()
@@ -236,10 +276,11 @@ local function fight(t)
   if A.inTown or A.busy or not A.readyFight then return end
   if C.useManaShield and (P.role=="sorcerer" or P.role=="druid") and t-shieldAt>30000
     and mp>45 and not hasManaShield() and cast("utamo vita",t) then shieldAt=t;return end
+  if haste(t,s,me,hp,mp) then return end
   if hp<60 or (P.role=="druid" and mp<45) or (P.role=="sorcerer" and mp<30) or (P.role=="druid" and (not tank or tankHp<C.sioBelow or mp<C.minDruidMana)) then return end
   if not P.isLeader and not tank then return end
   if P.role=="druid" and tankHp<C.criticalTank then return end
   if A.readyFight then damage(t,c,s) end
 end
 P.every("ai.fight",100,fight)
-P.on("aiReset",function() focus,watch,A.focus=nil,nil,nil end)
+P.on("aiReset",function() focus,watch,A.focus,hasteCheck,P.state.hasted=nil,nil,nil,nil,nil end)

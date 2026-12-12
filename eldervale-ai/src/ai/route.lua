@@ -109,6 +109,52 @@ function A.dropRoute()
   A.note("kesif","Rota kapali")
 end
 P.on("aiReset",function() J.intent,J.peek,A.looking,J.unconfirmed=nil,nil,nil,nil end)
+-- Rebuild the current leg from observed crossings after a manual replay or a reload.
+-- Never choose another dungeon by distance or clear a reward/stop at the temple.
+local function resumeObserved(d,my)
+  if d.pause~="Temple donusu" or d.reward or d.off or A.distance(my,J.home)<24 then return false end
+  local last
+  for _,r in ipairs(F.routes) do if r.k==P.store.ent then last=r;break end end
+  if not last or last.kind~="portal" or not validPos(last.enter) or A.distance(last.to,my)>80 then return false end
+  local function matches(a,b)
+    return a and b and a.enter and b.enter and P.samePos(a.enter,b.enter) and P.samePos(a.to,b.to)
+  end
+  local count=#J.edges
+  local ix,depth=nil,nil
+  for i,r in ipairs(J.edges) do if matches(r,last) then ix,depth=i,0 end end
+  if not ix then
+    for i,r in ipairs(d.history) do if matches(r,last) then ix,depth=count,i end end
+  end
+  if not ix then
+    -- A newly observed successor needs a recorded link to a confirmed expedition checkpoint.
+    local origin
+    for _,r in ipairs(F.routes) do
+      if r.next and r.next[last.k] and A.distance(r.to,last.enter)<=95 then
+        if matches(J.edges[count],r) then origin,depth=r.to,1 end
+        for i,h in ipairs(d.history) do if matches(h,r) then origin,depth=r.to,i+1 end end
+      end
+    end
+    if not origin or depth>12 or A.distance(last.to,origin)<5 then return false end
+    for _,h in ipairs(J.edges) do if P.samePos(h.to,last.to) then return false end end
+    for _,h in ipairs(d.history) do if P.samePos(h.to,last.to) then return false end end
+    for i=#d.history,depth,-1 do d.history[i]=nil end
+    d.history[depth]={origin=P.copyPos(origin),enter=P.copyPos(last.enter),to=P.copyPos(last.to)}
+    ix=count
+  end
+  local visited,outcomes={},{}
+  local function record(r)
+    visited[P.posKey(r.to)]=true
+    outcomes[P.posKey(r.enter)]=P.copyPos(r.to)
+  end
+  for i=1,ix do record(J.edges[i]) end
+  for i=1,depth do record(d.history[i]) end
+  d.index,d.depth,d.pause,d.origin=ix+1,depth,nil,P.copyPos(last.to)
+  d.visited,d.outcomes=visited,outcomes
+  J.intent,J.chest,J.skip,J.arrived=nil,nil,{},now
+  A.dest,A.nav,A.anchor,P.state.treasure=nil,nil,P.copyPos(my),nil
+  A.note("kesif","Gecisten devam "..(ix+depth))
+  return true
+end
 P.on("aiStart",function()
   J.dormant=false
   if not expedition() then return end
@@ -116,6 +162,7 @@ P.on("aiStart",function()
   local my=P.me():getPosition()
   if A.distance(my,J.home)<=23 and isInPz() then
     if d.index>1 then waiting("Temple donusu") end
+  elseif resumeObserved(d,my) then return
   elseif A.distance(my,J.edges[#J.edges].to)<=70 and not stage() then
     d.index,d.origin=#J.edges+1,P.copyPos(J.edges[#J.edges].to)
   elseif not stage() and A.distance(my,J.edges[d.index].enter)>40 then J.dormant=true
@@ -317,14 +364,14 @@ local function explore(t,my)
     J.sent=nil
   end
   if not dest and t>=(J.searchAt or 0) then
-    J.searchAt=t+550
+    J.searchAt=t+(A.cruise() and 240 or 550)
     local p=frontier(t,my)
     if p then dest={pos=p,at=t};J.sent=dest else J.empty=t;return false end
   end
   if not dest then return not J.empty or t-J.empty>1000 end
   A.dest=nil
   A.travel="Harita "..dest.pos.x..","..dest.pos.y
-  F.goTo(t,dest.pos,{precision=0,steps=3,longWalk=false})
+  F.goTo(t,dest.pos,{precision=0,steps=A.travelSteps(3),longWalk=false})
   return true
 end
 
@@ -394,6 +441,7 @@ P.on("selfMove",function(new,old)
   if not new or not old or A.distance(new,old)<5 then return end
   if not expedition() then clearFloor();return end
   local d=J.data
+  if resumeObserved(d,new) then clearFloor();return end
   if d.pause or (new.z==old.z and P.dist(new,old)<5) then return end
   local x=P.state.tr and P.state.tr[1]
   if not x or not x.enter or not P.samePos(x.to,new) or not x.at or now-x.at>800 then return end
@@ -480,7 +528,7 @@ end
 local function advance(t,my)
   if not expedition() then return false end
   local d=J.data
-  if d.pause then A.travel=d.pause;return true end
+  if d.pause then A.travel=d.pause=="Temple donusu" and "Temple: rota bekliyor" or d.pause;return true end
   if J.chest and claim(t,my) then return true end
   if t-(J.arrived or 0)<1400 then A.travel="Takimi bekle";return true end
   local r=J.edges[d.index]
@@ -506,7 +554,7 @@ local function advance(t,my)
   end
   A.travel=(r and "Rota "..d.index.."/"..#J.edges or "Yeni portal").." "..p.x..","..p.y
   if dist>1 then
-    F.goTo(t,p,{precision=1,steps=3,longWalk=false})
+    F.goTo(t,p,{precision=1,steps=A.travelSteps(3),longWalk=false})
     J.ready=nil
   elseif dist==1 then
     J.ready=J.ready or t
@@ -605,7 +653,7 @@ local function patrol(t,my)
     drift={x=(best.x-my.x)/A.best,y=(best.y-my.y)/A.best}
   end
   A.travel="Kesif "..A.dest.x..","..A.dest.y
-  F.goTo(t,A.dest,{precision=1,longWalk=false})
+  F.goTo(t,A.dest,{precision=1,steps=A.travelSteps(P.cfg.follow.maxWalkSteps or 5),longWalk=false})
 end
 local function moveTo(t,my,p,precision,label)
   if not validPos(p) or (avoid[P.posKey(p)] or 0)>t then return false end
@@ -736,8 +784,11 @@ local function task(t,my,g)
   return true
 end
 P.on("aiReset",function() A.travel,A.want,A.nav,previous=nil,nil,nil,nil end)
-P.every("ai.route",300,function(t)
+local lastRoute=-1e9
+P.every("ai.route",100,function(t)
   if not A.active or A.mode=="assist" or not A.screen then return end
+  if not A.cruise() and t-lastRoute<300 then return end
+  lastRoute=t
   local me=P.me()
   local my=me:getPosition()
   if A.updating and not A.focus then A.travel="Surum bekleniyor";return end

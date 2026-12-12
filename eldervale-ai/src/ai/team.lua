@@ -9,6 +9,27 @@ function A.data(key)
     return p.s
   end
 end
+-- One persistent preference on the leader. Share it only within the current run.
+if P.isLeader then
+  if P.store.fastTravel==nil then P.store.fastTravel=C.fastTravel~=false end
+  P.state.fast=P.store.fastTravel==true
+end
+function A.quick()
+  if not A.active or (A.mode~="auto" and A.mode~="farm") then return false end
+  local leader=A.data(P.leaderKey)
+  return leader and leader.run==A.run and leader.fast==true or false
+end
+function A.cruise()
+  return A.quick() and A.readyFight and A.healthy and A.reserve and not A.crossFloor and
+    not A.busy and not A.manual and not A.updating and not A.scan and not A.fighting and not A.focus
+    and not A.claiming and not A.switching and not (P.Talent and P.Talent.busy)
+    and A.screen and A.screen.danger==0
+end
+function A.travelSteps(normal)
+  if not A.cruise() or not A.groupOK or #A.screen.monsters>0 then return normal end
+  local gap=A.maxGap or 0
+  return math.max(1,math.min(5,C.regroupDistance-gap))
+end
 function A.ignored(list,name)
   for _,s in ipairs(list or {}) do if P.key(s)==P.key(name) then return true end end
   return false

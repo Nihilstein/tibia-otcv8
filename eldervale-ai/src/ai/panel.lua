@@ -39,8 +39,9 @@ local function line(g)
   return g.kind.." "..text
 end
 function A.report()
-  local lines={"EldervaleAI 1.4.0 | "..P.myName.." | "..A.status.." | "..os.date("%d.%m %H:%M:%S"),
+  local lines={"EldervaleAI 1.5.0 | "..P.myName.." | "..A.status.." | "..os.date("%d.%m %H:%M:%S"),
     "Mod "..A.mode.." | "..A.msg.." | "..(A.travel or P.Follow.status or "-"),
+    "Yuruyus "..(A.quick() and "seri" or "normal").." | Haste "..(P.state.hasteConfirmed or 0).."/"..(P.state.hasteCasts or 0),
     "Gorev "..line(P.state.goal).." | Log "..(P.store.quests.last or "-"),
     "Talent "..(P.Talent and P.Talent.area or "-").." | "..(A.zoneName or "-"),
     "Gecis "..#P.Follow.routes.." | "..P.Book.summary(),
@@ -72,6 +73,14 @@ local route=label("evRoute","-","#95c9ff")
 local objective=label("evGoal","-","#ebd3a7")
 if P.isLeader then
   addButton("evAuto","F6   Otonom",function() A.begin("auto") end)
+  local speedButton
+  local function speedTitle() return P.state.fast and "Yuruyus  /  Seri" or "Yuruyus  /  Normal" end
+  speedButton=addButton("evSpeed",speedTitle(),function()
+    P.state.fast=not P.state.fast
+    P.store.fastTravel=P.state.fast
+    if speedButton and speedButton.setText then speedButton:setText(speedTitle()) end
+    A.note("yuruyus",speedTitle())
+  end)
   addButton("evFarm","F7   Farm",function() A.begin("farm") end)
   addButton("evAssist","F9   Lider bende",function() A.begin("assist") end)
   singlehotkey("F6",function() A.begin("auto") end)
@@ -82,6 +91,7 @@ local function stop() A.halt(true);A.note("kontrol","F8");A.report() end
 P.on("beforeWrite",function(s)
   s.status=A.status
   s.zone=A.zoneName
+  s.pace=A.quick() and "seri" or "normal"
   s.activity=A.active and A.mode or (A.guard and "guard" or "stop")
   s.travel=A.travel or (not P.isLeader and A.active and P.Follow.status or nil)
   s.targetName=A.focus and not A.focus:isRemoved() and A.focus:getName() or nil
@@ -203,7 +213,7 @@ if P.isLeader and A.journey and A.journey.data then addButton("evReplay","Temple
 addButton("evReport","Kisa rapor kaydet",function() A.report();info("ai/rapor_"..P.myKey..".txt") end)
 P.on("aiStart",function() A.note("kontrol",A.mode) end)
 P.every("ai.panel",450,function(t)
-  release:setText(shorten("1.4.0  "..(P.state.update or "-"),25))
+  release:setText(shorten("1.5.0  "..(P.state.update or "-"),25))
   state:setText(A.status.."  "..(A.count or 1).."/4")
   for _,m in ipairs(P.members) do
     local s=A.data(m.key)

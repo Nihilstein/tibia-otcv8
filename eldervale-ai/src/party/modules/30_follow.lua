@@ -574,6 +574,17 @@ end
 --------------------------------------------------------------------------
 local M = { dest = nil, issuedAt = 0, progPos = nil, progAt = 0, doorAt = 0, longDest = nil, longAt = -1e9 }
 F.move = M
+-- Keep multi-step paths intact between walking animations. Drop stale paths on a
+-- deviation or when the client stops making progress.
+P.on("selfMove",function(p)
+  if not M.line then return end
+  if p and P.samePos(p,M.line[1]) then
+    table.remove(M.line,1)
+    M.progress=now
+    if #M.line==0 then M.line=nil end
+  elseif not p or not P.samePos(p,M.lastPoint) then M.line=nil end
+  M.lastPoint=p and P.copyPos(p)
+end)
 
 local function stopWalking()
   local me = P.me()
@@ -581,7 +592,7 @@ local function stopWalking()
     me:stopAutoWalk()
     g_game.stop()
   end
-  M.dest = nil
+  M.dest,M.line = nil,nil
 end
 F.stop = stopWalking
 
@@ -661,7 +672,7 @@ function F.goTo(t, dest, opts)
   end
   local prec = opts.precision or 0
   if P.dist(my, dest) <= prec and (prec > 0 or P.samePos(my, dest)) then
-    M.dest = nil
+    M.dest,M.line = nil,nil
     return true
   end
 
@@ -675,15 +686,22 @@ function F.goTo(t, dest, opts)
   if walking and M.dest and P.dist(M.dest, dest) < cfg.repathMove and not stuck then
     return false
   end
-  if t - M.issuedAt < 150 then
+  local fast=P.AI.cruise()
+  if fast and M.line and M.dest and P.dist(M.dest,dest)<cfg.repathMove and t-M.progress<380 and not stuck then return false end
+  if fast and M.dest and P.samePos(M.dest,dest) and P.samePos(M.issuedFrom,my) and t-M.issuedAt<260 then
+    return false
+  end
+  if t - M.issuedAt < (fast and 100 or 150) then
     return false
   end
 
+  M.line=nil
   -- neighbour tile: single step (instant reaction)
   if P.dist(my, dest) == 1 and prec == 0 then
     if not walking then
       local tile = g_map.getTile(dest)
       if tile and tile:isWalkable(false) and (opts.allowUnsafeLast or not F.isUnsafe(dest)) then
+        M.issuedFrom=P.copyPos(my)
         M.issuedAt, M.dest = t, P.copyPos(dest)
         if F.setIntent then
           F.setIntent(P.dirTo(my, dest))
@@ -745,6 +763,7 @@ function F.goTo(t, dest, opts)
     end
     path = cut
   end
+  M.issuedFrom=P.copyPos(my)
   M.issuedAt, M.dest = t, P.copyPos(dest)
   if F.setIntent then
     F.setIntent(path[1])
@@ -753,12 +772,16 @@ function F.goTo(t, dest, opts)
   local tile = g_map.getTile(first)
   if tile and not tile:isPathable() and cfg.crossFields~=false and tile:isWalkable(false)
       and not F.isUnsafe(first) and not walking then
-    -- Some client builds re-check pathability for autoWalk. A normal step is enough here.
-    walk(path[1])
+    local retry=F.fieldTarget and P.samePos(first,F.fieldTarget) and t-F.fieldAt>=350
     F.fieldTarget=P.copyPos(first)
     F.fieldAt=t
     F.fieldSteps=(F.fieldSteps or 0)+1
-    return false
+    if not fast or #path<2 or retry then walk(path[1]);return false end
+  end
+  if fast and #path>=2 then
+    M.line,M.lastPoint,M.progress={},P.copyPos(my),t
+    local cursor=my
+    for i,dir in ipairs(path) do cursor=P.offset(cursor,dir);M.line[i]=cursor end
   end
   g_game.autoWalk(path, my)
   return false
@@ -1218,7 +1241,8 @@ P.every("follow", cfg.interval, function(t)
   local gap=P.dist(my,a.pos)
   if gap>=4 or (isInPz() and P.peers[akey] and not P.peers[akey].s.pz and gap>1) then
     F.status="YETIS "..gap
-    if t-(F.joinAt or -1e9)<230 and not P.samePos(my,a.pos) then return end
+    local quick=P.AI.cruise()
+    if t-(F.joinAt or -1e9)<(quick and 100 or 230) and not P.samePos(my,a.pos) then return end
     F.joinAt=t
     if not F.joinPos or not P.samePos(F.joinPos,my) then
       F.joinPos,F.joinProgress=P.copyPos(my),t
@@ -1253,7 +1277,7 @@ P.every("follow", cfg.interval, function(t)
         end
       end
     end
-    return F.goTo(t,target,{precision=precision,steps=4,longWalk=gap>10})
+    return F.goTo(t,target,{precision=precision,steps=quick and 6 or 4,longWalk=gap>10})
   end
   F.joinPos=nil
   local adir, intent = frontDir(akey, a)
@@ -1355,7 +1379,7 @@ P.every("follow", cfg.interval, function(t)
 
   -- never enter the front cone: if I am there go to the target at once (target is outside the cone)
   if dest and P.samePos(dest, my) and not inFrontCone(a.pos, adir, my) then
-    M.dest = nil
+    M.dest,M.line = nil,nil
     return
   end
   if far then
