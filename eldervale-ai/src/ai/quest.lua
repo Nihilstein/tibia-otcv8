@@ -396,6 +396,7 @@ if onModalDialog then
     local label=clean(title)
     if not (label:find("task") or label:find("quest") or label:find("mission")) then return end
     local line=clean(msg)
+    P.state.taskWindow={title=label:sub(1,72),text=line:sub(1,350),at=os.time()}
     if line=="" or line:find("?",1,true) then return end
     if not Q.goal or Q.goal.kind=="check" or line:find("%d+%s*/%s*%d+") then
       if not observe(line,nil,"log") then unknown(line,label) end
@@ -423,13 +424,14 @@ P.on("text",function(_,text)
   local job=chestJob()
   if not job or not attempt or attempt.code~=job.code or not attempt.used or now-attempt.used>4500 then return end
   local s=clean(text)
-  if s:find("talent point") or s:find("not enough") or s:find("cannot carry") or s:find("no room") or s:find("empty handed") then return end
-  if s:find("^you have found ") or s:find("^you have received your reward") or
+  local title=s:match("^you have completed the ([%a%d '%-]+ quest) and earned %d+ permanent talent points?[%.!]?$")
+  if (not title and s:find("talent point")) or s:find("not enough") or s:find("cannot carry") or s:find("no room") or s:find("empty handed") then return end
+  if title or s:find("^you have found ") or s:find("^you have received your reward") or
     s:find("^you have received .+ammo slot") or s:find("^you have obtained .+ammo slot") or
     s:find("^you have already completed this quest") or s:find("^you have already taken .+reward") or
     s:find("^you have already received") or s:find("^you already completed this quest") then
     A.wikiNote(s)
-    P.state.claim={code=job.code,ok=true,receipt=s:sub(1,85)}
+    P.state.claim={code=job.code,ok=true,receipt=s:sub(1,125),title=title}
     M.chestReceipts=M.chestReceipts or {}
     M.chestReceipts[P.posKey(job.pos)]={at=os.time(),item=job.item,receipt=s:sub(1,85)}
     A.note("sandik",s:sub(1,60))
@@ -489,6 +491,7 @@ P.on("talk",function(name,_,mode,text)
   if mode~=10 and mode~=51 and mode~=1 then return end
   d.reply=((d.reply or "").." "..tostring(text)):sub(1,900)
   d.replied=now
+  P.state.npcLine={name=d.name,at=os.time(),text=d.reply:sub(1,420)}
 end)
 P.on("text",function(_,text)
   if not A.active or A.mode~="auto" then return end

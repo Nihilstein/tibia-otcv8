@@ -1,5 +1,7 @@
 # Status / memory (across sessions)
 
+- EldervaleAI 1.8 recognizes the client’s confirmed blue chest and portal types, accepts server quest completion with a permanent point, remembers confirmed participants and prioritizes the local Hunting Room NPC list. Only a specific quest receipt counts, a hidden point alone never counts.
+
 - EldervaleAI 1.7 now skips ordinary treasure chests, checks explicit reward or large blue chest wording, scans minimap paths beyond the viewport and temporarily excludes repeated endpoints. During expeditions it protects nearby allies instead of chasing distant spawns. A confirmed finish can lead to a known return and another labelled quest. The local survey is private.
 
 - EldervaleAI 1.6 recognizes a fixed treasure chest in an active stage, checks the actual container again at use time and records individual server confirmations. Selected Eldervale Wiki facts support gate levels, hunt names and receipt recognition. Site item numbers are distinct from client IDs.
