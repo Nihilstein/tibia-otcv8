@@ -112,6 +112,7 @@ P.on("text", function(_, text)
 end)
 
 P.every("identify", 500, function(t)
+  if P.AI and P.AI.looking then return end
   local pd = I.pending
   if pd then
     if t - pd.at < 2000 then

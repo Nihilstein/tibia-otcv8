@@ -46,10 +46,265 @@ local function observe(t)
 end
 P.every("ai.map",600,observe)
 if not P.isLeader then return end
+-- Private goal file holds only a home and IDs of transitions the party really observed.
+-- The leader learns matching portal item IDs at confirmed crossings. No tile colour assumptions.
+---@type table
+local J={gates={},seen={},skip={},labels={},ids={},checked={},edges={},probes=0}
+A.journey=J
+local chart=configDir.."/ai/expedition.json"
+local function loadPlan()
+  if not g_resources.fileExists(chart) then return end
+  local ok,q=pcall(function() return json.decode(g_resources.readFileContents(chart)) end)
+  if not ok or type(q)~="table" or not validPos(q.home) or type(q.route)~="table" or #q.route<1 or #q.route>8 then return end
+  local edges={}
+  for i,id in ipairs(q.route) do
+    for _,r in ipairs(F.routes) do
+      if r.k==id and validPos(r.enter) and validPos(r.to) and r.kind=="portal" and
+        A.distance(r.from,r.enter)==1 and A.distance(r.enter,i==1 and q.home or edges[i-1].to)<=40 then
+        edges[i]=r;break
+      end
+    end
+    if not edges[i] then return end
+  end
+  if type(q.id)~="string" or not q.id:match("^[%w_-]+$") then return end
+  local data=map.journey
+  if not data or data.id~=q.id then
+    data={id=q.id,index=1,depth=0,ids={},gates={},visited={},outcomes={}}
+    map.journey=data
+  end
+  J.home,J.edges,J.data,J.ids,J.gates=q.home,edges,data,data.ids,data.gates
+end
+loadPlan()
+local function expedition()
+  return A.active and A.mode=="auto" and J.data and not J.dormant and not J.data.off
+end
+local function stage()
+  return J.data and J.data.index>#J.edges
+end
+local function waiting(reason)
+  J.data.pause=reason
+  J.intent=nil
+  F.stop()
+  A.note("kesif",reason)
+end
+function A.dropRoute()
+  if not J.data then return end
+  J.data.off=true
+  J.intent=nil
+  P.state.explore=nil
+  F.stop()
+  A.note("kesif","Rota kapali")
+end
+P.on("aiReset",function() J.intent,J.peek,A.looking=nil,nil,nil end)
+P.on("aiStart",function()
+  J.dormant=false
+  if not expedition() then return end
+  local d=J.data
+  local my=P.me():getPosition()
+  if A.distance(my,J.home)<=23 and isInPz() then
+    if d.index>1 then waiting("Temple donusu") end
+  elseif A.distance(my,J.edges[#J.edges].to)<=70 and not stage() then
+    d.index,d.origin=#J.edges+1,P.copyPos(J.edges[#J.edges].to)
+  elseif not stage() and A.distance(my,J.edges[d.index].enter)>40 then J.dormant=true
+  elseif stage() and A.distance(my,d.origin)>100 then J.dormant=true end
+  J.arrived=now
+end)
+local function addGate(p,id)
+  local k=P.posKey(p)
+  if not J.gates[k] then
+    local n=0
+    for _ in pairs(J.gates) do n=n+1 end
+    if n>=160 then return end
+    J.gates[k]={pos=P.copyPos(p),id=id}
+  end
+  F.markUnsafe(p)
+end
+local function label(thing,text)
+  if not expedition() or type(text)~="string" or #text>90 then return end
+  local s=text:lower()
+  if not (s:find("quest") or s:find("teleport") or s:find("portal") or s:find("temple") or s:find("return")
+    or s:find("ammo") or s:find("reward") or s:find("chest") or s:find("next stage") or s:find("exit")) then return end
+  local ok,p=pcall(function() return thing:getPosition() end)
+  if not ok or not validPos(p) or A.distance(P.me():getPosition(),p)>9 then return end
+  local k=P.posKey(p)
+  J.labels[k]=s:sub(1,50)
+  A.note("isaret",k.." "..J.labels[k])
+end
+if onAnimatedText then onAnimatedText(label) end
+if onStaticText then onStaticText(label) end
+local function idOf(item)
+  if item and item.getId then return tostring(item:getId()) end
+end
+local function remember(id,p)
+  if not J.ids[id] then
+    J.ids[id]=true
+    A.note("portal","Tanimlandi #"..id)
+  end
+  addGate(p,id)
+end
+P.on("text",function(_,text)
+  local b=J.peek
+  if not b or not expedition() or now-b.at>1800 or type(text)~="string" or not text:find("^You see ") then return end
+  J.peek,A.looking=nil,nil
+  local s=text:lower()
+  if s:find("teleport") or s:find("portal") or s:find("magic forcefield") or s:find("magic force field") then
+    remember(b.id,b.p)
+  end
+  if b.known then A.note("gecit",b.id.." "..s:sub(1,45)) end
+end)
+local function probe(t,p,item,known)
+  local id=idOf(item)
+  if not id or J.ids[id] or J.checked[id] or A.looking or not g_game.look or A.manual or A.busy or A.focus or
+      (P.Identify and P.Identify.pending) or t<(J.lookAt or 0) or (not known and J.probes>=24) then return end
+  J.lookAt=t+1750
+  J.checked[id]=true
+  if not known then J.probes=J.probes+1 end
+  J.peek={id=id,p=P.copyPos(p),at=t,known=known}
+  A.looking=true
+  pcall(g_game.look,item)
+end
+local function survey(t)
+  if J.peek and t-J.peek.at>1900 then J.peek,A.looking=nil,nil end
+  if not expedition() or not A.readyFight or A.updating or J.data.pause then return end
+  local my=P.me():getPosition()
+  local candidates={}
+  local known={}
+  for _,r in ipairs(F.routes) do
+    if r.enter and r.kind=="portal" and A.distance(my,r.enter)<=8 and A.distance(r.to,r.enter)>10 then
+      known[P.posKey(r.enter)]=true
+    end
+  end
+  for y=-5,5 do
+    for x=-7,7 do
+      local p={x=my.x+x,y=my.y+y,z=my.z}
+      local tile=g_map.getTile(p)
+      if tile and tile:isWalkable(true) and not tile:isPathable() then
+        local k=P.posKey(p)
+        local items=tile:getItems() or {}
+        for _,it in ipairs(items) do
+          local id=idOf(it)
+          if id then
+            if known[k] then
+              if #items==1 then remember(id,p) else addGate(p,id) end
+              probe(t,p,it,true)
+            elseif J.ids[id] then addGate(p,id)
+            elseif stage() then candidates[#candidates+1]={p=p,item=it} end
+          end
+        end
+      end
+    end
+  end
+  for _,c in ipairs(candidates) do probe(t,c.p,c.item,false) end
+end
+P.every("ai.survey",450,survey)
+P.on("selfMove",function(new,old)
+  if not expedition() or not new or not old or A.distance(new,old)<=1 then return end
+  local d=J.data
+  if d.pause or (new.z==old.z and P.dist(new,old)<5) then return end
+  local x=P.state.tr and P.state.tr[1]
+  if not x or not x.enter or not P.samePos(x.to,new) or not x.at or now-x.at>800 then return end
+  local k=P.posKey(x.enter)
+  d.outcomes[k]=P.copyPos(new)
+  J.intent,A.dest,A.nav=nil,nil,nil
+  J.arrived=now
+  local r=J.edges[d.index]
+  if A.distance(new,J.home)<12 then waiting("Temple donusu");return end
+  if r then
+    if A.distance(r.to,new)>4 then waiting("Farkli cikis");return end
+    d.index=d.index+1
+  else
+    if d.visited[P.posKey(new)] then waiting("Tekrar gecis");return end
+    d.depth=d.depth+1
+    if d.depth>12 then waiting("Rota siniri");return end
+  end
+  d.origin=P.copyPos(new)
+  d.visited[P.posKey(new)]=true
+  A.anchor=P.copyPos(new)
+  A.note("gecis",k.." -> "..P.posKey(new))
+end)
+local function candidate(my)
+  local d=J.data
+  local best,rank,ambiguous=nil,-1,false
+  for k,g in pairs(J.gates) do
+    local p=g.pos
+    local dist=A.distance(my,p)
+    local title=J.labels[k] or ""
+    local back=title:find("temple") or title:find("exit") or title:find("return") or title:find("back") or title:find("arena")
+    for _,r in ipairs(F.routes) do
+      if r.enter and P.samePos(r.enter,p) and (A.distance(r.to,J.home)<24 or d.visited[P.posKey(r.to)]) then back=true end
+    end
+    local forward=title:find("next stage") or title:find("ammo") or title:find("reward")
+    if not back and not d.outcomes[k] and not J.skip[k] and A.distance(p,d.origin)>4 and dist<=14 and
+       (dist<=1 or F.path(my,p,34,{precision=1,ignoreCreatures=true})) then
+      local score=forward and 2 or 1
+      if score>rank then best,rank,ambiguous=p,score,false elseif score==rank then ambiguous=true end
+    end
+  end
+  if not ambiguous then return best end
+  return nil,true
+end
+local function advance(t,my)
+  if not expedition() then return false end
+  local d=J.data
+  if d.pause then A.travel=d.pause;return true end
+  if t-(J.arrived or 0)<1400 then A.travel="Takimi bekle";return true end
+  local r=J.edges[d.index]
+  local p=r and r.enter
+  if not r then
+    local ambiguous
+    if J.intent then p=J.intent.pos else p,ambiguous=candidate(my) end
+    if ambiguous then A.travel="Gecit belirsiz";return true end
+    if not p then return false end
+  end
+  local dist=A.distance(my,p)
+  if dist>45 then waiting("Gecit uzakta");return true end
+  local k=P.posKey(p)
+  local nav=J.intent
+  if not nav or nav.id~=k then
+    nav={id=k,pos=P.copyPos(p),best=999,at=t}
+    J.intent=nav
+  end
+  if dist<nav.best then nav.best,nav.at=dist,t end
+  if t-nav.at>13000 then
+    if r then waiting("Gecit kapali") else J.skip[k]=true;J.intent=nil;A.note("engel",k) end
+    return true
+  end
+  A.travel=(r and "Rota "..d.index.."/"..#J.edges or "Yeni portal").." "..p.x..","..p.y
+  if dist>1 then
+    F.goTo(t,p,{precision=1,steps=3,longWalk=false})
+    J.ready=nil
+  elseif dist==1 then
+    J.ready=J.ready or t
+    if not A.near or A.maxGap>4 or t-J.ready<750 then return true end
+    if t-(J.lastWalk or 0)>1200 and not P.me():isWalking() then
+      local tile=g_map.getTile(p)
+      if tile and tile:isWalkable(true) and not tile:isPathable() then
+        local items=tile:getItems() or {}
+        if r and #items==1 and idOf(items[1]) then remember(idOf(items[1]),p) end
+        J.lastWalk=t
+        walk(P.dirTo(my,p))
+      end
+    end
+  end
+  return true
+end
+P.on("beforeWrite",function(s)
+  if not expedition() then s.explore=nil;return end
+  local d=J.data
+  local n,ids,localGates=0,{},{}
+  for id in pairs(J.ids) do ids[#ids+1]=id end
+  for k,g in pairs(J.gates) do
+    n=n+1
+    if A.distance(P.me():getPosition(),g.pos)<=15 and #localGates<12 then localGates[#localGates+1]=k end
+  end
+  s.explore={step=d.index,total=#J.edges,depth=d.depth,where=d.origin,found=n,ids=table.concat(ids,","),
+    nearby=table.concat(localGates," "),pause=d.pause,gate=J.intent and J.intent.id}
+end)
+
 local avoid,drift={},nil
 local function patrol(t,my)
   for k,v in pairs(avoid) do if v<t then avoid[k]=nil end end
-  if isInPz() then
+  if isInPz() and not (expedition() and stage()) then
     -- At a hunting portal the destination may be protected. Walk out towards visible prey.
     local nearest,best=nil,999
     for _,c in ipairs(A.screen.monsters) do
@@ -99,6 +354,10 @@ local function patrol(t,my)
             local age=math.min(100,math.max(0,os.time()-cell.at))
             local heading=drift and ((p.x-my.x)*drift.x+(p.y-my.y)*drift.y)/d or 0
             local value=d+cell.reward*3+6/math.sqrt(1+cell.n)+age*0.13+heading*2
+            if expedition() and stage() then
+              local origin=J.data.origin
+              value=d+age*0.23+heading*2+18/math.sqrt(1+cell.n)+0.45*(P.dist(origin,p)-P.dist(origin,my))
+            end
             if value>score then score,best=value,p end
           end
         end
@@ -234,6 +493,7 @@ P.every("ai.route",300,function(t)
     return
   end
   if A.fighting then return end
+  if advance(t,my) then A.dest=nil;return end
   if not A.inTown then
     for _,c in ipairs(A.screen.monsters) do
       if A.mobs(c) and A.distance(my,c:getPosition())<=8 and A.distance(my,c:getPosition())>1 and
@@ -247,6 +507,6 @@ P.every("ai.route",300,function(t)
       end
     end
   end
-  if task(t,my,g) then A.dest=nil;return end
+  if (not expedition() or g) and task(t,my,g) then A.dest=nil;return end
   patrol(t,my)
 end)

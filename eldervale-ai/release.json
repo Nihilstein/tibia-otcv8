@@ -1,24 +1,24 @@
 {
   "files": {
-    "ai/combat.lua": "c12ebc719d45594da68084e7ab6b3563b2b2a9eb831ce20171bb12c5949d12a7",
+    "ai/combat.lua": "c8ee12a255c807308e3cb06c3e5e35b38d4947abe4e96faab185538c234df8ff",
     "ai/hash.lua": "b1eaf6b7897c6f9ffb3090ba7ced7935981d98f7f4cbf7e4f23012dfceb30fe1",
     "ai/learn.lua": "5cf35179a36984c1cbf5f1314e7d55ffcf5fc3a382e914b4d59ec541fcd5dd70",
-    "ai/panel.lua": "33127b4d76fc20a82db5b0c001d78ebd1052eef94fe9be87da7f80f963e3594d",
-    "ai/quest.lua": "9dd42eec5f8013f56de642400ba1f6651fb7f58cbb5a202b32e2e63ff5fb5286",
-    "ai/route.lua": "f0c8d6510f8188f4a1a24382dabd18722115349f0c22279c99e8ca946785d0fa",
+    "ai/panel.lua": "9ab89b9ae9f7e1ea300b4e20c6c53880c596539943e0d96aff4c0907aa04112b",
+    "ai/quest.lua": "b537453bb80b1d1ceeb16518779bccc50fc05326b2bbdd024bf0b4be09da48e6",
+    "ai/route.lua": "de2feee8295911843562e88c884089c5aee673920596b2a71f8dd179d3ae1b1c",
     "ai/team.lua": "e5634f3562860c726a9c7a8e67404af614527b9062e48d768cc2db0597982627",
-    "ai/update.lua": "5fcfa434b43ffc6b682aed695a5c935634f3257b9594e6f871e87cc9b0a21957",
+    "ai/update.lua": "40c1ff682369b239f5f9af83e909b4d1462287b7520ac933ff749bccd65e2ea4",
     "party/core.lua": "a3a0f1847d9bc08d4d1a5ba16379f052e0bd55c022a2fedee926517185365d71",
     "party/modules/10_sync.lua": "34e5e311018be70a12223bbbcd0bf11f3528980b105b31caa5e2b75b934abecc",
     "party/modules/20_party.lua": "e68d53376228ebaf24f42c89a3aec431bd68e04fd7861c0e076b651f9d97a053",
     "party/modules/30_follow.lua": "7dd8073f173c7375cd066ee8020ad49f01c8f297a14a5a8ba914c145d1770929",
     "party/modules/54_spelllist.lua": "e76bfce3ae9e5e3dfed8bca6525ced34e40a102ece0fad4616ae8fd411a83153",
     "party/modules/55_book.lua": "bfb95d4ff00d08f66874da1b752fd634a9310a5c85ec7e2a2264fc4bc643d9a7",
-    "party/modules/56_identify.lua": "444928ebe0606d5d969234804e57d867bc3a18d9e4e390f54901e2630867ecef",
+    "party/modules/56_identify.lua": "ea1a6d7dcea3d22ccf629103aec5aff1c3bdabdc7eef4d0e8eae7d012eacb251",
     "party/modules/57_bags.lua": "357c71376ba5132a25cb34a9e2a70c831018b772da81d7e02c2efa69a48cf89d",
     "party/modules/75_pickup.lua": "4efd67c134dd642dee00aae5fba7cec4cd16cbefcd79e256b16594a5c4426a31",
     "party/modules/76_talent.lua": "9c0a3e9a2247d7773efa6bcb4b6c43a03375d0639619338e11a9ac0268fb8a0e",
-    "start.lua": "c6072370982bff6dbb116d9be28708e2683442756ff60c9329541aa5472316c2"
+    "start.lua": "4a1d3b6aa9191b53b231babd1f8ba2fa4a4a145cae9c9dcae4ef634ae0d00b76"
   },
-  "serial": 2026121202
+  "serial": 2026121203
 }

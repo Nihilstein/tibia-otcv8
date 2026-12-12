@@ -181,6 +181,7 @@ local function damage(t,c,s)
   local d=A.distance(me:getPosition(),c:getPosition())
   if d>C.attackRange or (d>1 and not sight(me:getPosition(),c:getPosition())) then return end
   local pick,score=nil,-1e6
+  local bestWord=""
   for _,e in pairs(B.book) do
     if not e.rune and e.src=="list" and e.grp==1 and not B.notAttack(e.w) and ready(e,t)
       and (e.w:find("^exori") or e.w:find("^exevo") or e.w:find("^utori")) and e.kind~="line" then
@@ -190,7 +191,7 @@ local function damage(t,c,s)
       if area and e.radius then range=math.min(range,e.radius) end
       if d<=range and (not area or (C.allowArea and not s.other)) then
         local v=(e.lvl or 0)+math.min(20,(e.ok or 0)*2)+(area and #s.monsters>=2 and 24 or 0)
-        if v>score or (v==score and e.w<pick.w) then pick,score=e,v end
+        if v>score or (v==score and e.w<bestWord) then pick,score,bestWord=e,v,e.w end
       end
     end
   end

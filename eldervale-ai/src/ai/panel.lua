@@ -39,7 +39,7 @@ local function line(g)
   return g.kind.." "..text
 end
 function A.report()
-  local lines={"EldervaleAI 1.1.1 | "..P.myName.." | "..A.status.." | "..os.date("%d.%m %H:%M:%S"),
+  local lines={"EldervaleAI 1.2.0 | "..P.myName.." | "..A.status.." | "..os.date("%d.%m %H:%M:%S"),
     "Mod "..A.mode.." | "..A.msg.." | "..(A.travel or P.Follow.status or "-"),
     "Gorev "..line(P.state.goal).." | Log "..(P.store.quests.last or "-"),
     "Gecis "..#P.Follow.routes.." | "..P.Book.summary(),
@@ -113,6 +113,7 @@ addButton("evLog","Gorevleri tara",function()
   if A.active and A.mode=="auto" and not A.fighting then A.scanLog() else warn("Otonom modda, savas disinda tara.") end
 end)
 addButton("evClear","Hedefi unut",function()
+  if A.dropRoute then A.dropRoute() end
   A.cancelLookup()
   P.store.quests.goal,P.state.goal,P.store.quests.origin=nil,nil,nil
   A.note("kontrol","Gorev hedefi temizlendi")
@@ -120,7 +121,7 @@ end)
 addButton("evReport","Kisa rapor kaydet",function() A.report();info("ai/rapor_"..P.myKey..".txt") end)
 P.on("aiStart",function() A.note("kontrol",A.mode) end)
 P.every("ai.panel",450,function(t)
-  release:setText(shorten("1.1.1  "..(P.state.update or "-"),25))
+  release:setText(shorten("1.2.0  "..(P.state.update or "-"),25))
   state:setText(A.status.."  "..(A.count or 1).."/4")
   for _,m in ipairs(P.members) do
     local s=A.data(m.key)
@@ -131,6 +132,8 @@ P.every("ai.panel",450,function(t)
   end
   live:setText(shorten((A.active or A.guard) and A.msg or "Hazir",23))
   route:setText(shorten(A.busy and "NPC" or A.travel or (not P.isLeader and A.active and P.Follow.status) or "-",23))
-  objective:setText(shorten(line(P.state.goal),23))
+  local e=P.state.explore
+  local caption=e and (e.pause or (e.step<=e.total and ("Gecit "..e.step.."/"..e.total) or ("Kesif "..e.depth.." | Portal "..e.found)))
+  objective:setText(shorten(caption or line(P.state.goal),23))
   if A.changed and t-(A.reportAt or -1e9)>15000 then A.reportAt=t;A.report() end
 end)

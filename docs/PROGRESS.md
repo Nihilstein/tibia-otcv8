@@ -1,5 +1,7 @@
 # Status / memory (across sessions)
 
+- EldervaleAI 1.2 adds leader-led travel along previously observed private edges, portal ID discovery, return-loop protection and waiting for all four after a transition. Local expedition files and observations are excluded from the public release.
+
 ## User preferences
 - Turkish, short, low token use. Result at most 3 points.
 - One main character (leader, usually knight/tank) is played by hand; the other 3 characters (druid heal, paladin + sorcerer buff/damage) are automatic.

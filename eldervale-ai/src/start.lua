@@ -1,4 +1,4 @@
--- EldervaleAI. A separate game_bot profile, no vBot loader or network updater.
+-- EldervaleAI. A separate game_bot profile, with a versioned GitHub updater.
 Party = {dir=configDir.."/party"}
 InventorySlotBack = InventorySlotBack or SlotBack or 3
 dofile("party/core.lua")

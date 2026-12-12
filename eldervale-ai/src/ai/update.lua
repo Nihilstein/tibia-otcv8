@@ -41,6 +41,7 @@ local bootAt=now
 local reloadStarted=false
 P.state.build=serial
 P.state.update="yerel"
+---@type {stage:string,started:number,files:table<string,string>,index:integer,meta?:table,raw?:string}|nil
 local job=nil
 local nextCheck=now+7000
 local function report(s)

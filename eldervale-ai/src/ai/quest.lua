@@ -330,7 +330,9 @@ function A.openConversation(name,pos)
 end
 local function conversations(t)
   local lead=A.data(P.leaderKey)
-  local job=lead and lead.run==A.run and lead.job
+  ---@type table|nil
+  local job
+  if lead and lead.run==A.run then job=lead.job end
   if not job then A.dialog,A.busy,A.holdFollow=nil,false,false;return end
   if not A.readyFight or not A.healthy or A.fighting or A.manual then return A.cancelConversation("NPC mola") end
   if A.scan then closeScan() end
