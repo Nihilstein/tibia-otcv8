@@ -249,6 +249,17 @@ describe("Auto rotation", function()
       table.sort(list)
       assert.is_true(n == 1 and top >= 20, cl.name .. ": " .. table.concat(list, ", "))
     end
+    -- "utori ..." (damage over time) is not an attack spell: never cast, also when it is the only one
+    for w, e in pairs(tank.ctx.Party.Book.book) do
+      if not w:find("^utori") and not e.rune then
+        e.off, e.offAt = "unlearned", os.time()
+      end
+    end
+    local before = #tank.said
+    W:run(10000)
+    for i = before + 1, #tank.said do
+      assert.is_nil(tank.said[i].text:lower():find("^utori"), tank.said[i].text)
+    end
     assert.are.same({}, W.failures)
   end)
 

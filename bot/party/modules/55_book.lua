@@ -113,9 +113,11 @@ end
 B.norm = norm
 
 -- non-attack spells (never cast by auto attack even if they look like group 1):
--- party spells (utori/utura mas sio), Wild Growth / field creation (exevo grav), food/arrows (exevo pan/con)
+-- party spells (utori/utura mas sio), Wild Growth / field creation (exevo grav), food/arrows (exevo pan/con),
+-- damage-over-time curses (utori kor/vis/flam/pox/san/mort: user rule "utori kor is not an attack spell")
 local function notAttack(w)
   return w:find("sio") ~= nil
+    or w:find("^utori") ~= nil
     or w:find("^exevo grav") ~= nil
     or w:find("^exevo pan") ~= nil
     or w:find("^exevo con") ~= nil

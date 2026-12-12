@@ -273,3 +273,9 @@ When a new bug arrives, search here first. Keep each entry short.
 - Fix: nothing in a protection zone; the leader is only walked while the roamer is on (with roam off it just right-clicks a talent it stands next to); followers only go for talents within `talent.leash` (12) tiles of the leader on its floor, otherwise following comes first.
 - Rule: a new module that walks must never move the hand-played leader unless roam is on, and must give way to following.
 - Test: talent_spec "protection zone...", "the leader leaves through a portal while the followers are at a talent...", and the leader assertions in "text above an object".
+
+## Followers do not cross fire/poison/energy fields
+- Symptom: a field lies in a narrow passage (bridge); the followers stand in front of it while the leader is on the other side.
+- Cause: fields are "not pathable" like portals; the path search and `F.isUnsafe` refused every not-pathable tile.
+- Fix: `F.isField` (8.6 field item ids + `follow.fieldIds`, and learned: a tile a player walked onto and off again with normal steps) is safe; `F.path` first searches without fields, and when there is no way (or only a detour longer than `follow.fieldDetour` 6) through them - never through another not-pathable tile (possible portal). Off: `follow.walkFields = false`.
+- Test: field_spec (known id, learned custom id, unknown tile not entered).

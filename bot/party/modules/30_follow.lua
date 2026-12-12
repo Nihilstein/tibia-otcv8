@@ -64,6 +64,55 @@ function F.unsafeByColor(pos, color)
   return type(color) == "number" and color >= cfg.floorChangeMinimapColor and color <= cfg.floorChangeMinimapColor + 3
 end
 
+-- Fields (fire/poison/energy) are "not pathable" like portals, but only cost some hp: walk through them.
+-- Known by item id (8.6 ids; more: follow.fieldIds) or learned: a tile a player walked onto and off again with
+-- normal steps is no portal.
+local FIELD = {}
+for _, r in ipairs({ { 1487, 1496 }, { 1500, 1508 }, { 2118, 2127 }, { 2131, 2137 } }) do
+  for id = r[1], r[2] do
+    FIELD[id] = true
+  end
+end
+for _, id in ipairs(cfg.fieldIds or {}) do
+  FIELD[tonumber(id) or -1] = true
+end
+local stepped, steppedN = {}, 0
+local walkedOn = {} -- creature id -> { k = tile it stepped onto }
+local function noteStep(id, newPos, oldPos)
+  if not newPos or not oldPos or newPos.z ~= oldPos.z or P.dist(newPos, oldPos) ~= 1 then
+    walkedOn[id] = nil -- a jump (teleport/stairs)
+    return
+  end
+  local ok = P.posKey(oldPos)
+  local ls = walkedOn[id]
+  if ls and ls.k == ok and not stepped[ok] then
+    if steppedN > 2000 then
+      stepped, steppedN = {}, 0
+    end
+    stepped[ok], steppedN = true, steppedN + 1
+  end
+  walkedOn[id] = { k = P.posKey(newPos) }
+end
+function F.isField(pos)
+  if cfg.walkFields == false then
+    return false
+  end
+  if stepped[P.posKey(pos)] then
+    return true
+  end
+  local tile = g_map.getTile(pos)
+  if not tile then
+    return false
+  end
+  local found = false
+  for _, it in ipairs(tile:getItems() or {}) do
+    if FIELD[it:getId()] then
+      found = true
+    end
+  end
+  return found
+end
+
 -- itemOk: skip the "not pathable" check (a Box/Orb tile is not pathable but can be stepped on)
 function F.isUnsafe(pos, itemOk)
   if unsafe[P.posKey(pos)] then
@@ -82,9 +131,44 @@ function F.isUnsafe(pos, itemOk)
   if itemOk then
     return false
   end
-  -- portal/forcefield/field: no minimap color but not "pathable"
+  -- portal/forcefield: no minimap color but not "pathable" (a field is not pathable either, but safe)
   local tile = g_map.getTile(pos)
-  return tile ~= nil and not tile:isPathable()
+  return tile ~= nil and not tile:isPathable() and not F.isField(pos)
+end
+
+-- path search: without "not pathable" tiles first; none (or a long way round) -> through fields. A path that
+-- would cross any other not-pathable tile (possible portal) is not taken.
+function F.path(my, dest, maxPath, params)
+  local path = findPath(my, dest, maxPath, params)
+  if cfg.walkFields == false or (path and #path <= P.dist(my, dest) + (cfg.fieldDetour or 6)) then
+    return path
+  end
+  -- the second search is only worth it when a field is in view; "no way through" is remembered for a moment
+  local t = P.now()
+  local ck = P.posKey(my) .. ">" .. P.posKey(dest)
+  if F.noField and F.noField.k == ck and t - F.noField.at < (cfg.fieldRetryMs or 1000) then
+    return path
+  end
+  local p2 = {}
+  for k, v in pairs(params or {}) do
+    p2[k] = v
+  end
+  p2.ignoreNonPathable = true
+  local through = findPath(my, dest, maxPath, p2)
+  if not through then
+    F.noField = { k = ck, at = t }
+  end
+  if not through or (path and #path <= #through + (cfg.fieldDetour or 6)) then
+    return path
+  end
+  local p = my
+  for i, d in ipairs(through) do
+    p = P.offset(p, d)
+    if i < #through and F.isUnsafe(p) then
+      return path
+    end
+  end
+  return through
 end
 
 local lastUse, lastUseWith
@@ -185,6 +269,7 @@ end
 
 P.on("selfMove", function(newPos, oldPos)
   pushTrail(P.myKey, newPos)
+  noteStep("me", newPos, oldPos)
   if not newPos or not oldPos then
     return
   end
@@ -256,10 +341,11 @@ P.on("selfMove", function(newPos, oldPos)
   F.directBadUntil, F.farBest = nil, nil
 end)
 
-P.on("creatureMove", function(c, newPos)
+P.on("creatureMove", function(c, newPos, oldPos)
   if not c or not c:isPlayer() or not newPos then
     return
   end
+  noteStep(c:getId(), newPos, oldPos)
   local key = P.key(c:getName())
   if P.byKey[key] and key ~= P.myKey then
     pushTrail(key, newPos)
@@ -675,18 +761,18 @@ function F.goTo(t, dest, opts)
     end
   end
 
-  -- NO ignoreNonPathable: the path must not cross a portal/field (the target tile itself is allowed)
+  -- the path must not cross a portal (the target tile itself is allowed); fields are walked through (F.path)
   local maxPath = opts.maxPath or cfg.maxPath -- roamer far target: its own limit
-  local path = findPath(my, dest, maxPath, { precision = prec })
+  local path = F.path(my, dest, maxPath, { precision = prec })
   -- leader (bot walking): if only followers block the way, direct path + intent instead of a long detour (they move aside)
   if F.setIntent and (not path or #path > 4) then
-    local direct = findPath(my, dest, maxPath, { ignoreCreatures = true, precision = prec })
+    local direct = F.path(my, dest, maxPath, { ignoreCreatures = true, precision = prec })
     if direct and (not path or #path > #direct + 4) and memberOnly(my, direct) then
       path = direct
     end
   end
   if not path then
-    path = findPath(my, dest, maxPath, { ignoreCreatures = true, precision = math.max(prec, 1) })
+    path = F.path(my, dest, maxPath, { ignoreCreatures = true, precision = math.max(prec, 1) })
   end
   if not path then
     if tryDoor(t, my, dest) then
@@ -1014,7 +1100,7 @@ local function pickCrumb(t, akey, my)
       if P.dist(my, c) <= 1 then
         return nil
       end
-      if findPath(my, c, cfg.maxPath, { ignoreCreatures = true, precision = 1 }) then
+      if F.path(my, c, cfg.maxPath, { ignoreCreatures = true, precision = 1 }) then
         F.crumb = { at = t, pos = { x = c.x, y = c.y, z = c.z } }
         return F.crumb.pos
       end
@@ -1161,7 +1247,7 @@ P.every("follow", cfg.interval, function(t)
   end
   if x and not far and not (activeTr and activeTr.id == x.id) then
     -- walk if the walking path is not much longer than via the portal; otherwise do what the leader did (portal)
-    local path = findPath(my, a.pos, cfg.maxPath, { ignoreCreatures = true, precision = 1 })
+    local path = F.path(my, a.pos, cfg.maxPath, { ignoreCreatures = true, precision = 1 })
     local via = P.dist(my, x.from) + 1 + P.dist(x.to, a.pos)
     if path and #path <= via + 4 then
       x = nil
