@@ -557,7 +557,7 @@ P.on("text", function(_, text)
       elseif f[2] == "ml" then
         e.off, e.offMl = "ml", me:getMagicLevel()
       elseif f[2] == "mana" then
-        e.needMana = me:getMana() + 1
+        e.needMana, e.needManaAt = me:getMana() + 1, P.now()
       elseif f[2] == "none" and c.key:find("^#") then
         e.noneUntil, e.have = P.now() + 120000, false
         -- the server may refuse hotkey use (closed bag): 57_bags opens the bag again and keeps it open;

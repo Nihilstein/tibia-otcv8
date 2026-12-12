@@ -203,6 +203,55 @@ describe("Auto rotation", function()
     assert.are.same({}, W.failures)
   end)
 
+  -- in game: knight exori gran / utori kor instead of exori fury, mage exevo gran mas flam instead of exevo surge.
+  -- 8.6 server: ONE exhaustion shared by all attack spells (here 4 s), no cooldown packets -> each "exhausted" was
+  -- booked as that spell's own cooldown and the bot walked down the list. Rule: only the strongest is ever said.
+  it("shared 4 s exhaustion, 4 vocations at level 150: each one says only its strongest attack spell", function()
+    world()
+    W.cdPackets = false
+    local all = { tank, druid, pala, mage }
+    local id = 700
+    local db = {}
+    for k, v in pairs(SPELLS) do
+      db[k] = v
+    end
+    W.spellDb = db
+    for _, cl in ipairs(all) do
+      cl.player.level = 150
+      cl.ctx.Party.Book.loadBuiltin()
+      for w in pairs(cl.ctx.Party.Book.book) do
+        if not db[w] and (w:find("^exori") or w:find("^exevo") or w:find("^utori")) then
+          id = id + 1
+          db[w] = { id = id, grp = 1, cd = 4000, gcd = 4000, kind = "area", dmg = 0, radius = 7 }
+        end
+      end
+    end
+    local m = W:creature("Rat", { x = 50, y = 49, z = 7 }, "monster")
+    m.hp = 1e9
+    tank.ctx.g_game.attack(m)
+    W:run(120000)
+    for _, cl in ipairs(all) do
+      local words, n, top = {}, 0, 0
+      for _, x in ipairs(cl.said) do
+        local w = x.text:lower()
+        if w:find("^exori") or w:find("^exevo") or w:find("^utori") then
+          if not words[w] then
+            n = n + 1
+          end
+          words[w] = (words[w] or 0) + 1
+          top = math.max(top, words[w])
+        end
+      end
+      local list = {}
+      for w, c in pairs(words) do
+        list[#list + 1] = w .. " x" .. c
+      end
+      table.sort(list)
+      assert.is_true(n == 1 and top >= 20, cl.name .. ": " .. table.concat(list, ", "))
+    end
+    assert.are.same({}, W.failures)
+  end)
+
   -- in game (all 4 characters): the knight has exori fury (level 100) but mostly casts exori gran (level 90).
   -- Eldervale: casts leave no proof (percent mana, huge monster HP, no cooldown packets); a late "You are
   -- exhausted." (answer to a rune/another spell) was booked on the strongest spell and its cooldown was "learned"

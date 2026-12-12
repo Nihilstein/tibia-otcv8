@@ -50,7 +50,10 @@ local function ready(e, t)
     return false, "level " .. me:getLevel() .. "<" .. e.lvl
   end
   if e.needMana and me:getMana() < e.needMana then
-    return false, "mana " .. me:getMana() .. "<" .. e.needMana
+    if t - (e.needManaAt or -1e9) < (cfg.needManaMs or 5000) then
+      return false, "mana " .. me:getMana() .. "<" .. e.needMana
+    end
+    e.needMana = nil -- a guess from one "not enough mana": try again (percent mana never reaches it)
   end
   if e.mana and not e.rune and not P.hasMana(e.mana) then
     return false, "mana " .. me:getMana() .. "<" .. e.mana
@@ -367,11 +370,19 @@ P.every("auto", 100, function(t)
     -- On cooldown for at most waitBestMs: WAIT for it (no weaker spell in between); longer: the next one.
     -- No spell -> rune.
     local function attack()
+      -- ONE spell: the strongest attack spell the character can use (level ok, not refused by the server).
+      -- Cooling down / no mana / out of range -> WAIT for it; weaker spells are never cast in between
+      -- (8.6: "exhausted" is shared by all attack spells, so falling back only walked down the list).
+      -- Only a real long cooldown (more than waitBestMs left) lets the next one through.
       local all = {}
-      for _, cat in ipairs({ "single", "area" }) do
-        for _, x in ipairs(C[cat] or {}) do
-          x.cat = cat
-          table.insert(all, x)
+      for _, e in pairs(B.book) do
+        local cat = category(e)
+        if (cat == "single" or cat == "area") and not e.rune then
+          local ok, reason = ready(e, t)
+          if ok or not (reason:find("^off:") or reason:find("^level ")) then
+            local own = (e._last or -1e9) + (e.cd or DEF_CD[e.grp or 0] or 2000) - t
+            table.insert(all, { e = e, cat = cat, ready = ok == true, own = math.max(0, own) })
+          end
         end
       end
       table.sort(all, function(a, b)
@@ -382,7 +393,7 @@ P.every("auto", 100, function(t)
       local function inRange(e)
         return tp and clear and d <= (e.range or cfg.singleRange or 7)
       end
-      local waitMs = cfg.waitBestMs or 2500
+      local waitMs = cfg.waitBestMs or 10000
       for _, x in ipairs(all) do
         local fits
         if x.cat == "area" then
@@ -390,15 +401,17 @@ P.every("auto", 100, function(t)
         else
           fits = inRange(x.e)
         end
-        if fits then
-          if x.ready then
+        if x.own <= waitMs then
+          if fits and x.ready then
             return act(x.e, t, x.cat ~= "area" and att or nil, x.cat)
           end
-          if x.own <= waitMs then
+          if fits then
             return false, "waiting for " .. (x.e.w or "?")
           end
+          break -- out of its range: runes below, never a weaker spell
         end
       end
+      -- no usable attack spell (low level) or the target is out of its range: runes
       local cluster = tp and P.countMonsters(cfg.runeArea or 2, tp) or 0
       if (near >= min or cluster >= min) and (tryAreaRune() or tryLine()) then
         return true

@@ -260,11 +260,12 @@ When a new bug arrives, search here first. Keep each entry short.
 - Fix: bags holding a rune/potion stay open after the login scan (profile.keepRuneBags); on "Sorry, not possible." for a rune/potion the bags are opened again (at most once a minute) and the item is used from the bag.
 - Test: rotation_spec "server refuses hotkey use and the bag was closed by hand..." (fake `W.noHotkey`).
 
-## The strongest spell is still not the one being cast (knight exori gran instead of exori fury, all vocations)
-- Symptom: the level-100 spell is cast a few times, then the bot falls back to the next one for a long time.
-- Cause: Eldervale sends no cooldown packets, so cooldowns are learned from "You are exhausted". The time was measured from the last PROVEN cast (visible damage, rare with very high monster HP) and one late/stray "exhausted" (the answer to a rune spammed at 99%) was booked on the strongest spell -> its cooldown grew up to 120 s, and the attack fell back to the next spell while it "cooled".
-- Fix: cooldown learning uses the last cast that got no error answer; one "exhausted" only nudges (+250 ms), two in a row set it; a wrong value decays (every 10 good casts -500 ms). One action per 300 ms so answers are not booked on the wrong spell. The attack waits up to `waitBestMs` (2500) for the strongest instead of casting the next one. Guessed cooldowns stored before are forgotten once (`store.cdFix`).
-- Test: rotation_spec "late 'exhausted' answers do not inflate..." and "knight level 150 spams exori fury (not exori gran), paladin exevo judgement (not exevo mas san)".
+## The strongest spell is still not the one being cast (knight exori gran / utori kor instead of exori fury, mage exevo gran mas flam)
+- Symptom: all vocations; the bot casts the 2nd, 3rd... spell of the list, down to weak ones like utori kor.
+- Cause: 8.6 server = ONE exhaustion shared by all attack spells, no cooldown packets. The bot modelled "own cooldown + 2 s group cooldown": every "You are exhausted" was booked as the own cooldown of the spell just tried (measured from the last PROVEN cast, up to 2 min), and the attack cast the next ready spell of the list -> it got blamed too -> walked down the list. Reproduced: rotation_spec with a shared 4 s exhaustion gave "exori fury x56, exori gran x56, utori kor x28" on the old code.
+- Fix: ONE attack spell = the strongest usable one (level ok, not refused by the server). Cooling down / no mana / "exhausted" -> wait and retry it; a weaker spell is never cast in between (only a real cooldown with more than `waitBestMs` = 10 s left lets the next one through; target out of its range -> runes). Cooldown learning uses the last cast without an error answer, one "exhausted" only nudges, guesses decay; guessed cooldowns stored before are forgotten once (`store.cdFix`). One action per 300 ms. A "not enough mana" guess expires after 5 s (percent mana).
+- Rule: with no cooldown packets never infer per-spell cooldowns from one "exhausted"; do not fall back to weaker spells.
+- Test: rotation_spec "shared 4 s exhaustion, 4 vocations at level 150: each one says only its strongest attack spell" (red on the old code), "late 'exhausted' answers do not inflate...", "knight level 150 spams exori fury...".
 
 ## The leader walks by itself with roam off; followers do not enter the leader's portal
 - Symptom: in the teleport room the leader keeps walking somewhere without any key; the members stay behind when the leader takes a portal.
