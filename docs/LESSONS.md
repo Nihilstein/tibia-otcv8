@@ -259,3 +259,16 @@ When a new bug arrives, search here first. Keep each entry short.
 - Cause: some servers refuse hotkey use (useInventoryItemWith, position 0xFFFF) -> "Sorry, not possible."; the login scan closed the bags again.
 - Fix: bags holding a rune/potion stay open after the login scan (profile.keepRuneBags); on "Sorry, not possible." for a rune/potion the bags are opened again (at most once a minute) and the item is used from the bag.
 - Test: rotation_spec "server refuses hotkey use and the bag was closed by hand..." (fake `W.noHotkey`).
+
+## The strongest spell is still not the one being cast (knight exori gran instead of exori fury, all vocations)
+- Symptom: the level-100 spell is cast a few times, then the bot falls back to the next one for a long time.
+- Cause: Eldervale sends no cooldown packets, so cooldowns are learned from "You are exhausted". The time was measured from the last PROVEN cast (visible damage, rare with very high monster HP) and one late/stray "exhausted" (the answer to a rune spammed at 99%) was booked on the strongest spell -> its cooldown grew up to 120 s, and the attack fell back to the next spell while it "cooled".
+- Fix: cooldown learning uses the last cast that got no error answer; one "exhausted" only nudges (+250 ms), two in a row set it; a wrong value decays (every 10 good casts -500 ms). One action per 300 ms so answers are not booked on the wrong spell. The attack waits up to `waitBestMs` (2500) for the strongest instead of casting the next one. Guessed cooldowns stored before are forgotten once (`store.cdFix`).
+- Test: rotation_spec "late 'exhausted' answers do not inflate..." and "knight level 150 spams exori fury (not exori gran), paladin exevo judgement (not exevo mas san)".
+
+## The leader walks by itself with roam off; followers do not enter the leader's portal
+- Symptom: in the teleport room the leader keeps walking somewhere without any key; the members stay behind when the leader takes a portal.
+- Cause: the hidden talent module (76_talent) walked every member - the leader too after 3 s without a key - to each "Do you see me?" text, also in a protection zone, and followers stayed "busy" (follow paused) up to 30 s per talent.
+- Fix: nothing in a protection zone; the leader is only walked while the roamer is on (with roam off it just right-clicks a talent it stands next to); followers only go for talents within `talent.leash` (12) tiles of the leader on its floor, otherwise following comes first.
+- Rule: a new module that walks must never move the hand-played leader unless roam is on, and must give way to following.
+- Test: talent_spec "protection zone...", "the leader leaves through a portal while the followers are at a talent...", and the leader assertions in "text above an object".

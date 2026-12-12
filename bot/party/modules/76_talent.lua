@@ -2,6 +2,8 @@
 -- (right click) gives a talent point - to EACH character. Whoever sees the text first shares its position
 -- (state.ht); every member walks next to it and uses the top thing of that tile once. Done positions are kept
 -- per character (P.store.talentsDone). While busy: followers stop following, the roamer waits.
+-- Never in a protection zone; the leader is only walked while the roamer is on (else it just uses a talent it
+-- stands next to); followers only go for talents within cfg.leash tiles of the leader (following comes first).
 -- UNVERIFIED: which event carries the text on Eldervale (animated text / static text / talk with position) and the
 -- reward message: all three are listened to; unknown talent texts are written to the console once.
 local P = Party
@@ -118,17 +120,32 @@ P.every("talent", 250, function(t)
   if not my or not enabled() then
     return drop()
   end
-  -- leader played by hand: do not take over its walking
-  local F = P.Follow
-  if P.isLeader and F and F.lastKeyAt and t - F.lastKeyAt < (cfg.leaderIdleMs or 3000) then
+  -- protection zone (teleport room, town): hidden talents are in hunting areas; never walk around in there
+  if isInPz() then
     return drop()
+  end
+  -- the leader is played by hand: the bot never walks it (only the roamer does). Next to a talent it is used.
+  local F = P.Follow
+  local walkOk = true
+  local lead
+  if P.isLeader then
+    walkOk = P.ctl().roam == true and not (F and F.lastKeyAt and t - F.lastKeyAt < (cfg.leaderIdleMs or 3000))
+  else
+    local a = P.memberInfo(P.leaderKey)
+    lead = a and a.pos
   end
   local keep = (cfg.keepMin or 30) * 60000
   local best, bestKey
   for key, v in pairs(T.list) do
     if done[key] or t - v.at > keep then
       T.list[key] = nil
-    elseif (T.skip[key] or 0) < t and v.pos.z == my.z and P.dist(my, v.pos) <= (cfg.range or 30) then
+    elseif
+      (T.skip[key] or 0) < t
+      and v.pos.z == my.z
+      and P.dist(my, v.pos) <= (walkOk and (cfg.range or 30) or 1)
+      -- following comes first: only talents near the leader (it left through a portal / walked on -> follow)
+      and (not lead or (lead.z == v.pos.z and P.dist(lead, v.pos) <= (cfg.leash or 12)))
+    then
       if not best or P.dist(my, v.pos) < P.dist(my, best.pos) then
         best, bestKey = v, key
       end

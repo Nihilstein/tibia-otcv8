@@ -185,7 +185,7 @@ local function act(e, t, target, what, check)
   if check then
     verify = { e = e, at = t, fn = check }
   end
-  A.status, A.at = what .. ": " .. (e.w or "?"), t
+  A.status, A.at, A.actAt = what .. ": " .. (e.w or "?"), t, t
   P.log("Auto " .. A.status, "auto:" .. what, 15000)
   return true
 end
@@ -266,6 +266,11 @@ P.every("auto", 100, function(t)
   local near = P.countMonsters(cfg.areaRange or 3)
   local fight = tp ~= nil or P.countMonsters(5) > 0
 
+  -- one action at a time: the server's answer (error text) must arrive before the next action, otherwise a late
+  -- "exhausted" is booked on the wrong spell
+  if t - (A.actAt or -1e9) < (cfg.actGapMs or 300) then
+    return
+  end
   -- 1) items (own gap)
   if t - (A.itemAt or -1e9) >= (cfg.itemGap or 1000) then
     local e, what
@@ -359,7 +364,8 @@ P.every("auto", 100, function(t)
     -- (followers are 3-5 sqm behind the leader in formation: a fixed 3 sqm count never cast UE)
     -- true: cast, or waiting for the strongest (buffs may still be cast)
     -- user rule: no single/area split; spam the STRONGEST attack spell for the level.
-    -- If it is on cooldown, the next strongest ready one; no spell -> rune.
+    -- On cooldown for at most waitBestMs: WAIT for it (no weaker spell in between); longer: the next one.
+    -- No spell -> rune.
     local function attack()
       local all = {}
       for _, cat in ipairs({ "single", "area" }) do
@@ -376,14 +382,20 @@ P.every("auto", 100, function(t)
       local function inRange(e)
         return tp and clear and d <= (e.range or cfg.singleRange or 7)
       end
+      local waitMs = cfg.waitBestMs or 2500
       for _, x in ipairs(all) do
-        if x.ready then
-          if x.cat == "area" then
-            if P.countMonsters(x.e.radius or cfg.areaRange or 3) >= 1 or (not x.e.kindSure and inRange(x.e)) then
-              return act(x.e, t, nil, "area")
-            end
-          elseif inRange(x.e) then
-            return act(x.e, t, att, "single")
+        local fits
+        if x.cat == "area" then
+          fits = P.countMonsters(x.e.radius or cfg.areaRange or 3) >= 1 or (not x.e.kindSure and inRange(x.e))
+        else
+          fits = inRange(x.e)
+        end
+        if fits then
+          if x.ready then
+            return act(x.e, t, x.cat ~= "area" and att or nil, x.cat)
+          end
+          if x.own <= waitMs then
+            return false, "waiting for " .. (x.e.w or "?")
           end
         end
       end

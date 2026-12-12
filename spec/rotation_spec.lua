@@ -163,6 +163,85 @@ describe("Auto rotation", function()
     assert.are.same({}, W.failures)
   end)
 
+  -- Eldervale conditions (no proof of casts, no cooldown packets, stray "exhausted" answers) with the built-in
+  -- lists: each vocation keeps casting the strongest spell of its level
+  it("knight level 150 spams exori fury (not exori gran), paladin exevo judgement (not exevo mas san)", function()
+    world()
+    W.cdPackets = false
+    for w, id in pairs({
+      ["exori fury"] = 601,
+      ["exori gran"] = 602,
+      ["exevo judgement"] = 603,
+      ["exevo mas san"] = 604,
+    }) do
+      W.spellDb[w] = { id = id, grp = 1, cd = 2000, gcd = 2000, kind = "area", dmg = 1, radius = 3 }
+    end
+    tank.player.level, pala.player.level = 150, 150
+    tank.ctx.Party.Book.loadBuiltin()
+    pala.ctx.Party.Book.loadBuiltin()
+    local m = W:creature("Rat", { x = 50, y = 49, z = 7 }, "monster")
+    m.hp = 1e9
+    tank.ctx.g_game.attack(m)
+    W:run(8000) -- a few casts with visible damage first, then none (hp percent does not move)
+    for _, w in ipairs({ "exori fury", "exori gran", "exevo judgement", "exevo mas san" }) do
+      W.spellDb[w].dmg = 0
+    end
+    local f0, g0 = castsBy(W, "Tank", "exori fury"), castsBy(W, "Tank", "exori gran")
+    local j0, s0 = castsBy(W, "Pala", "exevo judgement"), castsBy(W, "Pala", "exevo mas san")
+    local n = 0
+    W:run(90000, function()
+      n = n + 1
+      if n % 700 == 0 then -- a stray answer every 7 s
+        W:fire(tank, "onTextMessage", 17, "You are exhausted.")
+        W:fire(pala, "onTextMessage", 17, "You are exhausted.")
+      end
+    end)
+    local fury, gran = castsBy(W, "Tank", "exori fury") - f0, castsBy(W, "Tank", "exori gran") - g0
+    local judg, san = castsBy(W, "Pala", "exevo judgement") - j0, castsBy(W, "Pala", "exevo mas san") - s0
+    assert.is_true(fury >= 30 and gran <= fury / 6, "fury " .. fury .. " gran " .. gran)
+    assert.is_true(judg >= 30 and san <= judg / 6, "judgement " .. judg .. " mas san " .. san)
+    assert.are.same({}, W.failures)
+  end)
+
+  -- in game (all 4 characters): the knight has exori fury (level 100) but mostly casts exori gran (level 90).
+  -- Eldervale: casts leave no proof (percent mana, huge monster HP, no cooldown packets); a late "You are
+  -- exhausted." (answer to a rune/another spell) was booked on the strongest spell and its cooldown was "learned"
+  -- from the last PROVEN cast (minutes ago) -> up to 2 min, so the next spell was cast instead.
+  it("late 'exhausted' answers do not inflate the strongest spell's cooldown: it stays the one being cast", function()
+    world()
+    W.cdPackets = false
+    mage.player.realMana = 1e9
+    W.spellDb["exori vis holy"] =
+      { id = 500, grp = 1, cd = 2000, gcd = 2000, kind = "single", dmg = 1, missile = false }
+    W.spellDb["exori amp vis"] = { id = 149, grp = 1, cd = 2000, gcd = 2000, kind = "single", dmg = 1, missile = false }
+    local m = W:creature("Rat", { x = 52, y = 50, z = 7 }, "monster")
+    m.hp = 1e9
+    tank.ctx.g_game.attack(m)
+    W:run(8000) -- a few proven casts first
+    -- from now on no proof (hp percent does not move)
+    W.spellDb["exori vis holy"].dmg, W.spellDb["exori amp vis"].dmg = 0, 0
+    local before = castsBy(W, "Mage", "exori vis holy")
+    local beforeAmp = castsBy(W, "Mage", "exori amp vis")
+    local seen, tick = before, 0
+    W:run(120000, function()
+      local n = castsBy(W, "Mage", "exori vis holy")
+      tick = tick + 1
+      -- every ~6th holy cast: a stray "exhausted" arrives right after it
+      if n > seen then
+        seen = n
+        if n % 6 == 0 then
+          W:fire(mage, "onTextMessage", 17, "You are exhausted.")
+        end
+      end
+    end)
+    local holy = castsBy(W, "Mage", "exori vis holy") - before
+    local amp = castsBy(W, "Mage", "exori amp vis") - beforeAmp
+    assert.is_true(holy >= 40, "strongest " .. holy .. " next " .. amp)
+    assert.is_true(amp <= holy / 4, "strongest " .. holy .. " next " .. amp)
+    assert.is_true((mage.ctx.Party.Book.book["exori vis holy"].cd or 0) <= 5000)
+    assert.are.same({}, W.failures)
+  end)
+
   it(
     "strongest: learns its long cooldown from 'exhausted', spams the next ready spell in between, no strike",
     function()

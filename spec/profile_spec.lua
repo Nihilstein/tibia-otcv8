@@ -189,7 +189,8 @@ describe("Auto profile", function()
     tank.ctx.g_game.attack(m)
     W:run(60000)
     local n = castsBy(W, "Mage", "exori magia") + castsBy(W, "Mage", "exori vis")
-    assert.is_true(n >= 15, "cast " .. n)
+    -- (the two stronger listed spells have long real cooldowns: probing them costs some casts at first)
+    assert.is_true(n >= 6, "cast " .. n)
     assert.is_nil(book()["exori magia"].off)
     assert.is_nil(book()["exori vis"].off)
     assert.are.same({}, W.failures)
@@ -315,6 +316,7 @@ describe("Auto profile", function()
 
   it("rune: single target rune when the target is out of spell range, area rune on a cluster", function()
     world({
+      profile = { builtin = false, askSpells = "!spells", singleRange = 3 },
       spells = { ["exura"] = SPELLS["exura"] },
       prep = function()
         W.runeDb[3155] = { grp = 1, gcd = 2000, kind = "single", dmg = 1 }
@@ -608,19 +610,19 @@ describe("Auto profile", function()
           W:fireAll("onCreatureHealthPercentChange", other, other.hp)
         end
       end)
-      assert.equal("single", book()["exori amp vis"].kind)
-      assert.is_true(castsBy(W, "Mage", "exevo gran mas vis") + castsBy(W, "Mage", "exevo gran mas flam") >= 2)
-      -- cluster: all 4-5 tiles from the follower (outside the 3-tile "near" count), UE radius 5
-      monster(1, -4)
-      monster(3, -4)
-      monster(2, -5)
       -- built-in list: "exevo surge" (level 100, area guessed from the words) is the strongest at level 100 and the
-      -- target is in range -> it is spammed too (the fake server does not know it: counted by the words said)
+      -- target is in range -> it is the one spammed (the fake server does not know it: counted by the words said)
       local function aoe()
         return castsBy(W, "Mage", "exevo gran mas vis")
           + castsBy(W, "Mage", "exevo gran mas flam")
           + said(mage, "exevo surge")
       end
+      assert.equal("single", book()["exori amp vis"].kind)
+      assert.is_true(aoe() >= 2)
+      -- cluster: all 4-5 tiles from the follower (outside the 3-tile "near" count), UE radius 5
+      monster(1, -4)
+      monster(3, -4)
+      monster(2, -5)
       local before = aoe()
       W:run(10000)
       local after = aoe()

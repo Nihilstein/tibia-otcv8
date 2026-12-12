@@ -216,6 +216,7 @@ P.DEFAULT_CONFIG = {
     maxTries = 8,
     giveUpMs = 30000,
     keepMin = 30,
+    leash = 12, -- followers: only talents this close to the leader (following comes first)
   },
   -- empty neck (amulet of loss used up on death) -> buy one with the server command
   aol = {

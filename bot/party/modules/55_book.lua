@@ -13,7 +13,7 @@ if not P.isMember then
   return
 end
 local cfg = P.cfg.profile or {}
-local B = { cast = nil, gcdUntil = {}, grpOkAt = {}, cdSeen = false, lastSay = -1e9, asked = false }
+local B = { cast = nil, gcdUntil = {}, grpOkAt = {}, grpGoodAt = {}, cdSeen = false, lastSay = -1e9, asked = false }
 P.Book = B
 
 P.store.book = type(P.store.book) == "table" and P.store.book or {}
@@ -30,9 +30,19 @@ if P.store.bookVer ~= BOOK_VER then
   end
   P.store.bookVer = BOOK_VER
 end
+-- cooldowns "learned" from stray "exhausted" answers were inflated (up to 2 min): forget the guessed ones once
+if P.store.cdFix ~= 1 then
+  for _, e in pairs(book) do
+    if type(e) == "table" and not e.cdLearned then
+      e.cd, e.cdEx, e.exN = nil, nil, nil
+    end
+  end
+  P.store.cdFix = 1
+end
 
 local GROUP_NAME = { [1] = "attack", [2] = "heal", [3] = "support" }
 B.DEF_GCD = { [1] = 2000, [2] = 1000, [3] = 2000 } -- standard Tibia group cooldown (if no notice arrives)
+B.DEF_CD = { [1] = 2000, [2] = 1000, [3] = 2000 } -- own cooldown assumed until the server says otherwise
 B.GROUP_NAME = GROUP_NAME
 
 -- Known runes/potions. Eldervale client is 8.6 (860/Tibia.dat) -> 8.6 ids first; 12.x ids are kept too
@@ -409,7 +419,7 @@ function B.say(words)
     e._last = B.lastSay
     -- group cooldown estimate (for custom spells without notices; a notice overwrites it)
     -- (only spells seen working at least once: unverified words must not delay real spells)
-    if e.grp and (e.ok or 0) > 0 then
+    if e.grp and ((e.ok or 0) > 0 or e.src == "list") then
       B.gcdUntil[e.grp] = math.max(B.gcdUntil[e.grp] or 0, B.lastSay + (e.gcd or B.DEF_GCD[e.grp] or 1000))
     end
   end
@@ -558,11 +568,21 @@ P.on("text", function(_, text)
       elseif f[2] == "exhausted" and e.grp then
         local now = P.now()
         B.gcdUntil[e.grp] = math.max(B.gcdUntil[e.grp] or 0, now + 1000) -- group busy: do not retry in vain
-        -- group free (last successful group spell before the group cooldown) but "exhausted": this spell's own
-        -- cooldown is long (8.6 has no cooldown notice) -> learn it from the time since its last success
-        local gOk = B.grpOkAt[e.grp] or -1e9
-        if e.okAt and not e.cdLearned and now - gOk >= (e.gcd or B.DEF_GCD[e.grp] or 2000) then
-          e.cd = math.min(cfg.maxCdMs or 120000, math.max(e.cd or 0, now - e.okAt + 500))
+        -- group free but "exhausted": this spell's own cooldown is longer than assumed (8.6 has no cooldown
+        -- notice) -> learn it from the time since its last GOOD cast (= cast with no error answer; a proven
+        -- success is rare on Eldervale and was minutes old: the cooldown got inflated to 2 min).
+        -- One "exhausted" alone may be a late answer to a rune/another spell: only a small nudge; two in a row
+        -- are real. Good casts slowly shrink a guessed cooldown again (finish).
+        local gGood = B.grpGoodAt[e.grp] or -1e9
+        if e.goodAt and not e.cdLearned and now - gGood >= (e.gcd or B.DEF_GCD[e.grp] or 2000) then
+          local max = cfg.maxCdMs or 120000
+          e.exN = (e.exN or 0) + 1
+          if e.exN >= 2 then
+            e.cd = math.min(max, math.max(e.cd or 0, now - e.goodAt + 500))
+          else
+            e.cd = math.min(max, (e.cd or B.DEF_CD[e.grp] or 2000) + 250)
+          end
+          e.cdEx, e.cdProbe = true, 0
         end
       elseif f[2] == "range" and c.target then
         local d = P.dist(c.my, c.target)
@@ -621,6 +641,21 @@ finish = function(c)
   local me = P.me()
   if c.fail then
     return
+  end
+  -- no error answer = a good cast (the reference for cooldowns guessed from "exhausted")
+  e.goodAt, e.exN = c.at, 0
+  if e.grp then
+    B.grpGoodAt[e.grp] = math.max(B.grpGoodAt[e.grp] or -1e9, c.at)
+  end
+  if e.cdEx and not e.cdLearned then
+    e.cdProbe = (e.cdProbe or 0) + 1
+    if e.cdProbe >= 10 then
+      e.cdProbe = 0
+      e.cd = (e.cd or 0) - 500
+      if e.cd <= (B.DEF_CD[e.grp or 0] or 2000) then
+        e.cd, e.cdEx = nil, nil
+      end
+    end
   end
   -- item used on yourself: hp/mana gain -> what it does
   if c.self and e.rune and not (RUNES[e.rune] and RUNES[e.rune].k) then
