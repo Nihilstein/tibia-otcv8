@@ -259,3 +259,17 @@ When a new bug arrives, search here first. Keep each entry short.
 - Cause: some servers refuse hotkey use (useInventoryItemWith, position 0xFFFF) -> "Sorry, not possible."; the login scan closed the bags again.
 - Fix: bags holding a rune/potion stay open after the login scan (profile.keepRuneBags); on "Sorry, not possible." for a rune/potion the bags are opened again (at most once a minute) and the item is used from the bag.
 - Test: rotation_spec "server refuses hotkey use and the bag was closed by hand..." (fake `W.noHotkey`).
+
+## The strongest spell is still not the one being cast (knight exori gran / utori kor instead of exori fury, mage exevo gran mas flam)
+- Symptom: all vocations; the bot casts the 2nd, 3rd... spell of the list, down to weak ones like utori kor.
+- Cause: 8.6 server = ONE exhaustion shared by all attack spells, no cooldown packets. The bot modelled "own cooldown + 2 s group cooldown": every "You are exhausted" was booked as the own cooldown of the spell just tried (measured from the last PROVEN cast, up to 2 min), and the attack cast the next ready spell of the list -> it got blamed too -> walked down the list. Reproduced: rotation_spec with a shared 4 s exhaustion gave "exori fury x56, exori gran x56, utori kor x28" on the old code.
+- Fix: ONE attack spell = the strongest usable one (level ok, not refused by the server). Cooling down / no mana / "exhausted" -> wait and retry it; a weaker spell is never cast in between (only a real cooldown with more than `waitBestMs` = 10 s left lets the next one through; target out of its range -> runes). Cooldown learning uses the last cast without an error answer, one "exhausted" only nudges, guesses decay; guessed cooldowns stored before are forgotten once (`store.cdFix`). One action per 300 ms. A "not enough mana" guess expires after 5 s (percent mana).
+- Rule: with no cooldown packets never infer per-spell cooldowns from one "exhausted"; do not fall back to weaker spells.
+- Test: rotation_spec "shared 4 s exhaustion, 4 vocations at level 150: each one says only its strongest attack spell" (red on the old code), "late 'exhausted' answers do not inflate...", "knight level 150 spams exori fury...".
+
+## The leader walks by itself with roam off; followers do not enter the leader's portal
+- Symptom: in the teleport room the leader keeps walking somewhere without any key; the members stay behind when the leader takes a portal.
+- Cause: the hidden talent module (76_talent) walked every member - the leader too after 3 s without a key - to each "Do you see me?" text, also in a protection zone, and followers stayed "busy" (follow paused) up to 30 s per talent.
+- Fix: nothing in a protection zone; the leader is only walked while the roamer is on (with roam off it just right-clicks a talent it stands next to); followers only go for talents within `talent.leash` (12) tiles of the leader on its floor, otherwise following comes first.
+- Rule: a new module that walks must never move the hand-played leader unless roam is on, and must give way to following.
+- Test: talent_spec "protection zone...", "the leader leaves through a portal while the followers are at a talent...", and the leader assertions in "text above an object".
