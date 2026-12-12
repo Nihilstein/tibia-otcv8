@@ -108,6 +108,60 @@ describe("lost follower", function()
       assert.are.same({}, W.failures)
     end
   )
+  -- in game: a follower left behind stood AFK on the map and never found the group (the client's long path search
+  -- fails: unseen tiles / node limit). It follows the leader's footprints instead.
+  it("left behind far away and the long path search fails: follows the leader's footprints back", function()
+    W = fake.new({ config = fake.PARTY_CONFIG })
+    W.longWalkFails = true
+    -- bounded field x 20..140, y 46..74 (keeps the fake path search small); a wall strip y 46..66 at x 90
+    for x = 19, 141 do
+      for y = 45, 75 do
+        if x == 19 or x == 141 or y == 45 or y == 75 or (x == 90 and y <= 66) then
+          W.blocked[fake.pk({ x = x, y = y, z = 7 })] = true
+        end
+      end
+    end
+    local tank = W:client("Tank", { x = 30, y = 50, z = 7 })
+    local sup = W:client("Support", { x = 28, y = 50, z = 7 })
+    W:bootAll()
+    W:run(2000)
+    -- the follower is stuck (blocked all around) while the leader walks far away
+    local cage = {}
+    for dx = -1, 1 do
+      for dy = -1, 1 do
+        if dx ~= 0 or dy ~= 0 then
+          local k = fake.pk({ x = sup.player.pos.x + dx, y = sup.player.pos.y + dy, z = 7 })
+          cage[#cage + 1] = k
+          W.blocked[k] = true
+        end
+      end
+    end
+    -- leader walks east 30, south 20, east 70 (the footprints bend)
+    local function walkTank(dir, n)
+      for _ = 1, n do
+        local tries = 0
+        while tries < 40 and not W:step(tank.player, dir) do
+          W:run(50)
+          tries = tries + 1
+        end
+        W:run(260)
+      end
+    end
+    walkTank(1, 30)
+    walkTank(2, 20)
+    walkTank(1, 70)
+    for _, k in ipairs(cage) do
+      W.blocked[k] = nil
+    end
+    assert.is_true(dist(sup.player.pos, tank.player.pos) > 60)
+    W:run(90000)
+    assert.is_true(
+      dist(sup.player.pos, tank.player.pos) <= 4,
+      "did not find the group: " .. fake.pk(sup.player.pos) .. " " .. tostring(sup.ctx.Party.Follow.status)
+    )
+    assert.are.same({}, W.failures)
+  end)
+
   -- in game: followers went to other spawns instead of the leader (a nearby portal in the route memory)
   it("far leader on the same floor: does not enter a nearby portal to another spawn, walks there", function()
     W = fake.new({ config = fake.PARTY_CONFIG })
