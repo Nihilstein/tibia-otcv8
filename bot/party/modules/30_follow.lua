@@ -177,6 +177,10 @@ P.on("selfMove", function(newPos, oldPos)
   if P.Revive and P.Revive.armed then
     return
   end
+  if F.escapePending and P.now() - F.escapePending < 1500 then
+    F.escape = { at = P.now(), to = P.copyPos(newPos) }
+  end
+  F.escapePending = nil
   local t = P.now()
   -- ayni olay iki kez gelirse (istemci tekrar bildirimi) ikinci kaydi atla
   local last = P.state.tr[1]
@@ -458,6 +462,44 @@ local function dodgeTile(apos, adir, my)
     end
   end
   return best
+end
+
+-- cikmaz koridor: one kacacak yer yok, onumdeki kare merdiven (kat degisimi, portal degil) -> ona bas.
+-- Lider geri donup inerken takipciler merdivenin onunde dizilip onu kilitlemesin (oyunda goruldu).
+local function isStair(p)
+  local ok, color = pcall(g_map.getMinimapColor, p)
+  if
+    ok
+    and type(color) == "number"
+    and color >= cfg.floorChangeMinimapColor
+    and color <= cfg.floorChangeMinimapColor + 3
+  then
+    return true
+  end
+  for _, r in ipairs(F.routes or {}) do
+    if r.enter and r.kind ~= "portal" and P.samePos(r.enter, p) then
+      return true
+    end
+  end
+  return false
+end
+local function stairAhead(my, adir)
+  local v = P.DIRS[adir]
+  if not v then
+    return nil
+  end
+  local cands = { { x = my.x + v.x, y = my.y + v.y, z = my.z } }
+  if v.x == 0 or v.y == 0 then
+    table.insert(cands, { x = my.x + v.x + v.y, y = my.y + v.y + v.x, z = my.z })
+    table.insert(cands, { x = my.x + v.x - v.y, y = my.y + v.y - v.x, z = my.z })
+  end
+  for _, p in ipairs(cands) do
+    local tile = g_map.getTile(p)
+    if tile and tile:isWalkable(false) and isStair(p) then
+      return p
+    end
+  end
+  return nil
 end
 
 --------------------------------------------------------------------------
@@ -922,6 +964,17 @@ P.every("follow", cfg.interval, function(t)
   end
   lostAt = 0
 
+  -- merdivenden yol verdim: lider de gelir; hemen geri cikip yine onu kilitleme
+  if F.escape and a.pos.z ~= my.z and t - F.escape.at < (cfg.escapeHoldMs or 6000) then
+    F.status = "merdivenden yol verdi, lider bekleniyor"
+    if P.samePos(my, F.escape.to) then
+      local off = dodgeTile(my, nil, my)
+      if off then
+        F.goTo(t, off, { precision = 0 })
+      end
+    end
+    return
+  end
   -- farkli kat / ekran disi uzak / ayni katta ama yol yok (duvar arkasina portal) -> liderin gecisini kullan
   local x = pickTransition(akey, my, a.pos)
   local far = a.pos.z ~= my.z or P.dist(a.pos, my) > 8 or (not a.visible and P.dist(a.pos, my) > 7)
@@ -1012,27 +1065,53 @@ P.every("follow", cfg.interval, function(t)
 
   -- lider bana dogru yurumek istiyor (LINE/CHAIN hedefi de onunde kalabilir): yana cekil
   -- (eski V4.4.10 "yield": yana yer yoksa koridorda zincirleme one kac; ondeki uye de kacar)
-  if intent and ctl.mode ~= "spread" then
+  -- CHAIN'de capa onumdeki uye: yol verme her modda liderin konumu ve niyetiyle
+  local ya, ydir, yint = a, adir, intent
+  if akey ~= P.leaderKey then
+    local la = P.memberInfo(P.leaderKey)
+    if la and la.pos.z == my.z then
+      ya = la
+      ydir, yint = frontDir(P.leaderKey, la)
+    else
+      yint = false
+    end
+  end
+  local unsafeOk = false
+  if yint and ctl.mode ~= "spread" then
+    local ap = ya.pos
     if
-      inFrontCone(a.pos, adir, my)
+      inFrontCone(ap, ydir, my)
       and (
         not dest
         or P.samePos(dest, my)
-        or inFrontCone(a.pos, adir, dest)
-        or inLane(a.pos, adir, dest)
+        or inFrontCone(ap, ydir, dest)
+        or inLane(ap, ydir, dest)
         or t - M.progAt > 300 -- hedefe gidemiyor (koridor): yine de cekil
       )
     then
-      local side = dodgeTile(a.pos, adir, my) or aheadTile(my, adir)
+      local side = dodgeTile(ap, ydir, my) or aheadTile(my, ydir)
       if side then
         dest, prec = side, 0
         F.status = F.status .. " (yol ver)"
       end
-    elseif inLane(a.pos, adir, my) and blockedBehind(a.pos, adir, my) then
-      local ahead = laneSide(a.pos, adir, my) or aheadTile(my, adir)
+    elseif inLane(ap, ydir, my) and blockedBehind(ap, ydir, my) then
+      local ahead = laneSide(ap, ydir, my) or aheadTile(my, ydir)
       if ahead then
         dest, prec = ahead, 0
         F.status = F.status .. " (yol ac)"
+      end
+    end
+    -- cikmaz koridorun ucu merdiven: kacacak kare yok -> merdivenden in/cik, lider gelene kadar orada bekle
+    if
+      (inFrontCone(ap, ydir, my) or inLane(ap, ydir, my))
+      and not dodgeTile(ap, ydir, my)
+      and not aheadTile(my, ydir)
+    then
+      local st = stairAhead(my, ydir)
+      if st then
+        dest, prec, unsafeOk = st, 0, true
+        F.escapePending = t
+        F.status = F.status .. " (merdivenden yol ver)"
       end
     end
   end
@@ -1045,5 +1124,5 @@ P.every("follow", cfg.interval, function(t)
   if far then
     F.status = "lider uzak, gecis yok (kayit " .. #transitionsOf(akey) .. ")"
   end
-  F.goTo(t, dest, { precision = prec or 0 })
+  F.goTo(t, dest, { precision = prec or 0, allowUnsafeLast = unsafeOk })
 end)

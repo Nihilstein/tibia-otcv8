@@ -206,3 +206,10 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Belirti 3: gezgin uzak sinira hic yurumuyor. Sebep: g_game.autoWalk 8.6'da 127 adimdan uzun yolu reddeder ("Auto walk path too great"). Cozum: goTo yolu 100 adima keser.
 - Belirti 4: gezgin yavas/takiliyor. Sebep: her turda tum ekran + halka minimap sorgulari (~11k/sn). Cozum: sinir kumesi (sadece yeni gorunen seritler), tek renk sorgusu.
 - Test: lost_spec (olum baglanti kopar + yeniden giris, kasaba portali), roam_spec "tek sinir 143 adim uzakta", formation_spec "sunucu gecikmesiyle...".
+
+## Takipciler cikmaz koridorda merdivenin onunde dizilip lideri kilitliyor
+- Belirti (oyun ekrani): tek kare koridor, ucunda merdiven; 3 takipci sirada, Tank geri donup inemiyor.
+- Sebep 1: lider takipcilere dogru yuruyunce onlar one kacar (yol ac); merdiven "tehlikeli kare" sayildigi icin basmazlar -> kacacak yer yok, lider gecemez.
+- Sebep 2: CHAIN'de yol verme liderin degil capanin (ondeki uye) yon/niyetine bakiyordu -> hic kacmiyorlardi.
+- Cozum: kacacak kare yoksa ve onumdeki kare merdiven (minimap kat rengi ya da kayitli kat gecisi; portal degil) -> ona bas; inince lider gelene kadar 6 sn geri cikma (escapeHoldMs), varis karesinden cekil. Yol verme her modda liderle.
+- Test: formation_spec "AUTO/CHAIN: cikmaz koridor + merdiven...".

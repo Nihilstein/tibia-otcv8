@@ -163,4 +163,61 @@ describe("takip modlari", function()
     assert.are.same({}, W.failures)
     W:cleanup()
   end)
+  -- oyunda: tek kare koridorun ucu merdiven; lider geri donunce takipciler merdivenin onunde dizilip onu kilitliyordu
+  for _, mode in ipairs({ "auto", "chain" }) do
+    it(mode:upper() .. ": cikmaz koridor + merdiven: lider geri donup inerken kilitlenmez", function()
+      local W = fake.new({ config = fake.PARTY_CONFIG })
+      for y = 36, 51 do
+        W.blocked[fake.pk({ x = 49, y = y, z = 6 })] = true
+        W.blocked[fake.pk({ x = 51, y = y, z = 6 })] = true
+      end
+      W.blocked[fake.pk({ x = 50, y = 36, z = 6 })] = true
+      W.stairs[fake.pk({ x = 50, y = 51, z = 7 })] = { x = 50, y = 50, z = 6 }
+      W.stairs[fake.pk({ x = 50, y = 51, z = 6 })] = { x = 50, y = 52, z = 7 }
+      local tank = W:client("Tank", { x = 50, y = 54, z = 7 })
+      local fs = {
+        W:client("Support", { x = 49, y = 56, z = 7 }),
+        W:client("Pala", { x = 50, y = 57, z = 7 }),
+        W:client("Mage", { x = 51, y = 56, z = 7 }),
+      }
+      W:bootAll()
+      W:run(3000)
+      tank.ctx.Party.setCtl("mode", mode)
+      W:run(1000)
+      local blocked = 0
+      local function stepTank(d)
+        for _ = 1, 60 do
+          if W.now >= tank.player.stepEnd then
+            W:fire(tank, "onKeyPress", KEY[d])
+            if W:step(tank.player, d) then
+              W:run(220)
+              return
+            end
+            blocked = blocked + 1
+          end
+          W:run(10)
+        end
+      end
+      for _ = 1, 11 do
+        stepTank(0)
+      end
+      W:run(8000)
+      assert.equal(6, fs[3].player.pos.z) -- takipciler koridorda, liderin guneyinde
+      for _ = 1, 15 do
+        if tank.player.pos.z == 7 then
+          break
+        end
+        stepTank(2)
+      end
+      W:run(10000)
+      assert.equal(7, tank.player.pos.z)
+      assert.is_true(blocked <= 400, "lider engel " .. blocked)
+      for _, f in ipairs(fs) do
+        assert.equal(7, f.player.pos.z)
+        assert.is_true(dist(f.player.pos, tank.player.pos) <= 3)
+      end
+      assert.are.same({}, W.failures)
+      W:cleanup()
+    end)
+  end
 end)
