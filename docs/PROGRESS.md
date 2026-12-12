@@ -62,3 +62,7 @@
 - Spell rule (all 4, final): ONE attack spell = the strongest usable one for the level; it is retried until it goes off, weaker spells are never cast in between (8.6 shared exhaustion; fallback only for a real cooldown > 10 s, runes when the target is out of its range). Waiting for in-game test (knight exori fury, paladin exevo judgement, mage exevo surge).
 - Panel cleaned (user request): Party tab shows only version/update + Party setup. No status text, no leader buttons, no "Edit config", no "Party Controller" switch (driver macro unnamed = always on). P.log -> print (client terminal Ctrl+T, lines "[Party] ..."); P.warn still shows in the panel. New ATTACK icon (12 icons).
 - Open: Farm Mode (monster death -> return; PK death -> whole party waits in the temple; design agreed, not implemented). "Problem on the way back" reported by the user: details not yet known.
+
+## EldervaleAI channel
+
+- Independent client code and update manifest in `eldervale-ai/`. The legacy `bot/` release is unchanged. Preserve local settings and character data. Test field walking, leader attacks, regrouping and F8 before bumping the serial.

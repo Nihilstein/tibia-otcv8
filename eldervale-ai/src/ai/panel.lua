@@ -1,0 +1,136 @@
+local P=Party
+local A=P.AI
+local summary,notes,errors={},{},{}
+local report=configDir.."/ai/rapor_"..P.myKey..".txt"
+-- Bounded, deduplicated log. No normal chat or authentication data.
+function A.note(tag,msg)
+  msg=tostring(msg):gsub("[\r\n]+"," "):sub(1,120)
+  local key=tag.." | "..msg
+  if not notes[key] then
+    notes[key]={hits=0}
+    table.insert(summary,key)
+    if #summary>14 then notes[table.remove(summary,1)]=nil end
+  end
+  local r=notes[key]
+  r.hits,r.at=r.hits+1,os.date("%H:%M:%S")
+  A.changed=true
+end
+local oldWarn=P.warn
+P.warn=function(msg,key,every)
+  A.note("HATA",msg)
+  local t=now
+  if key and key:find("^tick:ai%.") then
+    local r=errors[key] or {n=0,at=t}
+    r.n=t-r.at<5000 and r.n+1 or 1
+    r.at=t
+    errors[key]=r
+    if r.n==3 and A.active then A.halt(true);warn("Tekrarlanan hata. F8 korumasi.") end
+  end
+  oldWarn(msg,key,every)
+end
+local function shorten(s,n)
+  s=tostring(s or "-")
+  return #s>n and (s:sub(1,n-2).."..") or s
+end
+local function line(g)
+  if not g then return "-" end
+  local text=g.name or "-"
+  if g.total then text=text.." "..(g.count or 0).."/"..g.total end
+  return g.kind.." "..text
+end
+function A.report()
+  local lines={"EldervaleAI 1.1.1 | "..P.myName.." | "..A.status.." | "..os.date("%d.%m %H:%M:%S"),
+    "Mod "..A.mode.." | "..A.msg.." | "..(A.travel or P.Follow.status or "-"),
+    "Gorev "..line(P.state.goal).." | Log "..(P.store.quests.last or "-"),
+    "Gecis "..#P.Follow.routes.." | "..P.Book.summary(),
+    "Hedef "..tostring(P.state.locked or "-").." | Saldiri "..(P.state.damageCasts or 0).." | Taunt "..(P.state.taunts or 0).." | Alan "..(P.state.crossed or 0).."/"..(P.state.fieldSteps or 0)}
+  for _,m in ipairs(P.members) do
+    local s=A.data(m.key)
+    lines[#lines+1]=m.name.." | "..(s and (tostring(s.hp).."/"..tostring(s.mp).." | "..(s.action or "-").." | "..line(s.goal)) or "offline")
+  end
+  for _,k in ipairs(summary) do
+    local r=notes[k]
+    lines[#lines+1]=r.at.." x"..r.hits.." "..k
+  end
+  g_resources.writeFileContents(report,table.concat(lines,"\n").."\n")
+  A.changed=false
+end
+local function label(id,text,color)
+  local w=addLabel(id,text)
+  if w.setColor then w:setColor(color) end
+  return w
+end
+label("evTitle","ELDERVALE  /  "..P.myName,"#9ce6df")
+local release=label("evVersion","1.1","#95c9ff")
+local state=label("evState","Baglaniyor","#f7d98d")
+local rows={}
+for _,m in ipairs(P.members) do rows[m.key]=label("ev_"..m.key,m.name,"#cccccc") end
+addSeparator("ev1")
+local live=label("evLive","-","#a5eab1")
+local route=label("evRoute","-","#95c9ff")
+local objective=label("evGoal","-","#ebd3a7")
+if P.isLeader then
+  addButton("evAuto","F6   Otonom",function() A.begin("auto") end)
+  addButton("evFarm","F7   Farm",function() A.begin("farm") end)
+  addButton("evAssist","F9   Lider bende",function() A.begin("assist") end)
+  singlehotkey("F6",function() A.begin("auto") end)
+  singlehotkey("F7",function() A.begin("farm") end)
+  singlehotkey("F9",function() A.begin("assist") end)
+end
+local function stop() A.halt(true);A.note("kontrol","F8");A.report() end
+P.on("beforeWrite",function(s)
+  s.status=A.status
+  s.activity=A.active and A.mode or (A.guard and "guard" or "stop")
+  s.travel=A.travel or (not P.isLeader and A.active and P.Follow.status or nil)
+  s.targetName=A.focus and not A.focus:isRemoved() and A.focus:getName() or nil
+  s.lastEvent=summary[#summary]
+  s.taskLabel=line(s.goal)
+  s.lvl=P.me():getLevel()
+end)
+-- The optional desktop panel may select a mode only for this boot, using a fresh local file.
+local command=configDir.."/ai/control.json"
+local ack=nil
+P.every("ai.control",200,function()
+  if not A.ready or not g_resources.fileExists(command) then return end
+  local ok,cmd=pcall(function() return json.decode(g_resources.readFileContents(command)) end)
+  if not ok or type(cmd)~="table" or type(cmd.id)~="string" or cmd.id==ack then return end
+  ack=cmd.id
+  if type(cmd.at)~="number" or math.abs(os.time()-cmd.at)>3 or type(cmd.boots)~="table"
+    or cmd.boots[P.myKey]~=A.boot then return end
+  if cmd.mode=="stop" then stop()
+  elseif P.isLeader and (cmd.mode=="auto" or cmd.mode=="farm" or cmd.mode=="assist") then
+    for _,m in ipairs(P.members) do
+      local s=A.data(m.key)
+      if not s or cmd.boots[m.key]~=s.boot then return end
+    end
+    A.begin(cmd.mode)
+  end
+end)
+local btn=addButton("evStop","F8   TUMUNU DURDUR",stop)
+if btn.setColor then btn:setColor("#ff9999") end
+singlehotkey("F8",stop)
+addButton("evLog","Gorevleri tara",function()
+  if A.active and A.mode=="auto" and not A.fighting then A.scanLog() else warn("Otonom modda, savas disinda tara.") end
+end)
+addButton("evClear","Hedefi unut",function()
+  A.cancelLookup()
+  P.store.quests.goal,P.state.goal,P.store.quests.origin=nil,nil,nil
+  A.note("kontrol","Gorev hedefi temizlendi")
+end)
+addButton("evReport","Kisa rapor kaydet",function() A.report();info("ai/rapor_"..P.myKey..".txt") end)
+P.on("aiStart",function() A.note("kontrol",A.mode) end)
+P.every("ai.panel",450,function(t)
+  release:setText(shorten("1.1.1  "..(P.state.update or "-"),25))
+  state:setText(A.status.."  "..(A.count or 1).."/4")
+  for _,m in ipairs(P.members) do
+    local s=A.data(m.key)
+    local h=s and tonumber(s.hp)
+    local w=rows[m.key]
+    w:setText(m.name..(h and ("  "..h.." HP  "..(s.mp or 0).." MP") or "  -"))
+    w:setColor(not h and "#999999" or (h<55 and "#ff8989" or (h<80 and "#f4cf76" or "#9be0ac")))
+  end
+  live:setText(shorten((A.active or A.guard) and A.msg or "Hazir",23))
+  route:setText(shorten(A.busy and "NPC" or A.travel or (not P.isLeader and A.active and P.Follow.status) or "-",23))
+  objective:setText(shorten(line(P.state.goal),23))
+  if A.changed and t-(A.reportAt or -1e9)>15000 then A.reportAt=t;A.report() end
+end)
