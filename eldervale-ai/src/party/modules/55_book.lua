@@ -559,7 +559,13 @@ P.on("text", function(_, text)
       elseif f[2] == "mana" then
         e.needMana, e.needManaAt = me:getMana() + 1, P.now()
       elseif f[2] == "none" and c.key:find("^#") then
-        e.noneUntil, e.have = P.now() + 120000, false
+        -- A movement failure can arrive just after a rune cast. Recheck the bag
+        -- before treating a generic error as missing supplies for two minutes.
+        local visible = e.rune and findItem(e.rune)
+        local misses = (e.absentAt and P.now() - e.absentAt < 45000) and (e.absentN or 0) or 0
+        e.absentN, e.absentAt = visible and 0 or misses + 1, P.now()
+        local retry = visible and 3000 or (e.absentN == 1 and 6000 or (e.absentN == 2 and 18000 or 120000))
+        e.noneUntil, e.have = P.now() + retry, visible and true or false
         -- the server may refuse hotkey use (closed bag): 57_bags opens the bag again and keeps it open;
         -- if the item is found there it is used from the bag, otherwise it really ran out
         B.reopenAt = P.now()
@@ -905,6 +911,7 @@ P.every("book", 100, function(t)
           e.grp = 1
         end
         -- may be in a closed bag (seen before): assume present until "Sorry, not possible" arrives
+        if found and (e.noneUntil or 0)>t+3000 then e.noneUntil=t+3000 end
         e.have = found or (e.noneUntil or 0) <= t
       elseif book[key] then
         book[key].have = false
@@ -917,6 +924,7 @@ P.every("book", 100, function(t)
         if found then
           seenItems[tostring(e.rune)] = true
         end
+        if found and (e.noneUntil or 0)>t+3000 then e.noneUntil=t+3000 end
         e.have = found or (seenItems[tostring(e.rune)] and (e.noneUntil or 0) <= t) or false
       end
     end

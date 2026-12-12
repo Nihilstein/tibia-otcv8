@@ -54,6 +54,7 @@ part("55_book")
 local B=P.Book
 -- Stored monotonic clock values are invalid after restarting the game.
 for _,e in pairs(B.book) do
+  e.absentAt,e.absentN=nil,nil
   e._last,e.needMana,e.noneUntil,e.goodAt,e.okAt=nil,nil,nil,nil,nil
 end
 if not P.store.seeded then

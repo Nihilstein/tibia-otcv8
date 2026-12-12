@@ -1,9 +1,9 @@
 {
   "files": {
-    "ai/combat.lua": "1c6710f017fca6b955568bf952883934ea248645642f79f8e4aa2dfd0bbccbf2",
+    "ai/combat.lua": "e402d92c245a51f54558e8426954ed9001e46e28ee839a09ce3c8c0034551c51",
     "ai/hash.lua": "b1eaf6b7897c6f9ffb3090ba7ced7935981d98f7f4cbf7e4f23012dfceb30fe1",
     "ai/learn.lua": "49ab32f370dfc020c8849ae0a84aef06e3e7d5324b58eecefc05a66337bcbcab",
-    "ai/panel.lua": "9b0da6d2dc00d64847527664955db6e081b1d86eff305b316efc293209bd96b8",
+    "ai/panel.lua": "99f7e5265930cbcf7d41075c21259c2906fcc44a496b94441a5ce2fc772cd1b4",
     "ai/quest.lua": "5a7681e2f24c0f4c42cd9ef83498db6b5c7ba9a6499e3ee969f2a10c82da5f6a",
     "ai/route.lua": "bbc5cfb3448cfd06ebe03b868e25336bc4c58f511ebff4b79a4e4042f00186f2",
     "ai/team.lua": "2da994f4f2fbccbf18be2a33930cf520708b0a2bfba02ea3cca56e3763e1c6b8",
@@ -13,12 +13,12 @@
     "party/modules/20_party.lua": "e68d53376228ebaf24f42c89a3aec431bd68e04fd7861c0e076b651f9d97a053",
     "party/modules/30_follow.lua": "7dd8073f173c7375cd066ee8020ad49f01c8f297a14a5a8ba914c145d1770929",
     "party/modules/54_spelllist.lua": "e76bfce3ae9e5e3dfed8bca6525ced34e40a102ece0fad4616ae8fd411a83153",
-    "party/modules/55_book.lua": "bfb95d4ff00d08f66874da1b752fd634a9310a5c85ec7e2a2264fc4bc643d9a7",
+    "party/modules/55_book.lua": "112ea1cad6f5c1264907a124875885707aba802de778ca9e67e474e5b25df78f",
     "party/modules/56_identify.lua": "ea1a6d7dcea3d22ccf629103aec5aff1c3bdabdc7eef4d0e8eae7d012eacb251",
     "party/modules/57_bags.lua": "357c71376ba5132a25cb34a9e2a70c831018b772da81d7e02c2efa69a48cf89d",
     "party/modules/75_pickup.lua": "4efd67c134dd642dee00aae5fba7cec4cd16cbefcd79e256b16594a5c4426a31",
     "party/modules/76_talent.lua": "6487f4d784d0c32def1221b6bc0a67406a38dd184afe8ce0791e74dfff8a00a1",
-    "start.lua": "8073e4f1bc2551dfc96c9f8545995850e54baa2f4ac9f99af86f8ca198e12105"
+    "start.lua": "d99d5352d1dd37810abf7567de8ec9f45032f0ef9271f5f9e4721fcd4a47ebe9"
   },
-  "serial": 2026121207
+  "serial": 2026121208
 }
