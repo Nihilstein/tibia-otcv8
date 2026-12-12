@@ -1,11 +1,11 @@
--- Oto profil: her karakter kendi kendini surdurur (55_book defteri: meslek listesi + ogrenilenler).
--- Esya sirasi (kendi araligi, buyuyu beklemez): can < healRuneHp heal rune, can < potHp can potu,
---   mana < manaPct mana potu / mana rune (elle bir kez kullandigin esya da ogrenilir).
--- Buyu sirasi (gap ms): kendi heal'i -> utamo vita (shield: mage/druid hep, paladin %30) -> haste ->
---   taunt (exeta, knight) -> saldiri: 1 canavar tek hedef, areaMin+ canavar alan (dalga/isin hizadaysa doner)
---   -> buff (kendine: utito/bless/tempo; takima: "... mas sio" yakinda uye varken) -> recovery (utura).
--- Druid'in takim heal'i (sio / toplu) 50_heal'de. 60_spells kurali olan buff/taunt/haste'i oraya birakir.
--- Lider de yapar (profile.leader = false ile sadece takipciler). Baska oyuncu olsa da atar (kullanici istegi).
+-- Auto profile: every character runs itself (55_book: vocation list + learned entries).
+-- Item order (own gap, does not wait for spells): hp < healRuneHp heal rune, hp < potHp health potion,
+--   mana < manaPct mana potion / mana rune (an item you used by hand once is learned too).
+-- Spell order (gap ms): self heal -> utamo vita (shield: mage/druid always, paladin 30%) -> haste ->
+--   taunt (exeta, knight) -> attack: 1 monster single target, areaMin+ monsters area (turns for wave/beam if aligned)
+--   -> buff (self: utito/bless/tempo; party: "... mas sio" when a member is near) -> recovery (utura).
+-- The druid's party heal (sio / mass) is in 50_heal. Buff/taunt/haste with a 60_spells rule are left to it.
+-- The leader does it too (profile.leader = false: followers only). Casts even with other players around (user request).
 local P = Party
 if not P.isMember then
   return
@@ -15,7 +15,7 @@ local B = P.Book
 if not B or cfg.enabled == false or (P.isLeader and cfg.leader == false) then
   if not P.isLeader then
     P.warn(
-      not B and "Oto profil calismiyor: buyu defteri (55_book) yuklenemedi" or "Oto profil kapali (profile.enabled)"
+      not B and "Auto profile not running: spell book (55_book) failed to load" or "Auto profile off (profile.enabled)"
     )
   end
   return
@@ -25,14 +25,14 @@ P.Auto = A
 
 local DEF_CD = { [1] = 2000, [2] = 1000, [3] = 2000 }
 
--- hazir mi; degilse sebep (panel/konsol teshisi)
+-- ready?; if not, the reason (panel/console diagnostics)
 local function ready(e, t)
   if not B.usable(e) then
-    return false, "kapali:" .. tostring(e.off)
+    return false, "off:" .. tostring(e.off)
   end
   local me = P.me()
   if e.lvl and not e.rune and me:getLevel() < e.lvl then
-    return false, "seviye " .. me:getLevel() .. "<" .. e.lvl
+    return false, "level " .. me:getLevel() .. "<" .. e.lvl
   end
   if e.needMana and me:getMana() < e.needMana then
     return false, "mana " .. me:getMana() .. "<" .. e.needMana
@@ -44,19 +44,19 @@ local function ready(e, t)
     return false, "mana %" .. P.manaPercent() .. "<" .. e.manaPct
   end
   if t - (e._last or -1e9) < (e.cd or DEF_CD[e.grp or 0] or 2000) then
-    return false, "bekleme"
+    return false, "exhausted"
   end
   if e.grp and (B.gcdUntil[e.grp] or 0) > t then
-    return false, "grup bekleme"
+    return false, "group cooldown"
   end
   if e.rune and e.have ~= true then
-    return false, "esya yok"
+    return false, "no item"
   end
   return true
 end
 A.ready = ready
 
--- 60_spells kurali olan kelimeler: o kategori (buff/taunt/haste) kurallara birakilir
+-- words with a 60_spells rule: that category (buff/taunt/haste) is left to the rules
 local ruled = {}
 do
   local sc = P.cfg.spells or {}
@@ -84,7 +84,7 @@ local function isSelfHeal(e)
   return w:find("^exura") ~= nil and not w:find("sio") and not w:find(" mas")
 end
 
--- defter girdisinin kategorisi (kelimeden / esya turunden)
+-- category of a book entry (from the words / item kind)
 local function category(e)
   local w = e.w or ""
   if e.rune then
@@ -92,7 +92,7 @@ local function category(e)
       return e.kind
     elseif e.kind == "heal" or e.grp == 2 then
       return "healrune"
-    elseif e.kind == "alan" then
+    elseif e.kind == "area" then
       return "arune"
     end
     return "srune"
@@ -115,7 +115,7 @@ local function category(e)
   elseif isSelfHeal(e) then
     return "heal"
   elseif e.grp == 1 and not B.notAttack(w) then
-    return (e.kind == "alan" and "area") or (e.kind == "yon" and "line") or "single"
+    return (e.kind == "area" or e.kind == "line") and e.kind or "single"
   end
   return nil
 end
@@ -136,7 +136,7 @@ local function sight(a, b)
   return not ok or res ~= false
 end
 
--- dalga/isin: hedef duz hizada mi (yan sapma <= 1), hangi yone donulmeli
+-- wave/beam: is the target in a straight line (side offset <= 1), which direction to turn
 local function lineDir(my, tp)
   local dx, dy = tp.x - my.x, tp.y - my.y
   if math.abs(dx) >= math.abs(dy) and math.abs(dy) <= 1 and dx ~= 0 then
@@ -156,7 +156,7 @@ local function state(fn)
   return ok and res == true
 end
 
--- haste/kalkan: atildiktan sonra durum gelmediyse (3 kez) bu buyu calismiyor -> retryMin kapali
+-- haste/shield: if the state did not come after casting (3 times) the spell does not work -> off for retryMin
 local verify = nil
 local function act(e, t, target, what, check)
   if e.rune then
@@ -171,7 +171,7 @@ local function act(e, t, target, what, check)
     verify = { e = e, at = t, fn = check }
   end
   A.status, A.at = what .. ": " .. (e.w or "?"), t
-  P.log("Oto " .. A.status, "auto:" .. what, 15000)
+  P.log("Auto " .. A.status, "auto:" .. what, 15000)
   return true
 end
 
@@ -180,7 +180,7 @@ local function best(list)
   return list[1]
 end
 
--- yakinda (7 kare) online parti uyesi var mi (parti buff'i icin)
+-- is an online party member nearby (7 sqm) (for the party buff)
 local function mateNear(my)
   for _, m in ipairs(P.members) do
     if m.key ~= P.myKey then
@@ -203,14 +203,14 @@ P.every("auto", 100, function(t)
   local hp, mp = P.hpPercent(me), P.manaPercent()
   local role = B.myRole() or P.role
 
-  -- haste/kalkan dogrulama
+  -- haste/shield verification
   if verify and t - verify.at > 1200 then
     local e = verify.e
     if state(verify.fn) == false then
       e.stateMiss = (e.stateMiss or 0) + 1
       if e.stateMiss >= 3 then
-        e.off, e.offAt, e.stateMiss = "durum", os.time(), 0
-        P.log("Oto: " .. (e.w or "?") .. " etki etmiyor, " .. (cfg.retryMin or 30) .. " dk sonra yeniden", "auto:off")
+        e.off, e.offAt, e.stateMiss = "nostate", os.time(), 0
+        P.log("Auto: " .. (e.w or "?") .. " has no effect, retry in " .. (cfg.retryMin or 30) .. " min", "auto:off")
       end
     else
       e.stateMiss = 0
@@ -219,13 +219,13 @@ P.every("auto", 100, function(t)
   end
 
   local L = {}
-  local C = {} -- kategori -> { e, ready, own (kendi beklemesinden kalan ms) }: hazir + sadece beklemede olanlar
-  local why = {} -- kategori -> en dusuk seviyeli hazir olmayanin sebebi (konsol teshisi)
+  local C = {} -- category -> { e, ready, own (ms left of its own cooldown) }: ready + only cooling down
+  local why = {} -- category -> reason of the lowest-level entry that is not ready (console diagnostics)
   for _, e in pairs(B.book) do
     local cat = category(e)
     if cat then
       local ok, reason = ready(e, t)
-      if ok or reason == "bekleme" or reason == "grup bekleme" then
+      if ok or reason == "exhausted" or reason == "group cooldown" then
         C[cat] = C[cat] or {}
         local own = (e._last or -1e9) + (e.cd or DEF_CD[e.grp or 0] or 2000) - t
         table.insert(C[cat], { e = e, ready = ok == true, own = math.max(0, own) })
@@ -251,13 +251,13 @@ P.every("auto", 100, function(t)
   local near = P.countMonsters(cfg.areaRange or 3)
   local fight = tp ~= nil or P.countMonsters(5) > 0
 
-  -- 1) esya (kendi araligi)
+  -- 1) items (own gap)
   if t - (A.itemAt or -1e9) >= (cfg.itemGap or 1000) then
     local e, what
     if hp < (cfg.healRuneHp or 40) and has("healrune") then
       e, what = best(L.healrune), "heal rune"
     elseif hp < (cfg.potHp or 50) and has("potheal") then
-      e, what = best(L.potheal), "can potu"
+      e, what = best(L.potheal), "health potion"
     elseif mp < (cfg.manaPct or 50) and has("potmana") then
       e, what = best(L.potmana), "mana"
     end
@@ -271,7 +271,7 @@ P.every("auto", 100, function(t)
     return
   end
 
-  -- 2) kendi cani
+  -- 2) own hp
   if hp < (cfg.healHigh or 80) and has("heal") then
     table.sort(L.heal, byPower)
     act(hp < (cfg.healLow or 50) and L.heal[1] or L.heal[#L.heal], t, me, "heal")
@@ -292,7 +292,7 @@ P.every("auto", 100, function(t)
     return
   end
 
-  -- 5) taunt (knight): yanimda canavar
+  -- 5) taunt (knight): monster next to me
   if ctl.exeta ~= false and not pz and has("taunt") and P.countMonsters(cfg.tauntRange or 2) > 0 then
     local list = {}
     for _, e in ipairs(L.taunt) do
@@ -306,17 +306,17 @@ P.every("auto", 100, function(t)
     end
   end
 
-  local waiting = nil -- en guclu saldiri buyusu bekleniyor (teshis)
-  -- 6) saldiri: 1 canavar -> en guclu tek hedef; 2+ canavar -> en guclu alan (kullanici istegi).
-  -- "En guclu": seviyesi en yuksek (esitse guc/mana). Hazir degilse dusuk seviyeye gecmez, bekler;
-  -- sadece kendi beklemesi uzunsa (> waitBestMs, "exhausted"tan ogrenilir) siradakini atar.
-  -- Dalga/isin (exevo * hur/lux) varsayilan kapali (profile.waves = true ile acilir).
+  local waiting = nil -- waiting for the strongest attack spell (diagnostics)
+  -- 6) attack: 1 monster -> strongest single target; 2+ monsters -> strongest area (user request).
+  -- "Strongest": highest level (ties: power/mana). If not ready it does not fall back to a lower level, it waits;
+  -- only if its own cooldown is long (> waitBestMs, learned from "exhausted") the next one is cast.
+  -- Waves/beams (exevo * hur/lux) are off by default (enable with profile.waves = true).
   if ctl.attack ~= false and not pz then
     local d = tp and P.dist(my, tp) or 99
     local clear = tp ~= nil and sight(my, tp)
     local min = cfg.areaMin or 2
     local waitMs = cfg.waitBestMs or 2500
-    -- en guclu uygun buyu; nil, true = en gucluyu bekle
+    -- strongest fitting spell; nil, true = wait for the strongest
     local function pickBest(cat, fits)
       local list = C[cat]
       if not list then
@@ -330,7 +330,7 @@ P.every("auto", 100, function(t)
           if x.ready then
             return x.e, false
           end
-          -- ayni seviye (ayni kademe) hazir olan varsa o
+          -- if one of the same level (same tier) is ready, use it
           for j = i + 1, #list do
             local y = list[j]
             if (y.e.pow or 0) ~= (x.e.pow or 0) or (y.e.lvl or 0) < (x.e.lvl or 0) then
@@ -353,7 +353,7 @@ P.every("auto", 100, function(t)
         if me:getDirection() ~= ld then
           g_game.turn(ld)
         end
-        return act(best(L.line), t, att, "dalga")
+        return act(best(L.line), t, att, "wave")
       end
       return false
     end
@@ -362,23 +362,23 @@ P.every("auto", 100, function(t)
         and clear
         and d <= (cfg.runeRange or 7)
         and P.countMonsters(cfg.runeArea or 2, tp) >= min
-        and act(best(L.arune), t, att, "alan rune")
+        and act(best(L.arune), t, att, "area rune")
     end
     local function trySingleRune()
       return has("srune") and clear and d <= (cfg.runeRange or 7) and act(best(L.srune), t, att, "rune")
     end
-    -- alan: buyunun kendi yaricapinda (UE 5, exori 1, bilinmeyen areaRange) min+ canavar
-    -- (takipci formasyonda liderin 3-5 kare arkasinda: sabit 3 karelik sayim UE'yi atmiyordu)
-    -- true: atti ya da en gucluyu bekliyor (buff'lar yine de atilabilir)
+    -- area: min+ monsters within the spell's own radius (UE 5, exori 1, unknown areaRange)
+    -- (followers are 3-5 sqm behind the leader in formation: a fixed 3 sqm count never cast UE)
+    -- true: cast, or waiting for the strongest (buffs may still be cast)
     local function attack()
       local ae, aWait = pickBest("area", function(e)
         return P.countMonsters(e.radius or cfg.areaRange or 3) >= min
       end)
       if ae then
-        return act(ae, t, nil, "alan")
+        return act(ae, t, nil, "area")
       end
       if aWait then
-        return false, "en guclu alan buyusu bekleniyor"
+        return false, "waiting for the strongest area spell"
       end
       local cluster = tp and P.countMonsters(cfg.runeArea or 2, tp) or 0
       if (near >= min or cluster >= min) and (tryAreaRune() or tryLine()) then
@@ -391,10 +391,10 @@ P.every("auto", 100, function(t)
         return clear and d <= (e.range or cfg.singleRange or 4)
       end)
       if se then
-        return act(se, t, att, "tek")
+        return act(se, t, att, "single")
       end
       if sWait then
-        return false, "en guclu tek hedef buyusu bekleniyor"
+        return false, "waiting for the strongest single target spell"
       end
       return trySingleRune() or tryLine()
     end
@@ -405,16 +405,16 @@ P.every("auto", 100, function(t)
     end
   end
 
-  -- 7) buff (savasta)
+  -- 7) buff (in combat)
   if fight and not pz then
     local list = {}
     for _, e in ipairs(L.buff or {}) do
       local w = e.w
       local mode = true
       if w == "utito tempo" then
-        mode = hp >= 60 -- saldiri modu: can iyiyken
+        mode = hp >= 60 -- attack mode: while hp is good
       elseif w:find("^utamo tempo") then
-        mode = hp < 60 -- savunma modu: can dusukken
+        mode = hp < 60 -- defense mode: while hp is low
       end
       if not ruled[w] and mode and t - (e._last or -1e9) >= math.max(e.cd or 0, cfg.buffSelfMs or 10000) then
         table.insert(list, e)
@@ -427,7 +427,7 @@ P.every("auto", 100, function(t)
     if has("party") and mateNear(my) then
       for _, e in ipairs(L.party) do
         if not ruled[e.w] and t - (e._last or -1e9) >= math.max(e.cd or 0, cfg.buffPartyMs or 120000) then
-          act(e, t, me, "takim buff")
+          act(e, t, me, "party buff")
           return
         end
       end
@@ -438,7 +438,7 @@ P.every("auto", 100, function(t)
     end
   end
 
-  -- teshis: panel kisa, ayrinti konsolda
+  -- diagnostics: short on the panel, details in the console
   local n = 0
   for _ in pairs(B.book) do
     n = n + 1
@@ -447,7 +447,7 @@ P.every("auto", 100, function(t)
   if not hasted and why.haste then
     extra = extra .. " | haste " .. why.haste.text
   elseif not hasted and not has("haste") and not hasteRuled then
-    extra = extra .. " | haste buyusu yok"
+    extra = extra .. " | no haste spell"
   end
   for _, k in ipairs({ "single", "area" }) do
     if why[k] and not has(k) then
@@ -455,21 +455,21 @@ P.every("auto", 100, function(t)
     end
   end
   if n == 0 then
-    A.idle = "buyu listesi yok (meslek?)"
+    A.idle = "no spell list (vocation?)"
   elseif waiting then
     A.idle = waiting
   elseif pz then
-    A.idle = "koruma alani (PZ)"
+    A.idle = "protection zone (PZ)"
   elseif ctl.attack == false then
-    A.idle = "oto saldiri kapali"
+    A.idle = "auto attack off"
   elseif not tp and near == 0 then
-    A.idle = "hedef yok"
+    A.idle = "no target"
   else
-    A.idle = string.format("hedef %s, hazir buyu yok", tp and (P.dist(my, tp) .. " kare") or "-")
+    A.idle = string.format("target %s, no spell ready", tp and (P.dist(my, tp) .. " sqm") or "-")
   end
-  P.log("Oto bekliyor: " .. A.idle .. extra, "auto:idle", 20000)
+  P.log("Auto waiting: " .. A.idle .. extra, "auto:idle", 20000)
 end)
 
 P.on("beforeWrite", function(st)
-  st.au = (A.at and P.now() - A.at < 5000) and A.status or (A.idle and ("bekliyor, " .. A.idle)) or nil
+  st.au = (A.at and P.now() - A.at < 5000) and A.status or (A.idle and ("waiting, " .. A.idle)) or nil
 end)

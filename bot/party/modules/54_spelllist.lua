@@ -1,5 +1,5 @@
--- Eldervale !spells listeleri (kullanicidan, 4 meslek). 55_book karakterin meslegine gore bunu okur:
--- seviye/mana buradan, "!spells" beklemeye gerek yok. Liste degisirse buraya yapistir (bicim ayni).
+-- Eldervale !spells lists (from the user, 4 vocations). 55_book reads the one for the character's vocation:
+-- level/mana come from here, no need to wait for "!spells". If the list changes, paste it here (same format).
 local P = Party
 P.SPELL_LISTS = {
   knight = [[
@@ -352,7 +352,7 @@ exori max soulfire - Exori Max Soulfire : 5000
 ]],
 }
 
--- Listede olmayan ama kullanicinin istedigi standart buyuler (sunucu reddederse kendiliginden kapanir)
+-- Standard spells not in the list but wanted by the user (switched off automatically if the server rejects them)
 P.SPELL_EXTRA = {
   paladin = "Spells for Level 14\nutani hur - Haste : 60\nutamo vita - Magic Shield : 50",
   druid = "Spells for Level 14\nutamo vita - Magic Shield : 50",

@@ -1,13 +1,13 @@
--- Buyu defteri (her karakterin kendi): hangi buyu/rune var, ne ise yarar, ne kadar bekler.
--- Kaynaklar:
---   1) bota gomulu Eldervale meslek listesi (54_spelllist): oyundaki meslege gore, seviye/mana ile
---   2) istege bagli: "!spells" cevabi (profile.askSpells) ya da istemci tablosu (B.importClient)
---   3) oyunda atilan buyu (bot ya da sen yazdin) -> 700 ms icinde gelen sunucu bilgisi:
---      onSpellCooldown(id, ms) = bekleme, onGroupSpellCooldown(grup, ms) = 1 saldiri / 2 iyilestirme / 3 destek,
---      onMissle (benden hedefe) = tek hedef, mana dususu = mana, can artisi = kendi heal'i,
---      hata mesajlari: ogrenilmemis / meslek / seviye / magic level / mana / hedef gerek.
---   Sunucu bekleme bildirimi gonderiyorsa ve buyu sonrasi hic gelmediyse (2 kez) -> "etkisiz" (yanlis kelime).
--- Defter storage'da karakter basina kalici (P.store.book); panelde gosterilmez (sadece "Oto:" satiri).
+-- Spell book (one per character): which spells/runes exist, what they do, how long they cool down.
+-- Sources:
+--   1) Eldervale vocation list built into the bot (54_spelllist): by in-game vocation, with level/mana
+--   2) optional: "!spells" reply (profile.askSpells) or the client table (B.importClient)
+--   3) a spell cast in game (by the bot or typed by you) -> server info arriving within 700 ms:
+--      onSpellCooldown(id, ms) = cooldown, onGroupSpellCooldown(group, ms) = 1 attack / 2 healing / 3 support,
+--      onMissle (from me to target) = single target, mana drop = mana, hp gain = self heal,
+--      error messages: unlearned / vocation / level / magic level / mana / needs target.
+--   If the server sends cooldown notices but none came after the cast (2 times) -> "noeffect" (wrong words).
+-- The book persists per character in storage (P.store.book); not shown on the panel (only the "Auto:" line).
 local P = Party
 if not P.isMember then
   return
@@ -19,10 +19,11 @@ P.Book = B
 P.store.book = type(P.store.book) == "table" and P.store.book or {}
 local book = P.store.book
 B.book = book
--- defter surumu: eski surumun yanlis kapattiklarini (gevsek "level" eslesmesi, bildirimsiz custom buyu
--- "etkisiz", yuzde manada "mana yok") bir kez temizle; ogrenilen bekleme/grup/tur kalir
--- surum 3: meslek listesi bota gomulu (54_spelllist) -> eski defter tamamen silinir, listeden yeniden kurulur
-local BOOK_VER = 4
+-- book version: clear once what an older version wrongly switched off (loose "level" match, custom spell
+-- without notices "noeffect", "no mana" on percent mana); learned cooldown/group/kind is kept
+-- version 3: vocation list built into the bot (54_spelllist) -> old book is wiped, rebuilt from the list
+-- version 5: kind/off values translated to English -> old book is wiped
+local BOOK_VER = 5
 if P.store.bookVer ~= BOOK_VER then
   for k in pairs(book) do
     book[k] = nil
@@ -30,26 +31,26 @@ if P.store.bookVer ~= BOOK_VER then
   P.store.bookVer = BOOK_VER
 end
 
-local GROUP_NAME = { [1] = "saldiri", [2] = "heal", [3] = "destek" }
-B.DEF_GCD = { [1] = 2000, [2] = 1000, [3] = 2000 } -- standart Tibia grup beklemesi (bildirim gelmezse)
+local GROUP_NAME = { [1] = "attack", [2] = "heal", [3] = "support" }
+B.DEF_GCD = { [1] = 2000, [2] = 1000, [3] = 2000 } -- standard Tibia group cooldown (if no notice arrives)
 B.GROUP_NAME = GROUP_NAME
 
--- Bilinen rune/potion'lar. Eldervale istemcisi 8.6 (860/Tibia.dat) -> once 8.6 id'leri; 12.x id'leri de
--- duruyor (baska sunucu). p = guc (yuksek once). Elle kullandigin eslya (kendine ya da yaratiga) de ogrenilir:
--- kendine kullaninca can artti -> potheal, mana artti -> potmana (or. sunucunun mana rune'u).
+-- Known runes/potions. Eldervale client is 8.6 (860/Tibia.dat) -> 8.6 ids first; 12.x ids are kept too
+-- (other servers). p = power (higher first). Items you use by hand (on yourself or a creature) are learned too:
+-- used on yourself and hp rose -> potheal, mana rose -> potmana (e.g. the server's mana rune).
 local RUNES = {
   -- 8.6
-  [2268] = { n = "sudden death", k = "tek" },
-  [2311] = { n = "heavy magic missile", k = "tek" },
-  [2271] = { n = "icicle", k = "tek" },
-  [2302] = { n = "fireball", k = "tek" },
-  [2292] = { n = "stalagmite", k = "tek" },
-  [2295] = { n = "holy missile", k = "tek" },
-  [2304] = { n = "great fireball", k = "alan" },
-  [2274] = { n = "avalanche", k = "alan" },
-  [2315] = { n = "thunderstorm", k = "alan" },
-  [2288] = { n = "stone shower", k = "alan" },
-  [2313] = { n = "explosion", k = "alan" },
+  [2268] = { n = "sudden death", k = "single" },
+  [2311] = { n = "heavy magic missile", k = "single" },
+  [2271] = { n = "icicle", k = "single" },
+  [2302] = { n = "fireball", k = "single" },
+  [2292] = { n = "stalagmite", k = "single" },
+  [2295] = { n = "holy missile", k = "single" },
+  [2304] = { n = "great fireball", k = "area" },
+  [2274] = { n = "avalanche", k = "area" },
+  [2315] = { n = "thunderstorm", k = "area" },
+  [2288] = { n = "stone shower", k = "area" },
+  [2313] = { n = "explosion", k = "area" },
   [2273] = { n = "ultimate healing", k = "heal", p = 2 },
   [2265] = { n = "intense healing", k = "heal", p = 1 },
   [8473] = { n = "ultimate health potion", k = "potheal", p = 4 },
@@ -61,17 +62,17 @@ local RUNES = {
   [7589] = { n = "strong mana potion", k = "potmana", p = 2 },
   [7620] = { n = "mana potion", k = "potmana", p = 1 },
   -- 12.x
-  [3155] = { n = "sudden death", k = "tek" },
-  [3198] = { n = "heavy magic missile", k = "tek" },
-  [3158] = { n = "icicle", k = "tek" },
-  [3189] = { n = "fireball", k = "tek" },
-  [3179] = { n = "stalagmite", k = "tek" },
-  [3182] = { n = "holy missile", k = "tek" },
-  [3191] = { n = "great fireball", k = "alan" },
-  [3161] = { n = "avalanche", k = "alan" },
-  [3202] = { n = "thunderstorm", k = "alan" },
-  [3175] = { n = "stone shower", k = "alan" },
-  [3200] = { n = "explosion", k = "alan" },
+  [3155] = { n = "sudden death", k = "single" },
+  [3198] = { n = "heavy magic missile", k = "single" },
+  [3158] = { n = "icicle", k = "single" },
+  [3189] = { n = "fireball", k = "single" },
+  [3179] = { n = "stalagmite", k = "single" },
+  [3182] = { n = "holy missile", k = "single" },
+  [3191] = { n = "great fireball", k = "area" },
+  [3161] = { n = "avalanche", k = "area" },
+  [3202] = { n = "thunderstorm", k = "area" },
+  [3175] = { n = "stone shower", k = "area" },
+  [3200] = { n = "explosion", k = "area" },
   [3160] = { n = "ultimate healing", k = "heal", p = 2 },
   [3152] = { n = "intense healing", k = "heal", p = 1 },
   [23375] = { n = "supreme health potion", k = "potheal", p = 5 },
@@ -84,23 +85,25 @@ local RUNES = {
   [237] = { n = "strong mana potion", k = "potmana", p = 2 },
   [268] = { n = "mana potion", k = "potmana", p = 1 },
 }
+-- old Turkish kind names in existing user configs (before the English translation)
+local OLD_KIND = { tek = "single", alan = "area", yon = "line" }
 for id, k in pairs(cfg.runes or {}) do
   local n = tonumber(id)
   if n then
-    RUNES[n] = { n = "rune " .. n, k = k }
+    RUNES[n] = { n = "rune " .. n, k = OLD_KIND[k] or k }
   end
 end
 B.RUNES = RUNES
 
 local function norm(words)
-  -- 'exura sio "Ad"' -> 'exura sio' (parametre defterde tutulmaz)
+  -- 'exura sio "Name"' -> 'exura sio' (the parameter is not stored in the book)
   local w = tostring(words or ""):lower():gsub('%s*".*$', ""):gsub("^%s+", ""):gsub("%s+$", "")
   return w
 end
 B.norm = norm
 
--- saldiri olmayan buyuler (grup 1 gorunse de oto saldirida atilmaz):
--- parti buyuleri (utori/utura mas sio), Wild Growth / alan olusturma (exevo grav), yiyecek/ok (exevo pan/con)
+-- non-attack spells (never cast by auto attack even if they look like group 1):
+-- party spells (utori/utura mas sio), Wild Growth / field creation (exevo grav), food/arrows (exevo pan/con)
 local function notAttack(w)
   return w:find("sio") ~= nil
     or w:find("^exevo grav") ~= nil
@@ -109,14 +112,15 @@ local function notAttack(w)
 end
 B.notAttack = notAttack
 
--- kelimeden tahmin (sunucu bilgisi gelince duzelir): dalga/isin yon ister, exevo ... alan, exori <element> tek
--- (Eldervale: "exori fury" alan, "exori gran mas hur" alan, "utori kor" tek; ilk atislarda dogrulanir)
+-- guess from the words (corrected once server info arrives): wave/beam needs a direction, exevo ... area,
+-- exori <element> single (Eldervale: "exori fury" area, "exori gran mas hur" area, "utori kor" single;
+-- verified on the first casts)
 local function guessKind(w)
   if notAttack(w) then
     return "?"
   end
   if w:find("^exevo") and (w:find(" hur$") or w:find(" lux$")) then
-    return "yon"
+    return "line"
   end
   if
     w:find(" mas ")
@@ -126,15 +130,15 @@ local function guessKind(w)
     or w == "exori gran"
     or w:find("^exori min")
   then
-    return "alan"
+    return "area"
   end
   if w:find("^exori") or w:find("^utori") then
-    return "tek"
+    return "single"
   end
   return "?"
 end
--- standart Tibia buyuleri: turu kesin (oyunda oylamayla degismez; parti vuruslari oylamayi bozuyordu).
--- alan: yaricap (kendi etrafinda). Custom kelimeler (exevo surge vb.) tahmin + oylama ile kalir.
+-- standard Tibia spells: kind is certain (not changed by in-game voting; party hits used to skew the vote).
+-- area: radius (around self). Custom words (exevo surge etc.) stay with guess + voting.
 local SURE_SINGLE = {}
 for _, w in ipairs({
   "exori vis",
@@ -164,13 +168,13 @@ end
 local SURE_AREA = { ["exori"] = 1, ["exori gran"] = 1, ["exori min"] = 1, ["exori mas"] = 3, ["exevo mas san"] = 3 }
 local function sureKind(w)
   if SURE_SINGLE[w] then
-    return "tek"
+    return "single"
   end
   if SURE_AREA[w] then
-    return "alan", SURE_AREA[w]
+    return "area", SURE_AREA[w]
   end
   if w:find("^exevo gran mas ") then
-    return "alan", 5 -- ultimate explosion / rage of the skies / hells core / eternal winter / wrath of nature
+    return "area", 5 -- ultimate explosion / rage of the skies / hells core / eternal winter / wrath of nature
   end
   return nil
 end
@@ -211,10 +215,10 @@ local function addSpell(w, info, src)
     return nil
   end
   local e = B.entry(w, true)
-  if src == "liste" then
-    -- sunucu listesi en guvenilir kaynak: daha once "etkisiz" sanildiysa geri ac
-    e.src = "liste"
-    if e.off == "etkisiz" then
+  if src == "list" then
+    -- the server list is the most reliable source: re-enable if it was earlier taken as "noeffect"
+    e.src = "list"
+    if e.off == "noeffect" then
       e.off, e.miss = nil, 0
     end
   else
@@ -230,7 +234,7 @@ local function addSpell(w, info, src)
     e.mana = info.mana
   end
   if info.manaPct then
-    e.manaPct, e.mana = info.manaPct, nil -- "95%": azami mananin yuzdesi
+    e.manaPct, e.mana = info.manaPct, nil -- "95%": percent of max mana
   end
   if info.cd and not e.cdLearned then
     e.cd = info.cd
@@ -250,13 +254,13 @@ local function addSpell(w, info, src)
 end
 B.addSpell = addSpell
 
------------------------------------------------------------- 1) istemci tablosu
+------------------------------------------------------------ 1) client table
 local function myVocs()
   local v = tonumber(P.me():getVocation()) or 0
   if v <= 0 then
     return {}
   end
-  local base = ((v - 1) % 4) + 1 -- Eldervale 16 meslek: 1/5/9/13 MS ... (95_setup vocRole)
+  local base = ((v - 1) % 4) + 1 -- Eldervale 16 vocations: 1/5/9/13 MS ... (95_setup vocRole)
   return { [v] = true, [base] = true, [base + 4] = true }
 end
 
@@ -290,7 +294,7 @@ function B.importClient(text)
           mana = tonumber(body:match("mana%s*=%s*(%d+)") or ""),
           cd = tonumber(body:match("exhaustion%s*=%s*(%d+)") or ""),
           grp = grp,
-        }, "istemci")
+        }, "client")
         if e and gms and not e.gcdLearned then
           e.gcd = gms
         end
@@ -301,10 +305,10 @@ function B.importClient(text)
   return n
 end
 
------------------------------------------------------------- 2) "!spells" listesi
--- Bicim sunucuya gore degisir. Taninan satirlar:
---   "  exura vita - Ultimate Healing : 160"   (TFS spellbook)  /  "Spells for Level 30" basligi
---   "exori vis (Energy Strike) lvl 12 mana 20"  gibi serbest satirlar: kelime + level/mana sayilari
+------------------------------------------------------------ 2) "!spells" list
+-- The format depends on the server. Recognized lines:
+--   "  exura vita - Ultimate Healing : 160"   (TFS spellbook)  /  "Spells for Level 30" header
+--   free-form lines like "exori vis (Energy Strike) lvl 12 mana 20": words + level/mana numbers
 function B.parseList(text)
   if type(text) ~= "string" then
     return 0
@@ -327,39 +331,39 @@ function B.parseList(text)
       else
         info.mana = m
       end
-      addSpell(w, info, "liste")
+      addSpell(w, info, "list")
       n = n + 1
     elseif hdr then
       lvl = tonumber(hdr)
     else
-      -- serbest: "exori vis (Energy Strike) lvl 12 mana 20"
+      -- free-form: "exori vis (Energy Strike) lvl 12 mana 20"
       local fw = line:match("^%s*(ex%a+[%a ]-)%s*[%(%[,:]") or line:match("^%s*(ut%a+[%a ]-)%s*[%(%[,:]")
       if fw then
         addSpell(fw, {
           lvl = tonumber((lo:match("[^%a]lvl?%.?%s*:?%s*(%d+)") or lo:match("[^%a]level%s*:?%s*(%d+)") or "")),
           mana = tonumber((lo:match("mana%s*:?%s*(%d+)") or "")),
           name = line:match("%(([^%)]+)%)"),
-        }, "liste")
+        }, "list")
         n = n + 1
       end
     end
   end
   if n > 0 then
     B.listAt = os.time()
-    P.log(string.format("Buyu listesi okundu: %d buyu", n), "booklist:" .. n)
+    P.log(string.format("Spell list read: %d spells", n), "booklist:" .. n)
   end
   return n
 end
 
------------------------------------------------------------- 3) atilan buyuden ogrenme
-local finish -- asagida
--- key: kelime ya da "#itemId" (rune). Bot ya da kullanici atinca cagrilir.
+------------------------------------------------------------ 3) learning from cast spells
+local finish -- below
+-- key: words or "#itemId" (rune). Called when the bot or the user casts.
 function B.noteCast(key, extra)
   local t = P.now()
   if B.cast then
     local old = B.cast
     B.cast = nil
-    finish(old) -- onceki buyunun penceresi yenisiyle biter
+    finish(old) -- the previous spell's window ends with the new one
   end
   local me = P.me()
   local att = g_game.getAttackingCreature()
@@ -372,14 +376,14 @@ function B.noteCast(key, extra)
     hp0 = me:getHealth(),
     target = target,
     targetId = att and att:getId(),
-    near = target and P.countMonsters(2, target) or 0, -- hedefin yaninda baska canavar (tek/alan ayrimi)
+    near = target and P.countMonsters(2, target) or 0, -- other monsters next to the target (single/area split)
     hits = {},
     my = P.copyPos(me:getPosition()),
   }
 end
 
--- buyuden hemen sonra cani dusen canavarlar: 2+ -> alan, sadece hedef (yaninda baskasi varken) -> tek.
--- Yakin dovus vurusunda (exori ico) mermi yok; mermiye bakmak yetmez.
+-- monsters losing hp right after the spell: 2+ -> area, only the target (with others next to it) -> single.
+-- Melee strikes (exori ico) have no missile; checking missiles is not enough.
 local lastHp = {}
 P.on("creatureHp", function(c, hp)
   local ok, id, mon = pcall(function()
@@ -395,16 +399,16 @@ P.on("creatureHp", function(c, hp)
   lastHp[id] = hp
 end)
 
--- buyu soyle (diger moduller de bunu kullanir: ogrenme + ortak aralik)
+-- say a spell (other modules use this too: learning + shared gap)
 function B.say(words)
   local key = norm(words)
-  B.noteCast(key) -- once kayit: sunucu cevabi (bekleme/hata) hemen gelebilir
+  B.noteCast(key) -- record first: the server reply (cooldown/error) may arrive immediately
   B.lastSay = P.now()
   local e = B.entry(key)
   if e then
     e._last = B.lastSay
-    -- grup bekleme tahmini (bildirim gelmeyen custom buyu icin; bildirim gelirse onu yazar)
-    -- (sadece en az bir kez calistigi gorulen buyu: dogrulanmamis kelime gercek buyuleri bekletmesin)
+    -- group cooldown estimate (for custom spells without notices; a notice overwrites it)
+    -- (only spells seen working at least once: unverified words must not delay real spells)
     if e.grp and (e.ok or 0) > 0 then
       B.gcdUntil[e.grp] = math.max(B.gcdUntil[e.grp] or 0, B.lastSay + (e.gcd or B.DEF_GCD[e.grp] or 1000))
     end
@@ -412,10 +416,10 @@ function B.say(words)
   say(words)
 end
 
--- rune kullan (hedef: yaratik ya da kendim)
--- Acik cantada yoksa (canta kapali) ama daha once gorulduyse: hotkey gibi kullan
--- (g_game.useInventoryItemWith: konum 0xFFFF; sunucunun kendi vBot healer'i da boyle kullanir).
--- Sunucu "Sorry, not possible." derse 2 dk yok sayilir.
+-- use a rune (target: a creature or myself)
+-- Not in an open bag (bag closed) but seen before: use it like a hotkey
+-- (g_game.useInventoryItemWith: position 0xFFFF; the server's own vBot healer uses it this way too).
+-- If the server says "Sorry, not possible." it is treated as missing for 2 min.
 P.store.seenItems = P.store.seenItems or {}
 local seenItems = P.store.seenItems
 B.seenItems = seenItems
@@ -499,28 +503,28 @@ if onGameEditText then
   end)
 end
 
--- hata mesajlari (TFS/OTX getReturnMessage metinleri)
--- Kalip tam cumle parcasi: "X advanced to Level 501" gibi alakasiz mesaj buyuyu kapatmasin.
+-- error messages (TFS/OTX getReturnMessage texts)
+-- Patterns are full sentence fragments: unrelated messages like "X advanced to Level 501" must not disable a spell.
 local FAIL = {
-  { "need to learn this spell", "ogrenilmemis" },
-  { "vocation cannot use this spell", "meslek" },
+  { "need to learn this spell", "unlearned" },
+  { "vocation cannot use this spell", "vocation" },
   { "enough magic level", "ml" },
   { "magic level is too low", "ml" },
-  { "your level is too low", "seviye" },
-  { "do not have enough level", "seviye" },
+  { "your level is too low", "level" },
+  { "do not have enough level", "level" },
   { "not have enough mana", "mana" },
-  { "only use it on creatures", "hedef" },
-  { "only use this rune on creatures", "hedef" },
-  { "target is too far", "uzak" },
-  { "out of reach", "uzak" },
-  { "you are exhausted", "bekleme" },
-  { "can only be consumed by", "meslek" }, -- potion meslek/seviye kisiti (TFS 0.4: "...of level 80 or higher")
-  { "can only be used by", "meslek" },
-  { "sorry, not possible", "yok" }, -- hotkey kullanimi: esya ustunde yok
+  { "only use it on creatures", "target" },
+  { "only use this rune on creatures", "target" },
+  { "target is too far", "range" },
+  { "out of reach", "range" },
+  { "you are exhausted", "exhausted" },
+  { "can only be consumed by", "vocation" }, -- potion vocation/level restriction (TFS 0.4: "...of level 80 or higher")
+  { "can only be used by", "vocation" },
+  { "sorry, not possible", "none" }, -- hotkey use: item not carried
 }
 P.on("text", function(_, text)
   local l = tostring(text or ""):lower()
-  -- !spells cevabi mesaj olarak gelebilir (cok satirli)
+  -- the !spells reply may arrive as a message (multi-line)
   if B.asked and P.now() - B.askedAt < 15000 and l:find("\n") then
     B.parseList(text)
   end
@@ -536,28 +540,28 @@ P.on("text", function(_, text)
     if l:find(f[1], 1, true) then
       c.fail = f[2]
       local me = P.me()
-      if f[2] == "ogrenilmemis" or f[2] == "meslek" then
+      if f[2] == "unlearned" or f[2] == "vocation" then
         e.off, e.offAt = f[2], os.time()
-      elseif f[2] == "seviye" then
-        e.off, e.offLvl = "seviye", me:getLevel()
+      elseif f[2] == "level" then
+        e.off, e.offLvl = "level", me:getLevel()
       elseif f[2] == "ml" then
         e.off, e.offMl = "ml", me:getMagicLevel()
       elseif f[2] == "mana" then
         e.needMana = me:getMana() + 1
-      elseif f[2] == "yok" and c.key:find("^#") then
+      elseif f[2] == "none" and c.key:find("^#") then
         e.noneUntil, e.have = P.now() + 120000, false
-      elseif f[2] == "hedef" and not e.kindSure then
-        e.kind, e.kindLearned = "tek", true
-      elseif f[2] == "bekleme" and e.grp then
+      elseif f[2] == "target" and not e.kindSure then
+        e.kind, e.kindLearned = "single", true
+      elseif f[2] == "exhausted" and e.grp then
         local now = P.now()
-        B.gcdUntil[e.grp] = math.max(B.gcdUntil[e.grp] or 0, now + 1000) -- grup mesgul: bosuna deneme
-        -- grup bos (son basarili grup buyusu grup beklemesinden once) ama "exhausted": bu buyunun kendi
-        -- beklemesi uzun (8.6 bekleme bildirimi yok) -> en son basarisindan bu yana gecen sureden ogren
+        B.gcdUntil[e.grp] = math.max(B.gcdUntil[e.grp] or 0, now + 1000) -- group busy: do not retry in vain
+        -- group free (last successful group spell before the group cooldown) but "exhausted": this spell's own
+        -- cooldown is long (8.6 has no cooldown notice) -> learn it from the time since its last success
         local gOk = B.grpOkAt[e.grp] or -1e9
         if e.okAt and not e.cdLearned and now - gOk >= (e.gcd or B.DEF_GCD[e.grp] or 2000) then
           e.cd = math.min(cfg.maxCdMs or 120000, math.max(e.cd or 0, now - e.okAt + 500))
         end
-      elseif f[2] == "uzak" and c.target then
+      elseif f[2] == "range" and c.target then
         local d = P.dist(c.my, c.target)
         e.range = math.max(1, math.min(e.range or d, d - 1))
       end
@@ -566,7 +570,7 @@ P.on("text", function(_, text)
   end
 end)
 
--- kendi yazdigin buyu (sunucu basarili buyuyu de soyler): ogren
+-- a spell you typed yourself (the server also says successful spells): learn it
 P.on("talk", function(name, _, mode, text)
   if mode ~= 1 or P.key(name) ~= P.myKey then
     return
@@ -574,7 +578,7 @@ P.on("talk", function(name, _, mode, text)
   local key = norm(text)
   local c = B.cast
   if c and c.key == key and P.now() - c.at < 400 then
-    return -- botun kendi soyledigi
+    return -- said by the bot itself
   end
   local e = B.entry(key)
   if e or guessGroup(key) or key:find("^ut") then
@@ -583,8 +587,8 @@ P.on("talk", function(name, _, mode, text)
   end
 end)
 
--- rune/potion'u elle kullandin (yaratik ya da kendin): defterde yoksa ekle
--- kendine: etkisi (can/mana artisi) finish'te ogrenilir -> oto profil gerekince kendisi kullanir
+-- you used a rune/potion by hand (on a creature or yourself): add it to the book if missing
+-- on yourself: its effect (hp/mana gain) is learned in finish -> the auto profile uses it when needed
 P.on("useWith", function(_, itemId, target)
   if not itemId or (B.cast and P.now() - B.cast.at < 200) then
     return
@@ -615,7 +619,7 @@ finish = function(c)
   if c.fail then
     return
   end
-  -- kendine kullanilan esya: can/mana artisi -> ne ise yaradigi
+  -- item used on yourself: hp/mana gain -> what it does
   if c.self and e.rune and not (RUNES[e.rune] and RUNES[e.rune].k) then
     if me:getMana() > (c.mana0 or 1e9) then
       e.kind, e.grp = "potmana", nil
@@ -627,15 +631,15 @@ finish = function(c)
   for _ in pairs(c.hits or {}) do
     hasHit = true
   end
-  -- basari kaniti: bekleme bildirimi, mermi, canavar hasari ya da mana dususu
-  -- (custom buyu bildirim yollamayabilir)
+  -- proof of success: cooldown notice, missile, monster damage or mana drop
+  -- (custom spells may send no notice)
   if c.cd or c.grp or c.missile or hasHit or c.manaDrop then
     e.ok, e.miss, e.silent = (e.ok or 0) + 1, 0, 0
     e.okAt = c.at
     if e.grp then
       B.grpOkAt[e.grp] = math.max(B.grpOkAt[e.grp] or -1e9, c.at)
     end
-    if e.off == "etkisiz" then
+    if e.off == "noeffect" then
       e.off = nil
     end
     if c.cd and c.cd > 0 then
@@ -652,8 +656,8 @@ finish = function(c)
     if me:getHealth() > (c.hp0 or 0) and e.grp == 2 then
       e.selfHeal = true
     end
-    -- tek/alan oylamasi (diger uyelerin vuruslari karisabilir: 2 oy fark gerekir)
-    if e.grp == 1 and not e.kindLearned and not e.rune and e.kind ~= "yon" and c.target then
+    -- single/area vote (other members' hits may mix in: needs a 2-vote margin)
+    if e.grp == 1 and not e.kindLearned and not e.rune and e.kind ~= "line" and c.target then
       local n, hitTarget = 0, false
       for id in pairs(c.hits) do
         n = n + 1
@@ -667,43 +671,43 @@ finish = function(c)
         e.tv = (e.tv or 0) + 1
       end
       if (e.av or 0) - (e.tv or 0) >= 2 then
-        e.kind, e.kindLearned = "alan", true
+        e.kind, e.kindLearned = "area", true
       elseif (e.tv or 0) - (e.av or 0) >= 2 then
-        e.kind, e.kindLearned = "tek", true
+        e.kind, e.kindLearned = "single", true
       end
     end
   else
-    -- hedefe atilan saldiri buyusu ust uste hic iz birakmiyor (vurus/mermi/mana yok): sessizce calismiyor.
-    -- "En guclu"yu bekleyen secim takilmasin: bir sure birak (listedeki dahil), retryMin sonra yeniden
+    -- an attack spell cast at the target leaves no trace repeatedly (no hit/missile/mana): silently failing.
+    -- Do not let the "strongest" pick get stuck waiting: drop it for a while (listed ones too), retry after retryMin
     if e.grp == 1 and c.target and not c.key:find("^#") then
       e.silent = (e.silent or 0) + 1
       if e.silent >= (cfg.silentMax or 5) then
-        e.off, e.offAt, e.silent = "etkisiz", os.time(), 0
-        P.log("Oto: " .. (e.w or c.key) .. " etki birakmiyor, bir sure atilmayacak", "book:silent")
+        e.off, e.offAt, e.silent = "noeffect", os.time(), 0
+        P.log("Auto: " .. (e.w or c.key) .. " has no effect, will not be cast for a while", "book:silent")
       end
     end
-    if B.cdSeen and not c.key:find("^#") and e.src ~= "liste" then
-      -- sunucunun !spells listesindeki buyu gercektir: custom buyu bekleme bildirimi yollamayabilir
+    if B.cdSeen and not c.key:find("^#") and e.src ~= "list" then
+      -- a spell in the server's !spells list is real: custom spells may send no cooldown notice
       e.miss = (e.miss or 0) + 1
       if e.miss >= 2 then
-        e.off, e.offAt = "etkisiz", os.time()
+        e.off, e.offAt = "noeffect", os.time()
       end
     end
   end
 end
 
--- kapali buyu tekrar denenebilir mi (seviye/ml atlayinca, ogrenilmemis: retryMin sonra)
+-- can a disabled spell be retried (after a level/ml gain; unlearned: after retryMin)
 function B.usable(e)
   if not e.off then
     return true
   end
   local me = P.me()
-  if e.off == "seviye" and me:getLevel() > (e.offLvl or 0) then
+  if e.off == "level" and me:getLevel() > (e.offLvl or 0) then
     e.off = nil
   elseif e.off == "ml" and me:getMagicLevel() > (e.offMl or 0) then
     e.off = nil
   elseif
-    (e.off == "ogrenilmemis" or e.off == "meslek" or e.off == "durum" or e.off == "etkisiz")
+    (e.off == "unlearned" or e.off == "vocation" or e.off == "nostate" or e.off == "noeffect")
     and os.time() - (e.offAt or 0) > (cfg.retryMin or 30) * 60
   then
     e.off = nil
@@ -711,7 +715,7 @@ function B.usable(e)
   return e.off == nil
 end
 
--- meslek: oyundaki vocation (Eldervale 16 meslek, 95_setup ile ayni), yoksa config rolu
+-- vocation: the in-game vocation (Eldervale 16 vocations, same as 95_setup), else the config role
 function B.myRole()
   local v = tonumber(P.me():getVocation()) or 0
   if v > 0 then
@@ -720,12 +724,12 @@ function B.myRole()
   return nil
 end
 
--- gomulu meslek listesi (54_spelllist): seviye/mana buradan; "!spells" gerekmez
+-- built-in vocation list (54_spelllist): level/mana from here; "!spells" not needed
 function B.loadBuiltin()
   if cfg.builtin == false or type(P.SPELL_LISTS) ~= "table" then
     return 0
   end
-  -- meslek: oyundan (vocation); 8.6 protokolu gondermezse (0) config rolu (Party sekmesi)
+  -- vocation: from the game; if the 8.6 protocol does not send it (0), the config role (Party tab)
   local role = B.myRole() or P.role
   local text = role and P.SPELL_LISTS[role]
   if not text or B.builtinRole == role then
@@ -739,7 +743,7 @@ function B.loadBuiltin()
   end
   P.log(
     string.format(
-      "Oto profil: %s (vocation %s), %d buyu, seviye %d",
+      "Auto profile: %s (vocation %s), %d spells, level %d",
       role,
       tostring(P.me():getVocation()),
       n,
@@ -760,7 +764,7 @@ function B.reset()
   B.asked = false
 end
 
--- ozet: "S3 A2 H2 B1 R2 -1" (tek, alan, heal, destek, rune, kapali)
+-- summary: "single 3, area 2, heal 2, support 1, rune 2, off 1"
 function B.summary()
   local s, a, h, d, r, off = 0, 0, 0, 0, 0, 0
   for _, e in pairs(book) do
@@ -769,7 +773,7 @@ function B.summary()
     elseif e.rune then
       r = r + 1
     elseif e.grp == 1 then
-      if e.kind == "alan" or e.kind == "yon" then
+      if e.kind == "area" or e.kind == "line" then
         a = a + 1
       else
         s = s + 1
@@ -781,24 +785,24 @@ function B.summary()
     end
   end
   return string.format(
-    "tek %d, alan %d, heal %d, destek %d, rune %d%s",
+    "single %d, area %d, heal %d, support %d, rune %d%s",
     s,
     a,
     h,
     d,
     r,
-    off > 0 and (", kapali " .. off) or ""
+    off > 0 and (", off " .. off) or ""
   )
 end
 
--- konsola dok (hata ayiklama: Party.Book.dump())
+-- dump to the console (debugging: Party.Book.dump())
 function B.dump()
   local keys = {}
   for k in pairs(book) do
     table.insert(keys, k)
   end
   table.sort(keys)
-  info("[Party] Buyu defteri (" .. P.myName .. "): " .. B.summary())
+  info("[Party] Spell book (" .. P.myName .. "): " .. B.summary())
   for _, k in ipairs(keys) do
     local e = book[k]
     info(
@@ -810,7 +814,7 @@ function B.dump()
         tostring(e.lvl or "-"),
         tostring(e.mana or "-"),
         tostring(e.cd or "-"),
-        e.off and (" | KAPALI: " .. e.off) or ""
+        e.off and (" | OFF: " .. e.off) or ""
       )
     )
   end
@@ -829,15 +833,15 @@ P.every("book", 100, function(t)
     finish(c)
   end
   if not B.builtinRole then
-    B.loadBuiltin() -- meslek yuklemede henuz gelmemis olabilir
+    B.loadBuiltin() -- the vocation may not have arrived yet at load time
   end
-  -- oturum basinda bir kez "!spells" (config profile.askSpells; varsayilan kapali)
+  -- "!spells" once at session start (config profile.askSpells; off by default)
   if not B.asked and (cfg.askSpells or "") ~= "" and t - (B.bootAt or t) >= (cfg.askDelayMs or 4000) then
     B.asked, B.askedAt = true, t
     say(cfg.askSpells)
   end
   B.bootAt = B.bootAt or t
-  -- ustumdeki bilinen rune'lar deftere
+  -- known runes I carry go into the book
   if t - (B.runeScanAt or -1e9) > 5000 then
     B.runeScanAt = t
     for id, r in pairs(RUNES) do
@@ -857,13 +861,13 @@ P.every("book", 100, function(t)
         elseif not e.grp then
           e.grp = 1
         end
-        -- kapali cantada olabilir (once goruldu): "Sorry, not possible" gelene kadar var say
+        -- may be in a closed bag (seen before): assume present until "Sorry, not possible" arrives
         e.have = found or (e.noneUntil or 0) <= t
       elseif book[key] then
         book[key].have = false
       end
     end
-    -- elle ogrenilen esyalar (listede olmayan id: sunucunun mana rune'u gibi)
+    -- items learned by hand (ids not in the list, like the server's mana rune)
     for _, e in pairs(book) do
       if e.rune and not RUNES[e.rune] then
         local found = findItem(e.rune) ~= nil

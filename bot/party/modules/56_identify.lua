@@ -1,8 +1,9 @@
--- Cantadaki taninmayan esyalar (sunucuya ozel mana rune gibi, id listede yok): her esya turune bir kez
--- look atilir, sunucunun "You see 12 mana runes." cevabindan turu cikar (mana -> potmana, heal rune -> heal,
--- health potion -> potheal). Sonuc karakter hafizasinda (P.store.looked): yeniden look atilmaz.
--- Bulunan esya B.RUNES'a eklenir: defter taramasi (55_book) girdiyi acar, 65_auto gerektiginde kendine basar.
--- Sadece "kullan ... ile" (multi-use) esyalara bakilir (rune/potion/sise); canta acik olmali (8.6).
+-- Unknown items in bags (like a server-specific mana rune, id not in the list): each item type is looked at
+-- once, and its kind is derived from the server reply "You see 12 mana runes." (mana -> potmana,
+-- heal rune -> heal, health potion -> potheal). The result is kept in character memory (P.store.looked):
+-- never looked at again. Found items are added to B.RUNES: the book scan (55_book) creates the entry and
+-- 65_auto uses it on itself when needed. Only "use with" (multi-use) items are checked (rune/potion/flask);
+-- the bag must be open (8.6).
 local P = Party
 local B = P.Book
 local cfg = P.cfg.profile
@@ -11,11 +12,11 @@ if not B or cfg.identify == false then
 end
 local RUNES = B.RUNES
 P.store.looked = P.store.looked or {}
-local looked = P.store.looked -- "id" -> { n = ad, k = tur } | false (ise yaramaz)
+local looked = P.store.looked -- "id" -> { n = name, k = kind } | false (useless)
 local I = { pending = nil, scanAt = -1e9, fails = {} }
 P.Identify = I
 
--- esya adindan tur (nil: bilinmiyor / kullanilmaz)
+-- kind from the item name (nil: unknown / not usable)
 function I.classify(name)
   local n = tostring(name or ""):lower()
   if n:find("shield") or n:find("empty") then
@@ -46,7 +47,7 @@ local function apply(id, v)
     return
   end
   RUNES[id] = { n = v.n, k = v.k, p = 0 }
-  B.runeScanAt = nil -- defter taramasi hemen
+  B.runeScanAt = nil -- book scan right away
 end
 
 for key, v in pairs(looked) do
@@ -63,7 +64,7 @@ local function call(obj, name)
   return ok and res
 end
 
--- canta ici: bakilmamis ilk multi-use esya
+-- inside bags: the first multi-use item not looked at yet
 local function nextUnknown()
   local ok, conts = pcall(getContainers)
   if not ok or type(conts) ~= "table" then
@@ -104,7 +105,7 @@ P.on("text", function(_, text)
     local v = { n = name:gsub("^an? ", ""):gsub("^%d+ ", ""), k = kind }
     looked[key] = v
     apply(pd.id, v)
-    P.log(string.format("Esya tanindi: %s (#%d) -> %s", v.n, pd.id, kind), "identify", 0)
+    P.log(string.format("Item identified: %s (#%d) -> %s", v.n, pd.id, kind), "identify", 0)
   else
     looked[key] = false
   end
@@ -116,7 +117,7 @@ P.every("identify", 500, function(t)
     if t - pd.at < 2000 then
       return
     end
-    -- cevap gelmedi: iki denemeden sonra birak
+    -- no reply: give up after two attempts
     local key = tostring(pd.id)
     I.fails[key] = (I.fails[key] or 0) + 1
     if I.fails[key] >= 2 then
@@ -135,9 +136,9 @@ P.every("identify", 500, function(t)
   end
 end)
 
--- teshis (konsol, dakikada bir): can/mana esyalari ve nasil kullanilacagi
+-- diagnostics (console, once a minute): hp/mana items and how they will be used
 P.every("itemdiag", 1000, function(t)
-  I.diagAt = I.diagAt or (t - 50000) -- ilk satir ~10 sn sonra
+  I.diagAt = I.diagAt or (t - 50000) -- first line after ~10 s
   if t - I.diagAt < 60000 then
     return
   end
@@ -145,11 +146,11 @@ P.every("itemdiag", 1000, function(t)
   local parts = {}
   for k, e in pairs(B.book) do
     if e.rune and (e.kind == "heal" or e.kind == "potheal" or e.kind == "potmana") then
-      local where = findItem(e.rune) and "acik canta" or (e.have and "hotkey" or "yok")
+      local where = findItem(e.rune) and "open bag" or (e.have and "hotkey" or "missing")
       table.insert(parts, string.format("%s #%d %s: %s", e.w or k, e.rune, e.kind, where))
     end
   end
   table.sort(parts)
-  local text = #parts > 0 and table.concat(parts, ", ") or "can/mana esyasi yok (canta bir kez acik olmali)"
-  P.log("Esyalar: " .. text, "itemdiag", 0)
+  local text = #parts > 0 and table.concat(parts, ", ") or "no hp/mana items (bag must be open once)"
+  P.log("Items: " .. text, "itemdiag", 0)
 end)
