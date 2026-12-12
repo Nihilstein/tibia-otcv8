@@ -253,6 +253,33 @@ describe("Gezgin", function()
     W:cleanup()
   end)
 
+  it("tek sinir 143 adim uzakta (8.6: 127 adimdan uzun yol reddedilir): parca parca yurur, ulasir", function()
+    local W = fake.new({ config = config() })
+    for x = 10, 210 do
+      for y = 47, 53 do
+        local k = fake.pk({ x = x, y = y, z = 7 })
+        if x == 10 or x == 210 or y ~= 50 then
+          W.blocked[k] = true
+        end
+        if x < 165 then
+          W.seen[k] = true -- koridorun cogu minimapte acik (onceki oturum)
+        end
+      end
+    end
+    local tank = W:client("Tank", { x = 22, y = 50, z = 7 })
+    W:bootAll()
+    W:run(1000)
+    tank.ctx.Party.setCtl("roam", true)
+    local maxX = 0
+    W:run(60000, function()
+      maxX = math.max(maxX, tank.player.pos.x)
+    end)
+    assert.is_true(maxX >= 160, "en uzak x " .. maxX .. " " .. tank.ctx.Party.Roam.status)
+    assert.is_nil(tank.tooLong, "127+ adimlik yol verildi")
+    assert.are.same({}, W.failures)
+    W:cleanup()
+  end)
+
   it("teleportla baska kata gecince gezmeye devam eder", function()
     local W, tank = world()
     tank.ctx.Party.setCtl("roam", true)

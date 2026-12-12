@@ -55,6 +55,15 @@ function F.markUnsafe(pos)
   unsafe[k] = true
 end
 
+-- minimap rengi elde olan cagiran icin (gezgin: ayni kareye ikinci minimap sorgusu olmasin):
+-- isaretli tehlikeli kare ya da merdiven rengi -> true. Kare (pathable) kontrolu cagirana kalir.
+function F.unsafeByColor(pos, color)
+  if unsafe[P.posKey(pos)] then
+    return true
+  end
+  return type(color) == "number" and color >= cfg.floorChangeMinimapColor and color <= cfg.floorChangeMinimapColor + 3
+end
+
 -- itemOk: "pathable degil" kontrolunu atla (Box/Orb karesi pathable degil ama ustune basilir)
 function F.isUnsafe(pos, itemOk)
   if unsafe[P.posKey(pos)] then
@@ -96,6 +105,62 @@ local lastStep = nil -- son tek kare adim: portal tespiti icin
 local activeTr = nil -- su an uyguladigim gecis
 F.done = {} -- uyguladigim gecis id'leri
 
+-- Kalici rota grafi: gordugum her gecis (kendi + diger uyelerin), karakter hafizasinda (P.store.routes).
+-- Olunce kasabada dogan takipci liderin son 20 gecisinde olmayan yolu (kasaba -> portal -> av) buradan bulur.
+P.store.routes = type(P.store.routes) == "table" and P.store.routes or {}
+local routes = P.store.routes
+local routeIdx = {}
+local function posOk(p)
+  return type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" and type(p.z) == "number"
+end
+local function rkey(x)
+  return string.format("%d,%d,%d>%d,%d,%d", x.from.x, x.from.y, x.from.z, x.to.x, x.to.y, x.to.z)
+end
+for _, r in ipairs(routes) do
+  if type(r) == "table" and r.k then
+    routeIdx[r.k] = r
+  end
+end
+local function addRoute(x)
+  if type(x) ~= "table" or not posOk(x.from) or not posOk(x.to) then
+    return
+  end
+  local k = rkey(x)
+  local r = routeIdx[k]
+  if r then
+    r.seen = os.time()
+    return
+  end
+  r = {
+    k = k,
+    id = "r:" .. k,
+    kind = x.kind,
+    from = P.copyPos(x.from),
+    to = P.copyPos(x.to),
+    enter = posOk(x.enter) and P.copyPos(x.enter) or nil,
+    use = type(x.use) == "table" and posOk(x.use.pos) and { pos = P.copyPos(x.use.pos), itemId = x.use.itemId } or nil,
+    useWith = type(x.useWith) == "table" and posOk(x.useWith.pos) and {
+      pos = P.copyPos(x.useWith.pos),
+      itemId = x.useWith.itemId,
+    } or nil,
+    seen = os.time(),
+  }
+  table.insert(routes, r)
+  routeIdx[k] = r
+  if #routes > (cfg.routeMax or 300) then
+    local oldest = 1
+    for i, q in ipairs(routes) do
+      if (q.seen or 0) < (routes[oldest].seen or 0) then
+        oldest = i
+      end
+    end
+    routeIdx[routes[oldest].k] = nil
+    table.remove(routes, oldest)
+  end
+end
+F.addRoute = addRoute
+F.routes = routes
+
 P.on("selfMove", function(newPos, oldPos)
   pushTrail(P.myKey, newPos)
   if not newPos or not oldPos then
@@ -108,7 +173,10 @@ P.on("selfMove", function(newPos, oldPos)
       { from = P.copyPos(oldPos), to = P.copyPos(newPos), at = P.now(), portal = tile ~= nil and not tile:isPathable() }
     return
   end
-  -- kat degisimi / teleport
+  -- kat degisimi / teleport (olum -> tapinak isinlanmasi gecis degil)
+  if P.Revive and P.Revive.armed then
+    return
+  end
   local t = P.now()
   -- ayni olay iki kez gelirse (istemci tekrar bildirimi) ikinci kaydi atla
   local last = P.state.tr[1]
@@ -139,6 +207,7 @@ P.on("selfMove", function(newPos, oldPos)
   lastStep = nil
   lastUse, lastUseWith = nil, nil
   table.insert(P.state.tr, 1, x)
+  addRoute(x)
   while #P.state.tr > 20 do -- olup tapinaktan donen takipci uzun gecis zincirini izleyebilsin
     table.remove(P.state.tr)
   end
@@ -146,6 +215,7 @@ P.on("selfMove", function(newPos, oldPos)
     F.done[activeTr.id] = true
     activeTr = nil
   end
+  F.plan = nil -- yeni konumdan yeniden planla
 end)
 
 P.on("creatureMove", function(c, newPos)
@@ -164,8 +234,11 @@ P.on("peerState", function(_, s)
     return
   end
   for _, x in ipairs(s.tr) do
-    if type(x) == "table" and x.enter then
-      F.markUnsafe(x.enter)
+    if type(x) == "table" then
+      if x.enter then
+        F.markUnsafe(x.enter)
+      end
+      addRoute(x)
     end
   end
 end)
@@ -521,6 +594,16 @@ function F.goTo(t, dest, opts)
   if #path == 0 then
     return false
   end
+  -- game.cpp Game::autoWalk: 8.6'da (GameNewWalking yok) 127 adimdan uzun yol reddedilir ("Auto walk path
+  -- too great"), karakter hic yurumez. Ilk parcayi yuru; bitince yeniden yol (ayni hedef).
+  local maxSteps = cfg.maxWalkSteps or 100
+  if #path > maxSteps then
+    local cut = {}
+    for i = 1, maxSteps do
+      cut[i] = path[i]
+    end
+    path = cut
+  end
   M.issuedAt, M.dest = t, P.copyPos(dest)
   g_game.autoWalk(path, my)
   return false
@@ -686,11 +769,58 @@ local function pickTransition(akey, my, apos)
   return best
 end
 
+-- Rota plani (Dijkstra, gecisler dugum): benden lidere en kisa "yuru + gecis + yuru ..." zinciri; ilk gecisi doner.
+-- Yurume maliyeti kare mesafesi (duvarlari bilmez); dogrudan yurumede ilerleme yoksa (ayni katta ama ayri
+-- bolge: kasaba / av alani) dogrudan yol bir sure gecersiz sayilir. Ulasilamayan gecis 5 dk dislanir.
+local function planRoute(t, my, apos)
+  local walkMax = cfg.routeWalkMax or 250
+  local bestCost, best = math.huge, nil
+  if my.z == apos.z and (F.directBadUntil or 0) < t then
+    bestCost = P.dist(my, apos)
+  end
+  local cost, first, done = {}, {}, {}
+  for i, r in ipairs(routes) do
+    if r.from.z == my.z and (r.badUntil or 0) < t then
+      local d = P.dist(my, r.from)
+      if d <= walkMax then
+        cost[i], first[i] = d + 1, r
+      end
+    end
+  end
+  while true do
+    local i, c = nil, math.huge
+    for j, cj in pairs(cost) do
+      if not done[j] and cj < c then
+        i, c = j, cj
+      end
+    end
+    if not i or c >= bestCost then
+      break
+    end
+    done[i] = true
+    local r = routes[i]
+    if r.to.z == apos.z and c + P.dist(r.to, apos) < bestCost then
+      bestCost, best = c + P.dist(r.to, apos), first[i]
+    end
+    for j, q in ipairs(routes) do
+      if not done[j] and q.from.z == r.to.z and (q.badUntil or 0) < t then
+        local d = P.dist(r.to, q.from)
+        if d <= walkMax and c + d + 1 < (cost[j] or math.huge) then
+          cost[j], first[j] = c + d + 1, first[i]
+        end
+      end
+    end
+  end
+  return best
+end
+F.planRoute = planRoute
+
 local trArriveAt = 0
 local function runTransition(t, my, x)
   if not activeTr or activeTr.id ~= x.id then
     activeTr = x
     trArriveAt = 0
+    F.trStartAt = t
   end
   local target = x.from
   if x.use then
@@ -794,7 +924,31 @@ P.every("follow", cfg.interval, function(t)
 
   -- farkli kat / ekran disi uzak / ayni katta ama yol yok (duvar arkasina portal) -> liderin gecisini kullan
   local x = pickTransition(akey, my, a.pos)
-  local far = a.pos.z ~= my.z or (not a.visible and P.dist(a.pos, my) > 7)
+  local far = a.pos.z ~= my.z or P.dist(a.pos, my) > 8 or (not a.visible and P.dist(a.pos, my) > 7)
+  -- uzaktayken lidere yaklasamiyorsam (ayri bolge) dogrudan yolu bir sure birak -> kayitli rota
+  local ad = P.dist(a.pos, my) + (a.pos.z ~= my.z and 100 or 0)
+  if not far or not F.farBest or ad < F.farBest - 2 then
+    F.farBest, F.farAt = ad, t
+  elseif t - F.farAt > (cfg.directStuckMs or 15000) then
+    F.directBadUntil, F.farBest, F.farAt = t + 120000, ad, t
+  end
+  if far then
+    if not F.plan or t - F.plan.at > 2000 then
+      F.plan = { at = t, x = planRoute(t, my, a.pos) }
+    end
+    local px = F.plan.x
+    if px and (not x or px.id ~= x.id) then
+      x = px
+    end
+    -- gecise gidemiyorum (yol yok): o gecisi 5 dk disla
+    if x and activeTr and activeTr.id == x.id and t - (F.trStartAt or t) > (cfg.routeTryMs or 60000) then
+      local r = routeIdx[x.k or ""]
+      if r then
+        r.badUntil = t + 300000
+      end
+      F.plan, activeTr = nil, nil
+    end
+  end
   if x and not far and not (activeTr and activeTr.id == x.id) then
     -- yuruyerek yol portaldan cok uzun degilse yuru; degilse liderin yaptigini yap (portal)
     local path = findPath(my, a.pos, cfg.maxPath, { ignoreCreatures = true, precision = 1 })

@@ -22,6 +22,7 @@ describe("kayip takipci", function()
   it("olunce yeniden girer, tapinaktan liderin merdivenini kullanip ust kata doner", function()
     W = fake.new({ config = fake.PARTY_CONFIG })
     W.temple = { x = 150, y = 50, z = 7 }
+    W.deathDisconnect = true -- 8.6: olumde baglanti kopar, bot temizlenir (macro calismaz)
     local tank = W:client("Tank", { x = 50, y = 50, z = 7 })
     local sup = W:client("Support", { x = 48, y = 50, z = 7 })
     W:bootAll()
@@ -40,14 +41,68 @@ describe("kayip takipci", function()
     W:run(8000)
     assert.equal(6, sup.player.pos.z)
     -- takipci olur
-    sup.player.hp = 0
+    assert.is_true(sup.player.shield ~= 0, "olmeden once partide")
+    sup.player.hp, sup.player.shield = 0, 0 -- olum: sunucu partiden cikarir
+    W:fireAll("onCreatureHealthPercentChange", sup.player, 0) -- olum paketi (baglanti kopmadan once)
     W:run(5000)
+    assert.equal(1, sup.disconnects)
     assert.equal(1, sup.relogs)
     assert.equal(1, sup.deathWindowClosed)
     assert.equal(7, sup.player.pos.z) -- tapinak
     W:run(90000)
     assert.equal(6, sup.player.pos.z)
     assert.is_true(dist(sup.player.pos, tank.player.pos) <= 4, "uzaklik " .. dist(sup.player.pos, tank.player.pos))
+    W:run(5000)
+    assert.is_true(sup.player.shield ~= 0, "partiye geri katilmadi")
+    assert.are.same({}, W.failures)
+  end)
+
+  it("olunce kasabada dogar, av alani sadece portalla bagli: kayitli rota ile portala gidip lidere doner", function()
+    -- av alani x 10..60, kasaba x 100..140 (ayni kat, arasi duvar); kasabada portal 135,50 -> 20,50
+    W = fake.new({ config = fake.PARTY_CONFIG })
+    for x = 9, 141 do
+      for y = 39, 61 do
+        if x == 9 or x == 141 or y == 39 or y == 61 or (x >= 61 and x <= 99) then
+          W.blocked[fake.pk({ x = x, y = y, z = 7 })] = true
+        end
+      end
+    end
+    W.portals[fake.pk({ x = 135, y = 50, z = 7 })] = { x = 20, y = 50, z = 7 }
+    W.temple = { x = 105, y = 50, z = 7 }
+    W.deathDisconnect = true
+    local tank = W:client("Tank", { x = 130, y = 50, z = 7 })
+    local sup = W:client("Support", { x = 128, y = 50, z = 7 })
+    W:bootAll()
+    W:run(3000)
+    local function walkTank(dir, n)
+      for _ = 1, n do
+        local tries = 0
+        while tries < 40 and not W:step(tank.player, dir) do
+          W:run(50)
+          tries = tries + 1
+        end
+        W:run(260)
+      end
+    end
+    walkTank(1, 5) -- portala gir
+    assert.equal(20, tank.player.pos.x)
+    W:run(15000)
+    assert.is_true(sup.player.pos.x < 61, "takipci portaldan gecmedi " .. fake.pk(sup.player.pos))
+    walkTank(1, 15) -- av alaninda ilerle
+    W:run(5000)
+    -- liderin son gecis kaydi artik bu portali icermiyor (lider yeniden girdi / kayit doldu)
+    tank.ctx.Party.state.tr = {}
+    W:run(2000)
+    sup.player.hp = 0
+    W:fireAll("onCreatureHealthPercentChange", sup.player, 0)
+    W:run(5000)
+    assert.equal(1, sup.relogs)
+    assert.is_true(sup.player.pos.x >= 100, "tapinakta degil")
+    W:run(90000)
+    assert.is_true(
+      dist(sup.player.pos, tank.player.pos) <= 4,
+      "lidere donmedi: " .. fake.pk(sup.player.pos) .. " " .. tostring(sup.ctx.Party.Follow.status)
+    )
     assert.are.same({}, W.failures)
   end)
 end)

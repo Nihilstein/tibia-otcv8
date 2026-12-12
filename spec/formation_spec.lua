@@ -140,4 +140,27 @@ describe("takip modlari", function()
     assert.equal(5, P.state.intent.d)
     W:cleanup()
   end)
+  -- 8.6 autoWalk sunucu cevabini bekler (ping): takipci her yeniden yolda bu kadar durur
+  it("sunucu gecikmesiyle (150 ms) duz yuruyuste takipci geride kalmaz", function()
+    local W, tank, fs = world("auto")
+    W.autoWalkLatency = 150
+    local far = 0
+    for _ = 1, 30 do
+      local tries = 0
+      while tries < 80 and (tank.player:isWalking() or not W:step(tank.player, 1)) do
+        W:run(10)
+        tries = tries + 1
+        for _, f in ipairs(fs) do
+          far = math.max(far, dist(f.player.pos, tank.player.pos))
+        end
+      end
+    end
+    assert.is_true(far <= 3, "en fazla uzak " .. far)
+    W:run(1000)
+    for _, f in ipairs(fs) do
+      assert.is_true(dist(f.player.pos, tank.player.pos) <= 2, f.player.name .. " toplanmadi")
+    end
+    assert.are.same({}, W.failures)
+    W:cleanup()
+  end)
 end)

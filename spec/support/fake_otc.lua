@@ -433,6 +433,16 @@ function M.new(opts)
         CharacterList = {
           doLogin = function()
             cl.relogs = (cl.relogs or 0) + 1
+            if not cl.loggedIn then
+              -- cevrimdisiydi: yeniden giris -> onGameStart -> bot yeniden yuklenir
+              cl.loggedIn = true
+              table.insert(W.later, {
+                at = W.now + 200,
+                fn = function()
+                  W:boot(cl)
+                end,
+              })
+            end
             local old = cl.player.pos
             if W.temple then
               cl.player.pos = { x = W.temple.x, y = W.temple.y, z = W.temple.z }
@@ -456,6 +466,13 @@ function M.new(opts)
         end,
         getCurrentTab = function()
           return cl.tab
+        end,
+      },
+      -- modul ortami global ortama acilir: scheduleEvent bot temizlense de calisir
+      game_bot = {
+        scheduleEvent = function(fn, ms)
+          cl.globalEvents = (cl.globalEvents or 0) + 1
+          table.insert(W.later, { at = W.now + (ms or 0), fn = fn })
         end,
       },
       game_cooldown = {
@@ -515,10 +532,17 @@ function M.new(opts)
         cl.chase = m
       end,
       autoWalk = function(dirs)
+        -- game.cpp Game::autoWalk: GameNewWalking yoksa (8.6) 127 adimdan uzun yol reddedilir
+        if #dirs > 127 then
+          cl.tooLong = (cl.tooLong or 0) + 1
+          return
+        end
         cl.player.queue = {}
         for i, d in ipairs(dirs) do
           cl.player.queue[i] = d
         end
+        -- W.autoWalkLatency: 8.6 autoWalk on-yurume yapmaz; ilk adim sunucu cevabini bekler (ping)
+        cl.player.queueAt = W.now + (W.autoWalkLatency or 0)
         cl.autowalks = cl.autowalks + 1
       end,
       stop = function()
@@ -1133,7 +1157,7 @@ function M.new(opts)
           c.pos, c.teleportAt, c.queue = c.teleportTo, nil, {}
           self:moved(c, old)
         end
-        if #c.queue > 0 and self.now >= c.stepEnd then
+        if #c.queue > 0 and self.now >= c.stepEnd and self.now >= (c.queueAt or 0) then
           local d = table.remove(c.queue, 1)
           if not self:step(c, d) then
             c.queue = {}
@@ -1197,6 +1221,15 @@ function M.new(opts)
         local ok, err = pcall(respond, req)
         if not ok then
           table.insert(self.failures, "http callback: " .. tostring(err))
+        end
+      end
+      -- W.deathDisconnect: 8.6 sunucu olumde baglantiyi keser -> onGameEnd -> bot temizlenir (macro/callback yok)
+      if self.deathDisconnect then
+        for _, cl in ipairs(self.clients) do
+          if cl.loggedIn and cl.player.hp <= 0 then
+            cl.loggedIn, cl.macros, cl.cb = false, {}, {}
+            cl.disconnects = (cl.disconnects or 0) + 1
+          end
         end
       end
       for _, cl in ipairs(self.clients) do

@@ -72,7 +72,7 @@ P.DEFAULT_CONFIG = {
     reviveMs = 3000,
   },
   follow = {
-    interval = 100,
+    interval = 50,
     frontGuard = 2,
     intentMs = 800, -- liderin yurume tusu yonu bu kadar sure 'on' sayilir
     spreadDistance = 4,

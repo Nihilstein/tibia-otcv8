@@ -28,7 +28,40 @@ local reach = {} -- canavar id -> { ok, at }
 local known, knownCount = {}, 0 -- ekranda gordugum renksiz (255) kareler: anahtar -> yurunur mu
 
 -- ekrandaki renksiz kareleri "goruldu" say (yoksa sonsuza kadar kesif hedefi olurlar)
-local function markScreen(my)
+local function markTile(p)
+  if g_map.getMinimapColor(p) == UNSEEN then
+    local k = P.posKey(p)
+    if known[k] == nil then
+      knownCount = knownCount + 1
+      if knownCount > 60000 then -- tasmasin
+        known, knownCount = {}, 1
+      end
+    end
+    local tile = g_map.getTile(p)
+    known[k] = tile ~= nil and tile:isWalkable(true)
+  end
+end
+-- lp: son isaretledigim konum; 1-2 kare yurunduyse sadece ekrana yeni giren kenar seritleri
+local function markScreen(my, lp)
+  if lp and lp.z == my.z and P.dist(lp, my) <= 2 then
+    if my.x ~= lp.x then
+      local sx = my.x > lp.x and 1 or -1
+      for x = lp.x + 8 * sx + sx, my.x + 8 * sx, sx do
+        for dy = -6, 6 do
+          markTile({ x = x, y = my.y + dy, z = my.z })
+        end
+      end
+    end
+    if my.y ~= lp.y then
+      local sy = my.y > lp.y and 1 or -1
+      for y = lp.y + 6 * sy + sy, my.y + 6 * sy, sy do
+        for dx = -8, 8 do
+          markTile({ x = my.x + dx, y = y, z = my.z })
+        end
+      end
+    end
+    return
+  end
   for dx = -8, 8 do
     for dy = -6, 6 do
       local p = { x = my.x + dx, y = my.y + dy, z = my.z }
@@ -45,10 +78,6 @@ local function markScreen(my)
       end
     end
   end
-end
-
-local function seen(p)
-  return g_map.getMinimapColor(p) ~= UNSEEN or known[P.posKey(p)] ~= nil
 end
 
 -- Ekran disinda isWalkable sadece NotPathable bayragina bakar (map.cpp:1037): duvar da "yurunur"
@@ -78,22 +107,31 @@ local function learnColors(t, my)
 end
 R.colorWalk = colorWalk
 
-local function open(p)
-  local col = g_map.getMinimapColor(p)
-  local kn = known[P.posKey(p)]
-  if (col == UNSEEN and kn == nil) or F.isUnsafe(p) then
+-- col: karenin minimap rengi (cagiran zaten okuduysa; tek sorgu)
+local function openCol(p, col)
+  local kn = nil
+  if col == UNSEEN then
+    kn = known[P.posKey(p)]
+    if kn == nil then
+      return false
+    end
+  end
+  if F.unsafeByColor(p, col) then
     return false
   end
   if P.dist(p, P.me():getPosition()) <= 7 then
     local tile = g_map.getTile(p)
     if tile then
-      return tile:isWalkable(true)
+      return tile:isPathable() and tile:isWalkable(true)
     end
   end
   if col == UNSEEN then
     return kn == true
   end
   return (colorWalk[col] or 0) > (colorBlock[col] or 0) and g_map.isWalkable(p, true)
+end
+local function open(p)
+  return openCol(p, g_map.getMinimapColor(p))
 end
 local function cellOf(p)
   return math.floor(p.x / cfg.cell) .. "," .. math.floor(p.y / cfg.cell) .. "," .. p.z
@@ -180,10 +218,11 @@ local function nearUnseen(p, reachN)
     local q = p
     for _ = 1, reachN do
       q = P.offset(q, d)
-      if not seen(q) then
+      local col = g_map.getMinimapColor(q)
+      if col == UNSEEN and known[P.posKey(q)] == nil then
         return true
       end
-      if not open(q) then
+      if not openCol(q, col) then
         break
       end
     end
@@ -240,6 +279,92 @@ local function backPenalty(my, p)
   return dot < 0 and cfg.backPenalty or 0
 end
 
+-- Sinir kareleri kumesi (artimli): yurudukce ekrana yeni giren kenar seridi kontrol edilir. Hedef secimi
+-- once bu kumeden (sadece Lua, mesafe sirasi) en yakin birkacini dogrular; bos ise tam halka taramasi
+-- (baslangic / onceki oturumdan minimapte acik alan). Eskiden her secimde binlerce kare minimap'ten
+-- yeniden sorgulaniyordu (tur basina binlerce cagri -> "Slow macro", takilarak yuruyus).
+local fset, fcount = {}, 0
+local lastSeenPos = nil
+local function fkey(p)
+  return (p.z * 65536 + p.x) * 65536 + p.y
+end
+local function fadd(p)
+  local k = fkey(p)
+  if not fset[k] then
+    fcount = fcount + 1
+    if fcount > 30000 then
+      fset, fcount = {}, 1
+    end
+    fset[k] = { x = p.x, y = p.y, z = p.z }
+  end
+end
+local function checkTile(p)
+  if isFrontier(p, cfg.step) then
+    fadd(p)
+  end
+end
+local function noteFrontier(_, my)
+  local lp = lastSeenPos
+  if lp and lp.z == my.z and lp.x == my.x and lp.y == my.y then
+    return
+  end
+  lastSeenPos = P.copyPos(my)
+  if not lp or lp.z ~= my.z or P.dist(lp, my) > 2 then
+    for dx = -8, 8, 2 do
+      for dy = -6, 6, 2 do
+        checkTile({ x = my.x + dx, y = my.y + dy, z = my.z })
+      end
+    end
+    return
+  end
+  -- yeni giren kenar seritleri (yuruyus yonunde)
+  if my.x ~= lp.x then
+    local x = my.x + (my.x > lp.x and 7 or -7)
+    for dy = -6, 6 do
+      checkTile({ x = x, y = my.y + dy, z = my.z })
+    end
+  end
+  if my.y ~= lp.y then
+    local y = my.y + (my.y > lp.y and 5 or -5)
+    for dx = -8, 8 do
+      checkTile({ x = my.x + dx, y = y, z = my.z })
+    end
+  end
+end
+R.frontierSet = function()
+  return fset, fcount
+end
+
+-- kumeden aday: en yakin (puan sirasi) gecerli 8 sinir; gecersizleri kumeden sil
+local function setCandidates(t, my)
+  local list = {}
+  for k, p in pairs(fset) do
+    if p.z == my.z then
+      local d = P.dist(p, my)
+      if d <= cfg.maxRadius and d > 1 then
+        table.insert(list, { k = k, p = p, s = d + math.random() * 3 + backPenalty(my, p) })
+      end
+    end
+  end
+  table.sort(list, function(a, b)
+    return a.s < b.s
+  end)
+  local cands, checked = {}, 0
+  for _, c in ipairs(list) do
+    if #cands >= 8 or checked >= 40 then
+      break
+    end
+    checked = checked + 1
+    if not isFrontier(c.p, cfg.step) then
+      fset[c.k] = nil
+      fcount = fcount - 1
+    elseif not isBad(t, c.p) then
+      table.insert(cands, c)
+    end
+  end
+  return cands
+end
+
 -- once yakin cevre, bulamazsa genisler (baslangic noktasina bagli degil: nereye gittiyse orasi).
 -- Tur basina tek halka taranir (buyuk halka agir: "Slow macro" olmasin); "aranıyor" icin true doner.
 local ringNext = 1
@@ -249,6 +374,17 @@ local function pickFrontier(t, my)
     { r = math.min(cfg.maxRadius, cfg.radius * 2), st = cfg.step + 1 },
     { r = cfg.maxRadius, st = cfg.step + 3 },
   }
+  -- hizli yol: artimli sinir kumesi
+  if ringNext == 1 then
+    local sc = setCandidates(t, my)
+    if #sc > 0 then
+      R.frontier = #sc
+      local p = tryTargets(t, my, sc)
+      if p then
+        return p, false
+      end
+    end
+  end
   -- son tam taramada hic sinir yoktu (harita acik): bir sure sadece yakin halka, beklemeden ava
   if ringNext > 1 and t < (R.noFrontierUntil or 0) then
     ringNext = 1
@@ -265,6 +401,7 @@ local function pickFrontier(t, my)
     for y = my.y - ring.r, my.y + ring.r, ring.st do
       local p = { x = x, y = y, z = my.z }
       if P.dist(p, my) > inner - ring.st and not isBad(t, p) and isFrontier(p, ring.st) then
+        fadd(p)
         local s = P.dist(p, my) + math.random() * 3 + backPenalty(my, p)
         table.insert(cands, { p = p, s = s })
       end
@@ -429,8 +566,18 @@ P.every("roam", 300, function(t)
     R.z, R.startedAt, R.target = my.z, t, nil
   end
   updateHeat(t, my)
-  markScreen(my)
+  -- ekran isaretleme: yurudukce yeni kenar seridi, 3 sn'de bir tam ekran (yeni gorunen/degisen kareler)
+  local lm = R.lastMark
+  if not lm or lm.x ~= my.x or lm.y ~= my.y or lm.z ~= my.z or t - (R.lastMarkAt or -1e9) > 3000 then
+    local full = t - (R.lastMarkAt or -1e9) > 3000
+    markScreen(my, not full and lm or nil)
+    R.lastMark = P.copyPos(my)
+    if full then
+      R.lastMarkAt = t
+    end
+  end
   learnColors(t, my)
+  noteFrontier(t, my)
   visited[cellOf(my)] = t
 
   if my.z ~= R.z then
