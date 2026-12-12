@@ -780,6 +780,7 @@ P.every("ai.route",300,function(t)
     return
   end
   if A.fighting then return end
+  if P.Talent and P.Talent.relay(t,my) then A.dest=nil;return end
   for _,m in ipairs(P.members) do
     local s=A.data(m.key)
     if s and s.talent and s.talent.busy and m.key~=P.myKey and A.mode=="auto" then A.travel="Talent "..m.name;return end

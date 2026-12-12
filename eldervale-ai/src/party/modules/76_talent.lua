@@ -130,6 +130,7 @@ local function counter(text)
     T.list[k]=nil
     T.usedKey,T.usedAt,T.busy,T.cur=nil,nil,false,nil
     A.note("talent","Onay "..k)
+    A.note("odul",s:sub(1,85))
   end
 end
 T.counter=counter
@@ -178,20 +179,137 @@ function T.need()
   end
   return false
 end
+-- After the first server receipt, stage the leader two tiles away and let
+-- followers approach one at a time. Never infer another player's reward.
+local relay,assigned
+local function recentPoint(my)
+  local key,latest=nil,0
+  for k,v in pairs(done) do
+    if type(v)=="number" and v>latest and os.time()-v>=0 and os.time()-v<=720 then
+      local x,y,z=k:match("^(%d+),(%d+),(%d+)$")
+      local p=x and {x=tonumber(x),y=tonumber(y),z=tonumber(z)}
+      if p and A.distance(p,my)<=65 and k~=P.store.talentClosed then key,latest=k,v end
+    end
+  end
+  if not key then return end
+  local x,y,z=key:match("^(%d+),(%d+),(%d+)$")
+  return {key=key,pos={x=tonumber(x),y=tonumber(y),z=tonumber(z)},tried={},best=999}
+end
+local function release()
+  P.state.talentOrder,relay,assigned=nil,nil,nil
+  T.busy,T.cur=false,nil
+end
+P.on("aiReset",release)
+P.on("selfMove",function(p,prev)
+  if p and prev and A.distance(p,prev)>=5 then
+    if relay then P.store.talentClosed=relay.key end
+    release()
+  end
+end)
+function T.relay(t,my)
+  if not P.isLeader or A.mode~="auto" or A.inTown then return false end
+  if not relay then
+    if t<(T.nextCheck or 0) then return false end
+    T.nextCheck=t+1400
+    relay=recentPoint(my)
+    if not relay then return false end
+  end
+  local r=relay
+  local d=A.distance(my,r.pos)
+  local F=P.Follow
+  local order=P.state.talentOrder
+  if d<r.best then r.best,r.at=d,t end
+  if d>3 or not order then
+    if d>65 or (d>3 and r.at and t-r.at>26000) then
+      P.store.talentClosed=r.key;A.note("talent","Yol kapali "..r.key);release();return false
+    end
+    if d>2 then
+      P.state.talentOrder=nil
+      A.travel="Talent bulusma"
+      F.goTo(t,r.pos,{precision=2,longWalk=false,maxPath=120,steps=3})
+      return true
+    end
+  end
+  if d<=1 and t-(r.away or 0)>1200 then
+    for i=0,7 do
+      local p=P.offset(my,i)
+      local tile=g_map.getTile(p)
+      if P.dist(p,r.pos)==2 and tile and tile:isWalkable(false) and not F.isUnsafe(p) then
+        r.away=t
+        A.travel="Talent yer ac"
+        F.goTo(t,p,{steps=1,longWalk=false})
+        return true
+      end
+    end
+  end
+  if order then
+    local s=A.data(order.who)
+    if s and s.talent and s.talent.credit==r.key then
+      r.tried[order.who]=true
+    elseif t-order.at>19500 then
+      r.tried[order.who]=false
+      A.note("talent","Teyit yok "..order.who)
+    else
+      A.travel="Talent "..order.who
+      return true
+    end
+    P.state.talentOrder=nil
+  end
+  local n=1
+  for _,m in ipairs(P.followers) do
+    if r.tried[m.key]==nil then
+      P.state.talentOrder={run=A.run,key=r.key,pos=r.pos,who=m.key,at=t}
+      A.travel="Talent "..m.name
+      return true
+    elseif r.tried[m.key] then n=n+1 end
+  end
+  P.store.talentClosed=r.key
+  P.store.talentResult={key=r.key,n=n,at=os.time()}
+  A.note("talent","Takim "..n.."/4 "..r.key)
+  release()
+  return false
+end
+P.every("talent.wait",250,function(t)
+  if P.isLeader and relay and (A.fighting or not A.groupOK or A.manual) then
+    relay.at=t
+    if P.state.talentOrder then P.state.talentOrder.at=t end
+  end
+end)
+local function dispatch()
+  local lead=A.data(P.leaderKey)
+  local order=lead and lead.talentOrder
+  if not order or order.run~=A.run then assigned=nil;return end
+  if order.who~=P.myKey then return false end
+  if done[order.key] then return false end
+  if assigned~=order.key then
+    assigned=order.key
+    T.startAt[assigned],T.skip[assigned],T.tries[assigned]=nil,nil,nil
+    found(order.pos,"order")
+  end
+  return true
+end
+
 -- share with the others
 P.on("beforeWrite", function(st)
   if T.provisional and now>=(T.untilAt or 0) then T.provisional=nil end
   st.talent={candidate=T.provisional,left=(T.total or 0)-(T.count or 0),area=T.area,zone=T.zone,busy=T.busy}
+  local lead=A.data(P.leaderKey)
+  local job=lead and lead.talentOrder
+  st.talent.credit=job and done[job.key] and job.key or nil
+  st.talent.result=P.store.talentResult
+  st.talent.current=T.cur
+  st.talent.reason=T.status
+  st.talent.tries=T.cur and T.tries[T.cur] or nil
   local ht = {}
   for _, v in pairs(T.list) do
-    ht[#ht + 1] = v.pos
+    if A.distance(v.pos,st.pos)<=24 then ht[#ht + 1] = v.pos end
   end
   st.ht = #ht > 0 and ht or nil
 end)
 P.on("peerState", function(_, s)
   if type(s.ht) == "table" and (not s.talent or not T.total or s.talent.zone==T.zone or A.distance(s.pos,P.me():getPosition())<=6) then
     for _, p in ipairs(s.ht) do
-      found(p, "party")
+      if posOk(p) and A.distance(p,P.me():getPosition())<=25 then found(p, "party") end
     end
   end
 end)
@@ -208,7 +326,8 @@ end
 P.every("talent", 250, function(t)
   local me = P.me()
   local my = me and me:getPosition()
-  if not my or not enabled() or (T.total and not T.remaining()) then
+  local directed=dispatch()
+  if not my or directed==false or not enabled() or (T.total and not T.remaining()) then
     return drop()
   end
   -- protection zone (teleport room, town): hidden talents are in hunting areas; never walk around in there
@@ -231,9 +350,10 @@ P.every("talent", 250, function(t)
     if done[key] or t - v.at > keep then
       T.list[key] = nil
     elseif
-      (T.skip[key] or 0) < t
+      (not directed or key==assigned) and (P.isLeader or directed or not A.readyFight)
+      and (T.skip[key] or 0) < t
       and v.pos.z == my.z
-      and P.dist(my, v.pos) <= (walkOk and (cfg.range or 30) or 1)
+      and P.dist(my, v.pos) <= (directed and 10 or (walkOk and (cfg.range or 30) or 1))
       -- following comes first: only talents near the leader (it left through a portal / walked on -> follow)
       and (not lead or (lead.z == v.pos.z and P.dist(lead, v.pos) <= (cfg.leash or 12)))
     then
@@ -247,7 +367,7 @@ P.every("talent", 250, function(t)
   end
   if T.cur ~= bestKey then
     T.cur = bestKey
-    T.startAt[bestKey] = T.startAt[bestKey] or t
+    T.startAt[bestKey] = t
   end
   T.busy = true
   T.status = "Hidden talent " .. bestKey
@@ -265,6 +385,7 @@ P.every("talent", 250, function(t)
     local thing = tile and tile.getTopUseThing and tile:getTopUseThing()
     if thing and (not thing.isItem or thing:isItem()) and not (thing.isPickupable and thing:isPickupable()) and not (thing.isGround and thing:isGround()) then
       T.usedKey=bestKey
+      A.note("talent","Dene "..bestKey)
       T.tries[bestKey], T.usedAt = tries + 1, t
       g_game.use(thing)
     elseif t-T.startAt[bestKey]>4000 then
@@ -272,7 +393,7 @@ P.every("talent", 250, function(t)
     end
     return
   end
-  if t - T.startAt[bestKey] > (cfg.giveUpMs or 30000) then
+  if t - T.startAt[bestKey] > (directed and 16000 or cfg.giveUpMs or 30000) then
     T.skip[bestKey], T.startAt[bestKey] = t + 300000, nil -- unreachable: try again in 5 min
     P.log("Hidden talent " .. bestKey .. ": cannot reach it", "talent:far:" .. bestKey, 0)
     return drop()
