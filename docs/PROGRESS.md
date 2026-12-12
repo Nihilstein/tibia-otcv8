@@ -1,5 +1,7 @@
 # Status / memory (across sessions)
 
+- EldervaleAI 1.6 recognizes a fixed treasure chest in an active stage, checks the actual container again at use time and records individual server confirmations. Selected Eldervale Wiki facts support gate levels, hunt names and receipt recognition. Site item numbers are distinct from client IDs.
+
 - EldervaleAI 1.5 supports continuous short paths, haste with effect confirmation and a shared team preference in auto/farm. A previously paused expedition can resume on a confirmed checkpoint or observed successor after manual reentry. Automatic releases still wait for all four in PZ.
 
 - EldervaleAI 1.3 tracks per-area hidden talent progress, rejects unchanged counters as rewards, maps corridors and processes simple NPC touch/press instructions. Per-member confirmations and private observations remain local. Real custom-server messages can differ from the offline fixtures.

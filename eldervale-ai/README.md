@@ -12,6 +12,10 @@ Only enable updates if you trust the maintainers of this repository. Source dige
 
 The optional private `ai/expedition.json` selects a home and a sequence of observed route keys. A new expedition can learn reachable terrain and recognize portals using local game observations. Each player tracks hidden talent progress separately. NPC-directed interactions require a matching fixed object, and credit depends on server messages. Automatically detected candidates and region names stay local.
 
+## Eldervale knowledge
+
+The local hints use selected facts from the [Eldervale Wiki](https://eldervale.online/wiki). [Bosses](https://eldervale.online/wiki?tab=bosses) and [dungeons](https://eldervale.online/wiki?tab=dungeons) supply level checks. The [monster](https://eldervale.online/wiki?tab=monsters) and [item](https://eldervale.online/wiki?tab=items) indexes supply names. [Fishing](https://eldervale.online/wiki?tab=fishing) and [crafting](https://eldervale.online/wiki?tab=crafting) supply hints only. Client IDs and coordinates require in-game evidence. No browser, account access, or external model is needed during play. Disable hints with `ai.wikiHints=false`.
+
 ## Publishing a build
 
 Test the four-client profile offline first. Update the Lua files under `src` with LF endings. Run `python eldervale-ai/release.py SERIAL` from the repository root, using an integer greater than the current serial. Commit the changed sources and release.json together. Avoid modifying the list of files without first shipping a compatible updater.

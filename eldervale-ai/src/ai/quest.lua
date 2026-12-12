@@ -25,6 +25,50 @@ local function findKey(text,dict)
   end
   return k
 end
+-- Selected facts from https://eldervale.online/wiki (bosses, dungeons, monsters,
+-- fishing, crafting, items). These are hints, never client item IDs or positions.
+local wiki={
+  bosses={eyesmasher=100,zulgar=300,bloodfang=600,voltaris=800,["jungle warden"]=900,grukmar=1000,frostmaw=1200},
+  dungeons={["forgotten depths"]=300,["magma temple"]=500,["swamp lair"]=750,["polar sanctum"]=1000,
+    ["ashen bastion"]=1250,["blood library"]=1500,["tomb of the fallen"]=2000,["chaos sanctuary"]=2500},
+  items={["rose ammo slot"]=46796,["slot potion"]=40398,["amulet of loss"]=2173},
+  monsters={["crypt shambler"]=330,["crystal spider"]=70510,["crystal wolf"]=70510,["cold giant"]=20000,
+    ["cloak of terror"]=750000,["creep muffer"]=22000,["crimson wraith"]=1200000,["crawler"]=535000,
+    ["crazed winter rearguard"]=415000,["cyclops"]=260,["cobra"]=65,["eyesmasher"]=7200}
+}
+A.wiki=wiki
+function A.wikiInfo(text)
+  if C.wikiHints==false then return end
+  local s=clean(text)
+  local k=findKey(s,wiki.dungeons)
+  if k then return k,wiki.dungeons[k],"dungeon" end
+  k=findKey(s,wiki.bosses)
+  if k then return k,wiki.bosses[k],"boss" end
+  k=findKey(s,wiki.items)
+  if k then return k,nil,"esya" end
+  if s:find("fishing mission") or s:find("fishing rod") then return "Fishing Missions / rod + worms",nil,"ipucu" end
+  if s:find("crafting table") or s:find("crafting system") then return "Crafting Table / Temple +1",nil,"ipucu" end
+end
+function A.wikiNote(text)
+  local k,level,kind=A.wikiInfo(text)
+  if not k then return end
+  local v=kind.." "..k..(level and (" Lv "..level) or "")
+  if P.state.wiki~=v then A.note("wiki",v) end
+  P.state.wiki=v
+end
+-- Optional level on a sign and wiki level both apply to the weakest team member.
+function A.gateLevel(text)
+  local s=clean(text)
+  local _,level=A.wikiInfo(s)
+  local n=tonumber(s:match("level%s*[:%-]?%s*(%d+)") or s:match("lvl?%.?%s*[:%-]?%s*(%d+)") or s:match("(%d+)%s*%+"))
+  local min=math.max(level or 0,n or 0)
+  if min==0 then return true end
+  for _,m in ipairs(P.members) do
+    local state=A.data(m.key)
+    if not state or (state.lvl or 0)<min then return false,min end
+  end
+  return true,min
+end
 local function setGoal(g)
   if Q.goal and g and Q.goal.kind==g.kind and Q.goal.name==g.name and Q.goal.total==g.total and Q.goal.count==g.count and Q.goal.giver==g.giver and Q.goal.report==g.report and Q.goal.area==g.area and Q.goal.index==g.index then return end
   Q.goal=g
@@ -209,6 +253,7 @@ local function inspect(text,npc,source)
   local hunt=s:find("kill") or s:find("defeat") or s:find("slay") or s:find("hunt")
   local name=nameAfter(s)
   local known=findKey(s,map.mobs)
+  if not known and hunt and C.wikiHints~=false then known=findKey(s,wiki.bosses) or findKey(s,wiki.monsters) end
   if not known and g and g.kind=="hunt" and s:find(stem(g.name),1,true) then known=g.name end
   if a and b and b>0 and a<=b and (known or (g and g.kind=="hunt" and explicit and g.total==b)) then
     local prev=(g and g.kind=="hunt" and (not known or A.matches(g.name,known))) and g or {}
@@ -235,6 +280,7 @@ local function inspect(text,npc,source)
   return false
 end
 local function observe(text,npc,source)
+  A.wikiNote(text)
   local ok=inspect(text,npc,source)
   if ok and Q.goal and (Q.goal.kind=="hunt" or Q.goal.kind=="talk") then
     A.teach(Q.goal.kind,text)
@@ -377,9 +423,15 @@ P.on("text",function(_,text)
   local job=chestJob()
   if not job or not attempt or attempt.code~=job.code or not attempt.used or now-attempt.used>4500 then return end
   local s=clean(text)
+  if s:find("talent point") or s:find("not enough") or s:find("cannot carry") or s:find("no room") or s:find("empty handed") then return end
   if s:find("^you have found ") or s:find("^you have received your reward") or
+    s:find("^you have received .+ammo slot") or s:find("^you have obtained .+ammo slot") or
+    s:find("^you have already completed this quest") or s:find("^you have already taken .+reward") or
     s:find("^you have already received") or s:find("^you already completed this quest") then
-    P.state.claim={code=job.code,ok=true}
+    A.wikiNote(s)
+    P.state.claim={code=job.code,ok=true,receipt=s:sub(1,85)}
+    M.chestReceipts=M.chestReceipts or {}
+    M.chestReceipts[P.posKey(job.pos)]={at=os.time(),item=job.item,receipt=s:sub(1,85)}
     A.note("sandik",s:sub(1,60))
   end
 end)

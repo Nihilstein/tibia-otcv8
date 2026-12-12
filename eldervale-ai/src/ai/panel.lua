@@ -39,9 +39,10 @@ local function line(g)
   return g.kind.." "..text
 end
 function A.report()
-  local lines={"EldervaleAI 1.5.0 | "..P.myName.." | "..A.status.." | "..os.date("%d.%m %H:%M:%S"),
+  local lines={"EldervaleAI 1.6.0 | "..P.myName.." | "..A.status.." | "..os.date("%d.%m %H:%M:%S"),
     "Mod "..A.mode.." | "..A.msg.." | "..(A.travel or P.Follow.status or "-"),
     "Yuruyus "..(A.quick() and "seri" or "normal").." | Haste "..(P.state.hasteConfirmed or 0).."/"..(P.state.hasteCasts or 0),
+    "Wiki "..(P.state.wiki or "-"),
     "Gorev "..line(P.state.goal).." | Log "..(P.store.quests.last or "-"),
     "Talent "..(P.Talent and P.Talent.area or "-").." | "..(A.zoneName or "-"),
     "Gecis "..#P.Follow.routes.." | "..P.Book.summary(),
@@ -213,7 +214,7 @@ if P.isLeader and A.journey and A.journey.data then addButton("evReplay","Temple
 addButton("evReport","Kisa rapor kaydet",function() A.report();info("ai/rapor_"..P.myKey..".txt") end)
 P.on("aiStart",function() A.note("kontrol",A.mode) end)
 P.every("ai.panel",450,function(t)
-  release:setText(shorten("1.5.0  "..(P.state.update or "-"),25))
+  release:setText(shorten("1.6.0  "..(P.state.update or "-"),25))
   state:setText(A.status.."  "..(A.count or 1).."/4")
   for _,m in ipairs(P.members) do
     local s=A.data(m.key)

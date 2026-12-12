@@ -85,6 +85,7 @@ local function loadPlan()
   end
   if data.schema~=2 then data.ids,data.gates,data.schema={},{},2 end
   J.home,J.edges,J.data,J.ids,J.gates=q.home,edges,data,data.ids,data.gates
+  if type(q.observation)=="table" and math.abs(os.time()-(tonumber(q.observation.at) or 0))<7200 then J.hint=q.observation end
 end
 loadPlan()
 local function expedition()
@@ -265,10 +266,16 @@ P.on("text",function(_,text)
     local k=P.posKey(b.p)
     local hint=J.labels[k] or ""
     local isChest=s:find("chest") or s:find("reward box")
-    local specific=s:find("quest") or s:find("reward") or hint:find("quest") or hint:find("reward")
+    local treasure=s:match("^you see treasure chest %(vol:%s*%d+%)%.?$") or s:match("^you see a treasure chest%.?$")
+    local specific=(treasure and stage() and expedition() and not J.data.pause) or s:find("quest") or s:find("reward") or hint:find("quest") or hint:find("reward")
     if isChest and not (s:find("cost") or s:find("price") or s:find("donat") or s:find("shop")) then
       A.note("sandik",k.." "..s:sub(1,40))
-      if specific and not J.chest then J.chest={pos=b.p,item=tonumber(b.id),i=1} end
+      if specific and not J.chest and expedition() and stage() and not J.data.reward and not J.data.pause then
+        J.chest={pos=b.p,item=tonumber(b.id),i=1}
+        J.data.box={pos=P.copyPos(b.p),origin=P.copyPos(J.data.origin),at=os.time()}
+        J.boxNav,J.sent,J.intent=nil,nil,nil
+        F.stop()
+      end
     end
     return
   end
@@ -279,6 +286,7 @@ P.on("text",function(_,text)
 end)
 local function probe(t,p,item,known,chest,object)
   local id=idOf(item)
+  if not id then return end
   local test=object and (A.objectKey(object).."@"..id) or (chest and P.posKey(p) or id)
   if not id or J.ids[id] or J.checked[test] or A.looking or not g_game.look or A.manual or A.busy or A.focus or
       (P.Identify and P.Identify.pending) or t<(J.lookAt or 0) or (not object and not chest and not known and J.probes>=36) then return end
@@ -481,7 +489,7 @@ local function candidate(my)
       if r.enter and P.samePos(r.enter,p) and (A.distance(r.to,J.home)<24 or d.visited[P.posKey(r.to)]) then back=true end
     end
     local forward=title:find("next stage") or title:find("ammo") or title:find("reward")
-    if not back and not d.outcomes[k] and not J.skip[k] and A.distance(p,d.origin)>4 and dist<=14 and
+    if not back and A.gateLevel(title) and not d.outcomes[k] and not J.skip[k] and A.distance(p,d.origin)>4 and dist<=14 and
        (dist<=1 or F.path(my,p,34,{precision=1,ignoreCreatures=true})) then
       local score=forward and 2 or 1
       if score>rank then best,rank,ambiguous=p,score,false elseif score==rank then ambiguous=true end
@@ -502,6 +510,9 @@ local function claim(t,my)
     if answer and answer.code==job.code then
       P.state.treasure=nil
       if not answer.ok then waiting("Odul teyidi yok");return true end
+      d.proofs=d.proofs or {}
+      d.proofs[job.who]=answer.receipt or "confirmed"
+      A.note("odul",job.who.." "..(answer.receipt or "confirmed"))
       box.i=box.i+1
       if box.i>#P.members then
         d.reward=true
@@ -515,6 +526,8 @@ local function claim(t,my)
     return true
   end
   if A.distance(my,box.pos)>1 then
+    local distance=A.distance(my,box.pos)
+    if distance<(box.best or 1e6) then box.best,box.at=distance,t end
     box.at=box.at or t
     if t-box.at>14000 then waiting("Sandik yolu kapali");return true end
     A.travel="Odul sandigi"
@@ -525,11 +538,39 @@ local function claim(t,my)
   end
   return true
 end
+-- A remembered position is a search destination only. Never use an object without a
+-- live inspection of the non-portable container in the current stage.
+local function seekBox(t,my)
+  local d=J.data
+  local h=d.box or J.hint
+  if not h or d.reward or not validPos(h.pos) or not validPos(h.origin) or not d.origin or
+    not P.samePos(h.origin,d.origin) or J.missed==P.posKey(h.pos) then return false end
+  local dist=A.distance(my,h.pos)
+  if dist>C.questRadius then return false end
+  local nav=J.boxNav or {best=1e6,at=t}
+  J.boxNav=nav
+  if dist<nav.best then nav.best,nav.at=dist,t end
+  if t-nav.at>18000 or (dist<=2 and t-nav.at>5500) then
+    J.missed=P.posKey(h.pos)
+    J.boxNav=nil
+    A.note("sandik","Yeniden aranacak")
+    return false
+  end
+  A.travel="Sandik ara "..dist
+  local tile=g_map.getTile(h.pos)
+  local item=tile and tile.getTopUseThing and tile:getTopUseThing()
+  if A.fixedChest(item) and dist<=7 and not J.chest then probe(t,h.pos,item,false,true) end
+  if dist>1 and not J.chest then
+    F.goTo(t,h.pos,{precision=1,steps=A.travelSteps(3),maxPath=C.questRadius,longWalk=false})
+  end
+  return true
+end
 local function advance(t,my)
   if not expedition() then return false end
   local d=J.data
   if d.pause then A.travel=d.pause=="Temple donusu" and "Temple: rota bekliyor" or d.pause;return true end
   if J.chest and claim(t,my) then return true end
+  if stage() and seekBox(t,my) then return true end
   if t-(J.arrived or 0)<1400 then A.travel="Takimi bekle";return true end
   local r=J.edges[d.index]
   local p=r and r.enter
@@ -579,6 +620,7 @@ P.on("beforeWrite",function(s)
     if A.distance(P.me():getPosition(),g.pos)<=15 and #localGates<12 then localGates[#localGates+1]=k end
   end
   s.explore={step=d.index,total=#J.edges,depth=d.depth,where=d.origin,found=n,ids=table.concat(ids,","),
+    reward=d.reward,claims=J.chest and J.chest.i-1 or (d.reward and 4 or 0),box=J.chest and J.chest.pos,
     marks=J.marks,cover=J.cover,frontier=J.frontier,nearby=table.concat(localGates," "),pause=d.pause,gate=J.intent and J.intent.id}
 end)
 
@@ -838,6 +880,7 @@ P.every("ai.route",100,function(t)
   end
   local action,owner=nextAction()
   if interaction(t,my,action,owner) then return end
+  if expedition() and J.chest and not J.data.pause and claim(t,my) then return end
   if pendingTalent() then
     if explore(t,my) then A.travel="Talent ara "..(P.Talent.area or "");return end
     if not J.empty or t-J.empty<500 then A.travel="Talent tara";return end
@@ -851,7 +894,7 @@ P.every("ai.route",100,function(t)
     if not explore(t,my) then A.travel="Ara "..(action.area or action.name) end
     return
   end
-  if g and g.kind=="talk" and task(t,my,g) then return end
+  if g and task(t,my,g) then return end
   if advance(t,my) then A.dest=nil;return end
   if explore(t,my) then return end
   if not A.inTown then
@@ -867,6 +910,6 @@ P.every("ai.route",100,function(t)
       end
     end
   end
-  if (not expedition() or g) and task(t,my,g) then A.dest=nil;return end
+  if not expedition() and not g and task(t,my,g) then A.dest=nil;return end
   patrol(t,my)
 end)
