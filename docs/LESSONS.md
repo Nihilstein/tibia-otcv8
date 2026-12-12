@@ -196,3 +196,13 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep 3: findItem sadece ACIK cantada arar; canta kapali -> esya "yok".
 - Cozum 3: 57_bags oyun basinda sirt cantasini + alt cantalari acar, id'leri P.store.seenItems'a yazar, look (56_identify hizli), acilanlari kapatir. Gorulen esya kapali cantada g_game.useInventoryItemWith (0xFFFF, sunucunun vBot healer'i da boyle); "Sorry, not possible" -> 2 dk yok.
 - Test: profile_spec "takipci arkada (4-5 kare)...", rotation_spec "canta kapali...", "en guclu tek hedef: uzun beklemesini...".
+
+## Olunce yeniden girmiyor / tapinaktan donmuyor / gezgin yavas
+- Belirti 1: takipci olunce olum penceresinde kaliyor, partiye donmuyor.
+- Sebep 1: 8.6'da olumde baglanti kapanir; game_bot onGameEnd -> clear() -> tum macro/schedule silinir, bot kodu olumden sonra hic calismaz.
+- Cozum 1: olum aninda (creatureHp <= 0) modules.game_bot.scheduleEvent (sandbox __index = _G -> global dispatcher, bot temizligine dayanir) ile reviveMs sonra game_playerdeath.reset + CharacterList.doLogin.
+- Belirti 2: tapinaktan lidere giden yol yok (ayri bolge, portal gerekli); takipci tapinakta duruyor.
+- Cozum 2: gecis kayitlari kalici rota grafigi (P.store.routes, uyeler arasi paylasilir); uzak/ilerlemeyen takipte Dijkstra ile ilk gecis secilir; ulasilamayan gecis 5 dk dislanir.
+- Belirti 3: gezgin uzak sinira hic yurumuyor. Sebep: g_game.autoWalk 8.6'da 127 adimdan uzun yolu reddeder ("Auto walk path too great"). Cozum: goTo yolu 100 adima keser.
+- Belirti 4: gezgin yavas/takiliyor. Sebep: her turda tum ekran + halka minimap sorgulari (~11k/sn). Cozum: sinir kumesi (sadece yeni gorunen seritler), tek renk sorgusu.
+- Test: lost_spec (olum baglanti kopar + yeniden giris, kasaba portali), roam_spec "tek sinir 143 adim uzakta", formation_spec "sunucu gecikmesiyle...".
