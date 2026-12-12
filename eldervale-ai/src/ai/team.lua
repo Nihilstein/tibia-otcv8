@@ -50,6 +50,9 @@ local function freeze()
 end
 function A.halt(manual)
   if manual then
+    P.state.manualBrake=A.run
+    P.state.loss=nil
+    A.rescueRun=nil
     P.state.stopSerial=(P.state.stopSerial or 0)+1
     if A.stopUpdateResume then A.stopUpdateResume() end
   end
@@ -95,9 +98,15 @@ local function heartbeat(t)
   local order=lead and lead.order
   local start=order and order.run and order.members and order.stops and order.members[P.myKey]==A.boot
   local abort,near,healthy,ack=false,true,true,true
+  local lost,stopped=false,false
+  local reserve=true
   local far,gap,crossFloor=nil,0,false
   for _,m in ipairs(P.members) do
     local s=A.data(m.key)
+    if A.run and s then
+      if s.loss==A.run or (s.alive==false and (A.active or A.rescueRun)) then lost=true end
+      if s.manualBrake==A.run then stopped=true end
+    end
     if start and s and s.alive==false then abort=true end
     if not s or not s.pos or s.alive==false then
       table.insert(missing,m.name)
@@ -109,9 +118,19 @@ local function heartbeat(t)
       if distance>C.regroupDistance then near=false end
       if distance==99999 then crossFloor=true
       elseif distance>gap then far,gap=m.key,distance end
+      if (s.hp or 0)<78 or (m.role=="druid" and (s.mp or 0)<45) or (m.role=="sorcerer" and (s.mp or 0)<27) then reserve=false end
       if (s.hp or 0)<C.minGroupHealth or (m.role=="druid" and (s.mp or 0)<C.minDruidMana) then healthy=false end
     end
   end
+  A.reserve=reserve
+  if A.active and lost and not stopped then
+    A.rescueRun=A.run
+    P.state.loss=A.run
+    local here=P.copyPos(my)
+    P.store.lastLoss={pos=here,at=os.time(),mobs=P.state.mobs}
+    A.note("takim","Kayip "..P.posKey(here))
+  end
+  if stopped or isInPz() or me:isDead() then A.rescueRun=nil end
   A.maxGap,A.far,A.crossFloor=gap,far,crossFloor
   A.count=#P.members-#missing
   A.allOnline=A.count==4 and not me:isDead()
@@ -125,12 +144,15 @@ local function heartbeat(t)
       A.guard,A.active,A.readyFight,A.groupOK=true,false,false,false
       P.state.brake=A.run
     elseif A.active then A.halt() end
-    if lead and A.guard and (not lead.order or lead.order.run~=A.run) then A.guard=false end
+    if A.rescueRun and not me:isDead() and not isInPz() then
+      A.guard=true
+    elseif (lead and A.guard and (not lead.order or lead.order.run~=A.run)) or stopped or me:isDead() then A.guard=false end
     A.status=A.guard and "Sadece savunma" or (A.allOnline and "DURDU" or ("Bekle "..A.count.."/4"))
     return
   end
   if A.run~=order.run then
     A.guard=false
+    A.rescueRun,P.state.loss,P.state.manualBrake=nil,nil,nil
     if A.active then freeze() end
     A.active,A.mode,A.run,A.anchor,A.started=true,order.mode,order.run,order.center,t
     A.msg="Hazir"
@@ -143,12 +165,12 @@ local function heartbeat(t)
   A.manual=P.Follow and P.Follow.lastKeyAt and t-P.Follow.lastKeyAt<3500 or false
   A.near,A.healthy=near,healthy
   if near then A.splitAt=nil else A.splitAt=A.splitAt or t end
-  A.groupOK=A.allOnline and ack and healthy and near
+  A.groupOK=A.allOnline and ack and healthy and near and reserve
   A.readyFight=A.allOnline and ack
   if not A.allOnline then
     A.status="Eksik "..A.count.."/4"
   elseif not ack then A.status="Eslesiyor"
-  elseif not healthy then A.status="Toparlaniyor"
+  elseif not healthy or not reserve then A.status="Toparlaniyor"
   elseif not near then A.status=crossFloor and "Kat gecisi" or ("Toplan "..(far or "-").." "..gap)
   elseif A.manual then A.status="Elle kontrol"
   else A.status=A.mode=="auto" and "OTONOM" or (A.mode=="farm" and "FARM" or "DESTEK") end

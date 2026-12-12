@@ -39,7 +39,7 @@ local function line(g)
   return g.kind.." "..text
 end
 function A.report()
-  local lines={"EldervaleAI 1.3.4 | "..P.myName.." | "..A.status.." | "..os.date("%d.%m %H:%M:%S"),
+  local lines={"EldervaleAI 1.4.0 | "..P.myName.." | "..A.status.." | "..os.date("%d.%m %H:%M:%S"),
     "Mod "..A.mode.." | "..A.msg.." | "..(A.travel or P.Follow.status or "-"),
     "Gorev "..line(P.state.goal).." | Log "..(P.store.quests.last or "-"),
     "Talent "..(P.Talent and P.Talent.area or "-").." | "..(A.zoneName or "-"),
@@ -90,6 +90,84 @@ P.on("beforeWrite",function(s)
   s.lvl=P.me():getLevel()
 end)
 -- The optional desktop panel may select a mode only for this boot, using a fresh local file.
+-- A manual one-shot purchase request is bound to one client session. No background buying.
+local neckSlot=InventorySlotNeck or SlotNeck or 2
+local function neck()
+  local ok,it=pcall(function() return P.me():getInventoryItem(neckSlot) end)
+  if not ok then return -1 end
+  return it and it:getId() or 0,it
+end
+local function bags()
+  local ids={}
+  for _,bag in pairs(g_game.getContainers() or {}) do
+    if bag.getItems then
+      for _,it in ipairs(bag:getItems() or {}) do
+        local k=tostring(it:getId())
+        ids[k]=(ids[k] or 0)+1
+      end
+    end
+  end
+  return ids
+end
+local orderAt,seenBefore,lookedAt,looking,confirmed
+P.on("beforeWrite",function(s)
+  s.neck=neck()
+  s.aolVerified=P.store.aolId and s.neck==P.store.aolId or false
+end)
+local function requestAol(cmd)
+  if P.store.aolRequest==cmd.id or orderAt or not P.online() or P.me():isDead() or not isInPz()
+      or A.manual or A.busy or A.updating or A.fighting or (P.state.stopSerial or 0)~=cmd.stopSerial then return end
+  if neck()~=0 or P.state.neck~=0 then P.state.aol="Kolye dolu";return end
+  P.store.aolRequest=cmd.id
+  orderAt,seenBefore=now,bags()
+  P.state.aol="Istek gonderildi"
+  if P.store.aolId then
+    local item=findItem(P.store.aolId)
+    if item then
+      g_game.move(item,{x=65535,y=neckSlot,z=0},1)
+      P.state.aol="Cantadan takiliyor"
+      return
+    end
+  end
+  say("!aol")
+  A.note("aol","Tek istek")
+end
+P.on("text",function(_,text)
+  if not orderAt or now-orderAt>14000 then return end
+  local s=tostring(text or ""):lower()
+  if s:find("amulet of loss") or s:find("aol") or s:find("not enough") or s:find("you bought") or s:find("money") then
+    P.state.aolReply=s:sub(1,145)
+    A.note("aol",s:sub(1,90))
+  end
+  if looking and now-(lookedAt or 0)<1900 and (s:find("^you see an amulet of loss") or s:find("^you see a amulet of loss")) then
+    confirmed=looking
+    P.store.aolId=confirmed
+    local item=findItem(confirmed)
+    if neck()==0 and item and isInPz() and not P.me():isDead() then g_game.move(item,{x=65535,y=neckSlot,z=0},1) end
+    looking=nil
+  end
+end)
+P.every("ai.amulet",350,function(t)
+  if not orderAt then return end
+  if t-orderAt>14500 or not isInPz() or P.me():isDead() then
+    orderAt,looking,A.checkingNeck=nil,nil,nil
+    return
+  end
+  local id,it=neck()
+  if id>0 then
+    P.state.aol=(id==confirmed or id==P.store.aolId) and "AOL takili" or ("Kolye #"..id)
+  elseif id==0 and t-orderAt>850 then
+    local added={}
+    for k,n in pairs(bags()) do if n>(seenBefore[k] or 0) then added[#added+1]=k end end
+    if #added>0 then P.state.aolNew=table.concat(added,",") end
+    if #added==1 then id=math.floor(tonumber(added[1]) or 0);it=findItem(id) end
+  end
+  if it and not lookedAt and g_game.look and not (P.Identify and P.Identify.pending) and not A.looking and t-orderAt>800 then
+    looking,lookedAt,A.checkingNeck=id,t,true
+    pcall(g_game.look,it)
+  elseif lookedAt and t-lookedAt>2100 then A.checkingNeck=nil end
+end)
+
 local command=configDir.."/ai/control.json"
 local ack=nil
 P.every("ai.control",200,function()
@@ -99,7 +177,8 @@ P.every("ai.control",200,function()
   ack=cmd.id
   if type(cmd.at)~="number" or math.abs(os.time()-cmd.at)>3 or type(cmd.boots)~="table"
     or cmd.boots[P.myKey]~=A.boot then return end
-  if cmd.mode=="stop" then stop()
+  if cmd.mode=="aol" then requestAol(cmd)
+  elseif cmd.mode=="stop" then stop()
   elseif P.isLeader and (cmd.mode=="auto" or cmd.mode=="farm" or cmd.mode=="assist") then
     for _,m in ipairs(P.members) do
       local s=A.data(m.key)
@@ -124,7 +203,7 @@ if P.isLeader and A.journey and A.journey.data then addButton("evReplay","Temple
 addButton("evReport","Kisa rapor kaydet",function() A.report();info("ai/rapor_"..P.myKey..".txt") end)
 P.on("aiStart",function() A.note("kontrol",A.mode) end)
 P.every("ai.panel",450,function(t)
-  release:setText(shorten("1.3.4  "..(P.state.update or "-"),25))
+  release:setText(shorten("1.4.0  "..(P.state.update or "-"),25))
   state:setText(A.status.."  "..(A.count or 1).."/4")
   for _,m in ipairs(P.members) do
     local s=A.data(m.key)

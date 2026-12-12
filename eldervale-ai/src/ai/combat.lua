@@ -16,7 +16,7 @@ P.on("beforeWrite",function(s)
   s.range=s.locked and A.distance(P.me():getPosition(),c:getPosition()) or nil
   s.enemyHP=s.locked and c:getHealthPercent() or nil
   s.fieldSteps=P.Follow.fieldSteps or 0
-  s.version="1.3.4"
+  s.version="1.4.0"
   s.crossed=P.Follow.crossed or 0
   s.mobs=A.screen and #A.screen.monsters or 0
   s.gap=A.maxGap
@@ -169,6 +169,8 @@ local function support(t,s,hp)
         and (not lowest or c:getHealthPercent()<lowest:getHealthPercent()) then lowest=c end
   end
   local canSio=tank and A.distance(my,tank:getPosition())<=7 and sight(my,tank:getPosition())
+  if lowest and lowest:getHealthPercent()<45 and (not canSio or tank:getHealthPercent()>=62) and cast("exura sio",t,lowest:getName()) then return true end
+  if n>=2 and (not canSio or tank:getHealthPercent()>C.criticalTank) and cast("exura gran mas res",t) then return true end
   if canSio and tank:getHealthPercent()<C.sioBelow and cast("exura sio",t,P.cfg.leader) then return true end
   if n>=2 and cast("exura gran mas res",t) then return true end
   if lowest and cast("exura sio",t,lowest:getName()) then return true end
@@ -217,10 +219,11 @@ local function fight(t)
   local tank=s.friends[P.leaderKey]
   local tankHp=tank and tank:getHealthPercent() or 100
   if hp<38 and (item(t,"heal") or item(t,"potheal") or selfHeal(t)) then return end
-  if A.readyFight and not A.inTown and support(t,s,hp) then return end
+  if (A.readyFight or A.rescueRun or (A.active and not A.allOnline)) and not A.inTown and support(t,s,hp) then return end
   if hp<C.healItemBelow and (item(t,"heal") or item(t,"potheal")) then return end
   if hp<C.healBelow and selfHeal(t) then return end
-  if mp<32 and item(t,"potmana") then return end
+  if mp<40 and item(t,"potmana") then return end
+  if A.guard and not A.inTown and C.useManaShield and (P.role=="sorcerer" or P.role=="druid") and mp>45 and not hasManaShield() and t-shieldAt>30000 and cast("utamo vita",t) then shieldAt=t;return end
   if A.readyFight and not A.inTown and P.role=="knight" and s.danger>0 then
     if t-tauntAt>=(C.tauntMs or 1600) and (cast("exeta max res",t) or cast("exeta taunt",t)) then
       tauntAt=t;metric("taunts");return
@@ -233,7 +236,7 @@ local function fight(t)
   if A.inTown or A.busy or not A.readyFight then return end
   if C.useManaShield and (P.role=="sorcerer" or P.role=="druid") and t-shieldAt>30000
     and mp>45 and not hasManaShield() and cast("utamo vita",t) then shieldAt=t;return end
-  if hp<42 or (P.role=="druid" and (not tank or tankHp<C.sioBelow or mp<C.minDruidMana)) then return end
+  if hp<60 or (P.role=="druid" and mp<45) or (P.role=="sorcerer" and mp<30) or (P.role=="druid" and (not tank or tankHp<C.sioBelow or mp<C.minDruidMana)) then return end
   if not P.isLeader and not tank then return end
   if P.role=="druid" and tankHp<C.criticalTank then return end
   if A.readyFight then damage(t,c,s) end

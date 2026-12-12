@@ -754,7 +754,7 @@ P.every("ai.route",300,function(t)
         A.travel="Geri don "..s.n
         F.goTo(t,s.pos,{precision=3,steps=2,longWalk=false})
       end
-    elseif A.focus and A.mobs(A.focus) and A.healthy and not A.crossFloor and not A.inTown then
+    elseif A.focus and A.mobs(A.focus) and A.healthy and A.reserve and not A.crossFloor and not A.inTown then
       local p=A.focus:getPosition()
       if A.distance(my,p)>1 and A.distance(my,p)<=4 and A.far then
         local far=A.data(A.far)

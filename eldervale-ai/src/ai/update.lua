@@ -89,7 +89,7 @@ A.checkUpdate=check
 local function stage()
   local name=names[job.index]
   if not name then
-    job.stage="wait";A.updating=true;report("savas bekleniyor");return
+    job.stage="wait";report("PZ bekleniyor");return
   end
   job.index=job.index+1
   local wanted=job.meta.files[name]
@@ -129,9 +129,10 @@ local function install()
   report("kuruldu")
 end
 local function canSwitch()
+  if not A.allOnline or not isInPz() or P.me():isWalking() or P.me():isAutoWalking() or A.manual or A.checkingNeck then return false end
   for _,m in ipairs(P.members) do
     local s=A.data(m.key)
-    if s and (s.locked or s.fighting or s.npcBusy or (s.hp or 0)<70) then return false end
+    if not s or not s.pz or not s.alive or s.locked or s.fighting or s.npcBusy or (s.hp or 0)<85 then return false end
   end
   return not (A.fighting or A.busy or A.scan or g_game.getAttackingCreature())
 end
@@ -146,6 +147,7 @@ P.every("ai.release",250,function(t)
     lastPoll=t
     local disk=get(path)
     if type(disk.serial)=="number" and disk.serial>serial then
+      if not isInPz() or A.fighting or P.me():isDead() then return end
       reloadStarted=true
       reload()
       return
@@ -164,7 +166,12 @@ P.every("ai.release",250,function(t)
   if job then
     if t-job.started>180000 then return failed("zaman asimi") end
     if job.stage=="files" then stage()
-    elseif job.stage=="wait" and canSwitch() then install() end
+    elseif job.stage=="wait" then
+      if canSwitch() then
+        job.safeAt=job.safeAt or t
+        if t-job.safeAt>=1800 then A.updating=true;install() end
+      else job.safeAt=nil end
+    end
   elseif t>=nextCheck and A.c.autoUpdate~=false then check() end
 end)
 if P.isLeader then addButton("evUpdate","GitHub kontrol et",check) end
