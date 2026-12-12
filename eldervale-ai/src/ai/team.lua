@@ -27,7 +27,7 @@ function A.act(s)
   A.acted=now
 end
 function A.canLoot()
-  return A.active and not A.updating and A.allOnline and A.groupOK and C.pickBoxes and not A.claiming and not P.state.treasure and not A.busy and not A.fighting
+  return A.active and not A.updating and A.allOnline and A.groupOK and C.pickBoxes and not A.claiming and not A.switching and not P.state.useJob and not P.state.treasure and not A.busy and not A.fighting
     and A.mode~="assist" and not A.manual and not A.inTown
 end
 P.ctl=function()

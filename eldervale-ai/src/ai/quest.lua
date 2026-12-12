@@ -26,7 +26,7 @@ local function findKey(text,dict)
   return k
 end
 local function setGoal(g)
-  if Q.goal and g and Q.goal.kind==g.kind and Q.goal.name==g.name and Q.goal.total==g.total and Q.goal.count==g.count and Q.goal.giver==g.giver and Q.goal.report==g.report then return end
+  if Q.goal and g and Q.goal.kind==g.kind and Q.goal.name==g.name and Q.goal.total==g.total and Q.goal.count==g.count and Q.goal.giver==g.giver and Q.goal.report==g.report and Q.goal.area==g.area and Q.goal.index==g.index then return end
   Q.goal=g
   if not g then Q.origin=nil end
   P.state.goal=g
@@ -44,6 +44,148 @@ local function nameAfter(s)
     or s:match("defeat%s+%d+%s+([%a' %-]+)") or s:match("hunt%s+%d+%s+([%a' %-]+)")
   if x then return clean(x:gsub(" and .*",""):gsub(" in .*",""):gsub(" then .*",""):gsub(" to .*",""):sub(1,42)) end
 end
+-- Only trusted NPC or journal instructions can request a map interaction.
+-- A named, fixed object must match in this area. Learned words never authorize a use.
+map.areas=map.areas or {}
+map.objects=map.objects or {}
+map.signs=map.signs or {}
+local verbs={touch=true,press=true,push=true,pull=true,activate=true,click=true,use=true}
+local noun={button=true,switch=true,lever=true,stone=true,statue=true,crystal=true,altar=true,
+  obelisk=true,shrine=true,pillar=true,orb=true,tablet=true,monument=true,torch=true,rune=true,seal=true,pedestal=true}
+local function plain(s)
+  return clean(clean(s):gsub("[^a-z0-9' %-]"," "):gsub("^the ",""):gsub("^an? ",""))
+end
+local function objectKey(g) return (g.area or "").."|"..g.name end
+local function fixed(it)
+  return it and it.isItem and it:isItem() and it.isNotMoveable and it:isNotMoveable() and
+    not (it.isGround and it:isGround()) and not (it.isPickupable and it:isPickupable()) and
+    not (it.isContainer and it:isContainer()) and not (it.isLyingCorpse and it:isLyingCorpse())
+end
+A.fixedObject=fixed
+local function safeDescription(s)
+  for _,word in ipairs({"pay ","cost","gold","purchase","sell ","buy ","coin","money","price","crystal coin",
+    "transfer","sacrifice","trade","reset","destroy","donate","remove","lose ","cancel","forfeit","abandon","instead"," or "}) do
+    if s:find(word,1,true) then return false end
+  end
+  return true
+end
+local function actionGoal(giver,steps,index)
+  local q=steps[index]
+  return {kind="interact",name=q.name,area=q.area,verb=q.verb,steps=steps,index=index,giver=giver}
+end
+local function parseActions(s,npc,source)
+  if (source~="npc" and source~="log") or not safeDescription(s) or s:find("?",1,true) or s:find(" not ") or s:find("don't") or s:find("avoid ") or s:find("never ") or s:find("for %d+") then return end
+  local seq,zone={},nil
+  local text=s:gsub("then ", ". "):gsub(" and ", ". "):gsub(", ", ". "):gsub(";%s*", ". ")
+  for chunk in text:gmatch("[^%.!]+") do
+    local part=clean(chunk)
+    local location=part:match("go to (.+)$") or part:match("travel to (.+)$") or part:match("head to (.+)$") or part:match("^enter (.+)$")
+    if location then zone=plain(location) end
+    for w,tail in part:gmatch("(%a+)%s+()") do
+      if verbs[w] then
+        local obj=part:sub(tail):gsub("^on ","")
+        local what,where=obj:match("^(.+) in (.+)$")
+        if not what then what,where=obj:match("^(.+) at (.+)$") end
+        if where then zone=plain(where) end
+        local name=plain(what or obj)
+        if not noun[name:match("(%a+)$")] or #name>42 or (zone and (#zone<3 or #zone>46)) then return end
+        if not zone and not name:find(" ") then return end
+        seq[#seq+1]={name=name,area=zone,verb=w}
+        break
+      end
+    end
+  end
+  if #seq==0 or #seq>5 then return end
+  local old=Q.goal
+  if old and old.kind=="interact" and old.steps and objectKey(old.steps[1])==objectKey(seq[1]) then return true end
+  setGoal(actionGoal(npc,seq,1))
+  return true
+end
+local function areaName(s)
+  local a=s:match("you have entered ([^%.!%[%]:]+)") or s:match("^you entered ([^%.!%[%]:]+)") or s:match("^welcome to ([^%.!%[%]:]+)")
+  if a then
+    a=plain(a)
+    if #a>=3 and #a<=46 then return a end
+  end
+end
+local function rememberPlace(zone,p)
+  if not zone or not p then return end
+  A.zoneName=zone
+  map.areas[zone]=P.copyPos(p)
+  A.note("bolge",zone)
+end
+P.on("selfMove",function(p,prev)
+  if not p or not prev or A.distance(p,prev)<5 then return end
+  local last=P.state.tr and P.state.tr[1]
+  local k=last and last.enter and P.posKey(last.enter)
+  A.zoneName=nil
+  if k and map.signs[k] then rememberPlace(map.signs[k],p) end
+  if A.areaMsg and now-A.areaMsg.at<=750 then rememberPlace(A.areaMsg.name,p) end
+end)
+function A.sameArea(g,my)
+  if not g.area then return true end
+  if A.zoneName then return A.zoneName==g.area end
+  return A.distance(my,map.areas[g.area])<=30
+end
+function A.objectName(value)
+  return plain(clean(value):gsub("^you see ",""):match("^[^%.\n]+") or "")
+end
+local clicked
+P.on("text",function(_,text)
+  if not A.active or A.mode~="auto" then return end
+  local s=clean(text)
+  local zone=areaName(s)
+  if zone then A.areaMsg={name=zone,at=now};rememberPlace(zone,P.me():getPosition()) end
+  local g=Q.goal
+  if not clicked or not g or g.kind~="interact" or clicked.id~=objectKey(g) or now-clicked.at>5500 then return end
+  if s:find("not ") or s:find("failed") or s:find("can't") or s:find("^you see") or s:find("cannot") then return end
+  local success=(s:find("you have activated") or s:find("you touched") or s:find("you have touched") or
+    s:find("you pressed") or s:find("you have pressed") or s:find("you pulled") or s:find("you have pulled")
+    or s:find("you pushed") or s:find("you activated") or s:find("has been activated") or s:find("successfully used"))
+  if not success or not s:find(g.name,1,true) then return end
+  local record={pos=clicked.pos,id=clicked.item,at=os.time(),verified=true}
+  map.objects[clicked.id]=record
+  P.state.usedObject={code=clicked.code,ok=true}
+  A.teach("interact",g.verb.." "..g.name.." in "..(g.area or ""))
+  A.note("nesne","Onay "..g.name)
+  clicked=nil
+  if g.steps[g.index+1] then setGoal(actionGoal(g.giver,g.steps,g.index+1))
+  elseif g.giver then setGoal({kind="talk",name=g.giver,giver=g.giver,report=true})
+  else setGoal({kind="check",name=g.name});A.scanSoon=now+1500 end
+end)
+P.on("aiReset",function()
+  clicked,A.switching,P.state.useJob,P.state.usedObject=nil,nil,nil,nil
+end)
+P.every("ai.interaction",200,function(t)
+  A.switching=false
+  if not A.active or A.mode~="auto" or A.fighting or A.manual or not A.groupOK or A.busy or A.scan or A.updating then return end
+  local lead=A.data(P.leaderKey)
+  local job=lead and lead.useJob
+  local g=Q.goal
+  if not job or job.run~=A.run or job.who~=P.myKey or not g or g.kind~="interact" or job.key~=objectKey(g) then return end
+  if P.state.usedObject and P.state.usedObject.code==job.code then return end
+  A.switching=true
+  if clicked and clicked.code==job.code then
+    if t-clicked.at>5700 then P.state.usedObject={code=job.code,ok=false} end
+    return
+  end
+  local my=P.me():getPosition()
+  if g.area and A.zoneName and A.zoneName~=g.area then return end
+  if not A.sameArea(g,my) and not job.areaVerified then return end
+  if A.distance(my,job.pos)>1 then
+    if A.distance(my,job.pos)<=8 then P.Follow.goTo(t,job.pos,{precision=1,longWalk=false,steps=2}) end
+    return
+  end
+  local tile=g_map.getTile(job.pos)
+  local it=tile and tile:getTopUseThing()
+  if fixed(it) and it:getId()==job.item and job.key==objectKey(g) then
+    clicked={code=job.code,pos=job.pos,item=job.item,id=job.key,at=t}
+    A.act(g.verb.." "..g.name)
+    g_game.use(it)
+  end
+end)
+A.objectKey=objectKey
+
 local function inspect(text,npc,source)
   local s=clean(text)
   local g=Q.goal
@@ -63,6 +205,7 @@ local function inspect(text,npc,source)
     else done(npc or (g and g.giver)) end
     return true
   end
+  if parseActions(s,npc,source) then return true end
   local hunt=s:find("kill") or s:find("defeat") or s:find("slay") or s:find("hunt")
   local name=nameAfter(s)
   local known=findKey(s,map.mobs)
@@ -115,6 +258,7 @@ local function unknown(text,title,npc)
   if norm:find("do not") or norm:find("avoid") or norm:find("don't") or norm:find("must not") then return end
   if #text<5 or (Q.goal and Q.goal.kind~="check") then return end
   local k=A.infer(text)
+  if k=="interact" then A.note("ipucu","Nesne adi veya bolge belirsiz");return end
   local word=k and findKey(text,k=="hunt" and map.mobs or map.npcs)
   if word and not clean(text):find("not ") and not clean(text):find("avoid") then
     setGoal({kind=k,name=word,giver=npc})
@@ -335,6 +479,7 @@ local function talk(t,job)
   end
   if t-d.sent<950 or t-d.replied<400 then return end
   local s=clean(d.reply)
+  if not s:find("?",1,true) and not (s:find("do not") or s:find("avoid ") or s:find("don't")) and parseActions(s,d.name,"npc") then return finish(d,"ok") end
   if risk(s) then return finish(d,"riskli teklif") end
   local context=s:find("quest") or s:find("mission") or s:find("task")
   local question=s:find("?",1,true) or s:find("say yes")
@@ -415,7 +560,7 @@ P.every("ai.quests",250,function(t)
   if not A.active or A.mode~="auto" or not A.screen then return end
   if A.updating and not A.busy and not A.scan then return end
   if not A.readyFight then if A.busy then A.cancelConversation("Eksik takim") end;if A.scan then closeScan() end;return end
-  if A.claiming or P.state.treasure then return end
+  if A.claiming or A.switching or P.state.useJob or P.state.treasure then return end
   readAdvice(t)
   if C.autoTalk then conversations(t) end
   if A.scan then

@@ -8,6 +8,10 @@ The leader polls the release file every two minutes over HTTPS. New builds requi
 
 Only enable updates if you trust the maintainers of this repository. Source digests check integrity and revision consistency, not the identity of a separate signer.
 
+## Local objectives
+
+The optional private `ai/expedition.json` selects a home and a sequence of observed route keys. A new expedition can learn reachable terrain and recognize portals using local game observations. Each player tracks hidden talent progress separately. NPC-directed interactions require a matching fixed object, and credit depends on server messages. Automatically detected candidates and region names stay local.
+
 ## Publishing a build
 
 Test the four-client profile offline first. Update the Lua files under `src` with LF endings. Run `python eldervale-ai/release.py SERIAL` from the repository root, using an integer greater than the current serial. Commit the changed sources and release.json together. Avoid modifying the list of files without first shipping a compatible updater.

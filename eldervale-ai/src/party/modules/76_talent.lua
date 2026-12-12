@@ -52,39 +52,117 @@ local function thingPos(thing)
   return ok and pos or nil
 end
 
-if onAnimatedText then
-  onAnimatedText(function(thing, text)
-    if matches(text) then
-      found(thingPos(thing), "text")
-    end
-  end)
-end
-if onStaticText then
-  onStaticText(function(thing, text)
-    if matches(text) then
-      found(thingPos(thing), "text")
-    end
-  end)
-end
--- reward / area counter messages: the one in progress is done; "talent" texts go to the console (format unknown)
-P.on("text", function(_, text)
-  local l = tostring(text or ""):lower()
-  if not l:find("talent", 1, true) then
-    return
+-- The counter belongs to the individual client, and restarts on area transitions.
+local A=P.AI
+local ledger=P.store.hiddenAreas or {}
+P.store.hiddenAreas=ledger
+local function entry(p)
+  if not p then return end
+  T.origin=P.copyPos(p)
+  T.zone=P.posKey(p)
+  T.entryAt=now
+  T.cur,T.usedAt,T.usedKey,T.busy,T.area,T.count,T.total=nil,nil,nil,false,nil,nil,nil
+  T.list,T.tries,T.startAt,T.skip={},{},{},{}
+  local last=ledger[T.zone]
+  if last then
+    T.count,T.total=last.got,last.total
+    T.area=last.got.."/"..last.total
+    for _,q in pairs(last.points or {}) do found(q,"memory") end
   end
-  P.log("Talent message: " .. tostring(text), "talent:msg:" .. l, 60000)
-  local got, total = l:match("(%d+)%s*/%s*(%d+)")
-  if got then
-    T.area = got .. "/" .. total
+end
+local function save()
+  if not T.zone or not T.total then return end
+  local n,first,at=0,nil,1e15
+  for k,v in pairs(ledger) do
+    n=n+1
+    if v.time<at and k~=T.zone then first,at=k,v.time end
   end
-  if T.cur and T.usedAt and P.now() - T.usedAt < 3000 and (l:find("received") or l:find("found") or l:find("gained") or l:find("obtained") or got) then
-    done[T.cur] = os.time()
-    T.list[T.cur] = nil
+  if n>=90 and first and not ledger[T.zone] then ledger[first]=nil end
+  local row=ledger[T.zone] or {points={}}
+  row.got,row.total,row.time=T.count,T.total,os.time()
+  for k,v in pairs(T.list) do row.points[k]=v.pos end
+  ledger[T.zone]=row
+  P.store.hiddenLast={zone=T.zone,origin=T.origin,near=P.copyPos(P.me():getPosition()),time=os.time()}
+end
+local function counter(text)
+  if type(text)~="string" or not P.me() then return end
+  local s=text:lower():gsub("[{}]",""):gsub("%s+"," ")
+  local explicit=s:find("talent",1,true) or s:find("hidden point",1,true)
+  if not explicit then return end
+  if not T.zone then entry(P.me():getPosition()) end
+  local part=s:match("hidden[^%.]*talent[^%.]*") or s:match("talent[^%.]*") or s
+  local a,b=part:match("(%d+)%s*/%s*(%d+)")
+  if not a then a,b=part:match("(%d+)%s+of%s+(%d+)") end
+  if not a then a,b=s:match("(%d+)%s*/%s*(%d+)%s*hidden") end
+  a,b=tonumber(a),tonumber(b)
+  local prev=T.count
+  local valid=a and b and b>0 and b<=12 and a<=b and (s:find("hidden") or s:find("area") or s:find("found") or s:find("zone") or s:find("talent point"))
+  if valid and (not prev or a>=prev or T.total~=b) then
+    T.count,T.total,T.area=a,b,a.."/"..b
+    T.signalAt=now
+    A.note("talent",T.area.." "..T.zone)
+    save()
+  end
+  if not T.usedKey or not T.usedAt or now-T.usedAt>4200 then return end
+  local reward=(s:find("you have found") or s:find("you found") or s:find("you gained") or
+    s:find("you received") or s:find("you have received") or s:find("you obtained") or s:find("you gained"))
+  if (valid and a>(prev or 0)) or (not a and reward and s:find("talent point") and not s:find("not ") and not s:find("already")) then
+    local k=T.usedKey
+    if not valid and T.total then T.count=math.min(T.total,T.count+1);T.area=T.count.."/"..T.total end
+    save()
+    done[k]=os.time()
+    T.list[k]=nil
+    T.usedKey,T.usedAt,T.busy,T.cur=nil,nil,false,nil
+    A.note("talent","Onay "..k)
+  end
+end
+T.counter=counter
+P.on("text",function(_,text) counter(text) end)
+P.on("selfMove",function(new,old)
+  if new and old and (new.z~=old.z or P.dist(new,old)>=5) then
+    local recent=T.signalAt and T.count==0 and now-T.signalAt<600
+    local a,b=T.count,T.total
+    entry(new)
+    if recent and b then T.count,T.total,T.area=a,b,a.."/"..b;save() end
   end
 end)
-
+P.on("aiStart",function()
+  if T.zone then return end
+  local p=P.me():getPosition()
+  local last=P.store.hiddenLast
+  if last and last.near.z==p.z and P.dist(last.near,p)<=35 and os.time()-last.time<900 then entry(last.origin)
+  else entry(p) end
+end)
+P.on("aiReset",function() T.busy,T.cur,T.usedAt,T.usedKey=false,nil,nil,nil end)
+function T.observe(p,text)
+  if not posOk(p) or type(text)~="string" or text=="" then return end
+  if matches(text) then
+    local k=P.posKey(p)
+    if not T.list[k] and not done[k] then found(p,"tile");save();A.note("talent","Isaret "..k) end
+  end
+end
+if onAnimatedText then onAnimatedText(function(thing,text) T.observe(thingPos(thing),text) end) end
+if onStaticText then onStaticText(function(thing,text) T.observe(thingPos(thing),text) end) end
+P.on("talk",function(name,_,mode,text,_,pos)
+  if (name=="" or not name) and mode~=1 then
+    if pos then T.observe(pos,text) end
+    counter(text)
+  end
+end)
+function T.remaining()
+  return T.total and T.count<T.total or false
+end
+function T.need()
+  if T.remaining() then return true end
+  for _,m in ipairs(P.members) do
+    local s=A.data(m.key)
+    if s and s.run==A.run and s.talent and s.talent.left>0 and A.distance(s.pos,P.me():getPosition())<=6 then return true end
+  end
+  return false
+end
 -- share with the others
 P.on("beforeWrite", function(st)
+  st.talent={left=(T.total or 0)-(T.count or 0),area=T.area,zone=T.zone,busy=T.busy}
   local ht = {}
   for _, v in pairs(T.list) do
     ht[#ht + 1] = v.pos
@@ -92,7 +170,7 @@ P.on("beforeWrite", function(st)
   st.ht = #ht > 0 and ht or nil
 end)
 P.on("peerState", function(_, s)
-  if type(s.ht) == "table" then
+  if type(s.ht) == "table" and (not s.talent or not T.total or s.talent.zone==T.zone) then
     for _, p in ipairs(s.ht) do
       found(p, "party")
     end
@@ -111,7 +189,7 @@ end
 P.every("talent", 250, function(t)
   local me = P.me()
   local my = me and me:getPosition()
-  if not my or not enabled() then
+  if not my or not enabled() or (T.total and not T.remaining()) then
     return drop()
   end
   -- protection zone (teleport room, town): hidden talents are in hunting areas; never walk around in there
@@ -155,7 +233,7 @@ P.every("talent", 250, function(t)
   T.busy = true
   T.status = "Hidden talent " .. bestKey
   if P.dist(my, best.pos) <= 1 then
-    if t - (T.usedAt or -1e9) < (cfg.useGapMs or 700) then
+    if t - (T.usedAt or -1e9) < math.max(cfg.useGapMs or 0,4300) then
       return
     end
     local tries = T.tries[bestKey] or 0
@@ -166,9 +244,12 @@ P.every("talent", 250, function(t)
     end
     local tile = g_map.getTile(best.pos)
     local thing = tile and tile:getTopUseThing()
-    if thing and (not thing.isItem or thing:isItem()) then
+    if thing and (not thing.isItem or thing:isItem()) and not (thing.isPickupable and thing:isPickupable()) and not (thing.isGround and thing:isGround()) then
+      T.usedKey=bestKey
       T.tries[bestKey], T.usedAt = tries + 1, t
       g_game.use(thing)
+    elseif t-T.startAt[bestKey]>4000 then
+      T.skip[bestKey],T.startAt[bestKey]=t+60000,nil;drop()
     end
     return
   end
@@ -184,7 +265,7 @@ P.every("talent", 250, function(t)
       if dx ~= 0 or dy ~= 0 then
         local p = { x = best.pos.x + dx, y = best.pos.y + dy, z = best.pos.z }
         local tile = g_map.getTile(p)
-        if tile and tile:isWalkable(false) and (not sd or P.dist(my, p) < sd) then
+        if tile and tile:isWalkable(false) and not F.isUnsafe(p) and (not sd or P.dist(my, p) < sd) then
           spot, sd = p, P.dist(my, p)
         end
       end

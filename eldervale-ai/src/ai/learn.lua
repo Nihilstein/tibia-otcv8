@@ -10,10 +10,11 @@ local seeds={
     "destroy monsters","clear the cave of wolves","exterminate undead","vanquish the beasts","kill orcs for me"},
   talk={"speak with the keeper","talk to the guard","visit the mayor","ask the captain",
     "report back to me","find the messenger","return to the guard","contact the priest","meet the wizard"},
+  interact={"press the red button","activate a shrine","touch the crystal","pull the lever","push the switch","touch the statue","click on the altar","use the pedestal"},
   skip={"give me money","collect and bring items","purchase gold","take the boat","pay the fee",
-    "enter the portal","buy or sell items","use a lever","deliver a package","open the chest","find an item"}
+    "enter the portal","buy or sell items","deliver a package","open the chest","find an item"}
 }
-local categories={"hunt","talk","skip"}
+local categories={"hunt","talk","interact","skip"}
 local function features(text)
   local v={}
   for w in text:lower():gmatch("[a-z]+") do if #w>=3 and #w<=24 and w~="the" and w~="and" then v[w]=true end end

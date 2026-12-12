@@ -35,8 +35,8 @@ local every=P.every
 P.every=function(name,interval,fn)
   every(name,interval,function(t)
     if not A.active or not A.ready or P.me():isDead() then return end
-    if name=="follow" and (not A.allOnline or A.holdFollow or A.claiming) then return end
-    if name=="talent" and (A.mode~="auto" or not A.canLoot() or (P.Pickup and P.Pickup.target)) then
+    if name=="follow" and (not A.allOnline or A.holdFollow or A.claiming or A.switching) then return end
+    if name=="talent" and (A.mode~="auto" or not A.groupOK or A.updating or A.busy or A.manual or A.fighting or A.claiming or A.switching or (P.Pickup and P.Pickup.target)) then
       if P.Talent then P.Talent.busy=false end
       return
     end

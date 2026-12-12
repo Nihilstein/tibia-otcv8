@@ -1,5 +1,6 @@
 # Status / memory (across sessions)
 
+- EldervaleAI 1.3 tracks per-area hidden talent progress, rejects unchanged counters as rewards, maps corridors and processes simple NPC touch/press instructions. Per-member confirmations and private observations remain local. Real custom-server messages can differ from the offline fixtures.
 - EldervaleAI 1.2 adds leader-led travel along previously observed private edges, portal ID discovery, return-loop protection and waiting for all four after a transition. Local expedition files and observations are excluded from the public release.
 
 ## User preferences
