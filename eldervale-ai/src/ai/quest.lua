@@ -117,7 +117,33 @@ local function actionGoal(giver,steps,index)
   local q=steps[index]
   return {kind="interact",name=q.name,area=q.area,verb=q.verb,steps=steps,index=index,giver=giver}
 end
+-- A future hand-in in the same sentence is not evidence of completion.
+local function cedrikMission(s,npc,source)
+  if source~="npc" or npc~="cedrik" then return end
+  local num,object,place,count=s:match("for your (%d+)%a%a mission: activate the ([%a %-]+ shrine) inside the ([%a' %-]+) spawn and defeat the boss, then return to cedrik%. progress: ([01])/1%.")
+  if not num or not safeDescription(s) or s:find("?",1,true) or #object>42 or #place>46 then return end
+  local g={giver=npc,mission=num,name=object,area=place,kind="interact",verb="activate",index=1,
+    steps={{name=object,area=place,verb="activate"}},count=tonumber(count),total=1}
+  if count=="1" then
+    g.kind,g.name,g.report="talk",npc,true
+  end
+  setGoal(g)
+  return true
+end
+local function missionProgress(s)
+  local g=Q.goal
+  if not g or not g.mission or g.giver~="cedrik" or g.report then return end
+  if s:find("failed") or s:find("not ") or s:find("cannot") then return end
+  local context=s:find("cedrik") or s:find("mission "..g.mission.."%f[%D]") or
+    s:find(g.mission.."%a%a mission") or s:find(g.name,1,true) or s:find(g.area,1,true)
+  if context and (s:find("1%s*/%s*1%f[%D]") or s:find("mission completed") or
+    s:find("completed .-mission") or s:find("you can now report") or s:find("return to cedrik")) then
+    setGoal({kind="talk",name=g.giver,giver=g.giver,report=true,mission=g.mission,count=1,total=1})
+    return true
+  end
+end
 local function parseActions(s,npc,source)
+  if cedrikMission(s,npc,source) then return true end
   if (source~="npc" and source~="log") or not safeDescription(s) or s:find("?",1,true) or s:find(" not ") or s:find("don't") or s:find("avoid ") or s:find("never ") or s:find("for %d+") then return end
   local seq,zone={},nil
   local text=s:gsub("then ", ". "):gsub(" and ", ". "):gsub(", ", ". "):gsub(";%s*", ". ")
@@ -130,6 +156,7 @@ local function parseActions(s,npc,source)
         local obj=part:sub(tail):gsub("^on ","")
         local what,where=obj:match("^(.+) in (.+)$")
         if not what then what,where=obj:match("^(.+) at (.+)$") end
+        if not what then what,where=obj:match("^(.+) inside (.+)$") end
         if where then zone=plain(where) end
         local name=plain(what or obj)
         if not noun[name:match("(%a+)$")] or #name>42 or (zone and (#zone<3 or #zone>46)) then return end
@@ -162,13 +189,15 @@ P.on("selfMove",function(p,prev)
   if not p or not prev or A.distance(p,prev)<5 then return end
   local last=P.state.tr and P.state.tr[1]
   local k=last and last.enter and P.posKey(last.enter)
-  A.zoneName=nil
+  A.zoneName,A.spawnArea=nil,nil
   if k and map.signs[k] then rememberPlace(map.signs[k],p) end
   if A.areaMsg and now-A.areaMsg.at<=750 then rememberPlace(A.areaMsg.name,p) end
 end)
 function A.sameArea(g,my)
   if not g.area then return true end
-  if A.zoneName then return A.zoneName==g.area end
+  if A.zoneName and (A.zoneName==g.area or A.zoneName==g.area.." spawn") then return true end
+  if g.mission and A.spawnArea==g.area then return true end
+  if A.zoneName then return false end
   return A.distance(my,map.areas[g.area])<=30
 end
 function A.objectName(value)
@@ -181,6 +210,16 @@ P.on("text",function(_,text)
   local zone=areaName(s)
   if zone then A.areaMsg={name=zone,at=now};rememberPlace(zone,P.me():getPosition()) end
   local g=Q.goal
+  if g and g.mission and not g.report then
+    if s:find("shrine") or s:find("cedrik") or s:find("boss") or s:find("mission") or s:find("you have entered") or s:find("you cannot use") then
+      P.state.missionLine={at=os.time(),text=s:sub(1,240)}
+      A.note("gorev",s:sub(1,130))
+    end
+    if missionProgress(s) then
+      if clicked and clicked.id==objectKey(g) then P.state.usedObject={code=clicked.code,ok=true};clicked=nil end
+      return
+    end
+  end
   if not clicked or not g or g.kind~="interact" or clicked.id~=objectKey(g) or now-clicked.at>5500 then return end
   if s:find("not ") or s:find("failed") or s:find("can't") or s:find("^you see") or s:find("cannot") then return end
   local success=(s:find("you have activated") or s:find("you touched") or s:find("you have touched") or
@@ -193,7 +232,9 @@ P.on("text",function(_,text)
   A.teach("interact",g.verb.." "..g.name.." in "..(g.area or ""))
   A.note("nesne","Onay "..g.name)
   clicked=nil
-  if g.steps[g.index+1] then setGoal(actionGoal(g.giver,g.steps,g.index+1))
+  if g.mission then
+    setGoal({kind="boss",name=g.name,giver=g.giver,area=g.area,mission=g.mission,count=0,total=1})
+  elseif g.steps[g.index+1] then setGoal(actionGoal(g.giver,g.steps,g.index+1))
   elseif g.giver then setGoal({kind="talk",name=g.giver,giver=g.giver,report=true})
   else setGoal({kind="check",name=g.name});A.scanSoon=now+1500 end
 end)
@@ -214,7 +255,7 @@ P.every("ai.interaction",200,function(t)
     return
   end
   local my=P.me():getPosition()
-  if g.area and A.zoneName and A.zoneName~=g.area then return end
+  if g.area and A.zoneName and not A.sameArea(g,my) and not (g.mission and job.areaVerified and not isInPz()) then return end
   if not A.sameArea(g,my) and not job.areaVerified then return end
   if A.distance(my,job.pos)>1 then
     if A.distance(my,job.pos)<=8 then P.Follow.goTo(t,job.pos,{precision=1,longWalk=false,steps=2}) end
@@ -233,6 +274,12 @@ A.objectKey=objectKey
 local function inspect(text,npc,source)
   local s=clean(text)
   local g=Q.goal
+  if source=="system" and g and g.mission then return missionProgress(s) or false end
+  if source=="system" and P.state.board and s:find("task") then
+    for _,r in ipairs(P.state.board.rows or {}) do
+      if s:find(r.name,1,true) then return false end
+    end
+  end
   if source=="system" and not g and not (s:find("task") or s:find("mission") or s:find("quest")) then return false end
   local a,b=s:match("(%d+)%s*/%s*(%d+)")
   if not a then a,b=s:match("(%d+)%s+of%s+(%d+)") end
@@ -243,6 +290,9 @@ local function inspect(text,npc,source)
   local finished=s:find("task completed") or s:find("quest completed") or s:find("mission completed")
     or s:find("completed the task") or s:find("completed the mission") or s:find("completed the quest")
     or s:find("received your reward") or s:find("here is your reward") or s:find("already completed")
+  if source=="npc" and npc=="cedrik" and s:find("mission") and (s:find("activate ") or s:find("progress: 0/")) then
+    return cedrikMission(s,npc,source) or false
+  end
   if finished and not turn and (source=="npc" or source=="system") then
     if source=="system" and g and not g.report and g.giver and not s:find("reward") then
       setGoal({kind="talk",name=g.giver,giver=g.giver,report=true})
@@ -464,6 +514,169 @@ P.every("ai.chest",200,function(t)
   end
 end)
 
+
+-- The built-in Monsters tab is independent of NPC missions. Use the server
+-- list order and confirmed portal levels. No search, cancel or investment.
+local levels={rotworm=1,dragon=78,["hellfire fighter"]=172,eyebasher=81,["lost soul"]=109,
+  ["hideous fungus"]=201,["frost dragon"]=54,hero=49,behemoth=115,spideraz=210,
+  nightmare=165,["serpent spawn"]=190}
+A.hallLevels=levels
+local function readText(w,id)
+  local child=w and w:getChildById(id)
+  if child then return clean(child:getText()) end
+  return ""
+end
+function A.hallEligible(name)
+  local lead=A.data(P.leaderKey)
+  local level=(lead and lead.boardRequest and lead.boardRequest.levels and lead.boardRequest.levels[name]) or
+    (map.huntLevels and map.huntLevels[name]) or levels[name]
+  if not level then return false end
+  for _,m in ipairs(P.members) do
+    local s=A.data(m.key)
+    if not s or (s.lvl or 0)<level then return false end
+  end
+  return true
+end
+local function boardRows(w)
+  local list=w:getChildById("taskList")
+  local info=w:getChildById("infoPanel")
+  if not list or not info or readText(w,"searchEdit")~="" or readText(info,"infoTitle")~="task information" then return end
+  local cur,max=readText(info,"activeTitle"):match("active tasks %((%d+)/(%d+)%)")
+  cur,max=tonumber(cur),tonumber(max)
+  if not cur or max~=3 or cur>max then return end
+  local rows,found={},false
+  for _,item in ipairs(list:getChildren()) do
+    local id=tonumber(item:getId():match("^task_(%d+)$"))
+    local name=readText(item,"name")
+    if id and id==1 and name=="rotworm" then found=true end
+    if id and #name>0 and #name<45 then
+      local text=readText(item,"status")
+      local n,total=text:match("(%d+)%s*/%s*(%d+)")
+      local done=text:find("completed") or text=="done" or text=="claimed"
+      local ready=text:find("claim") or text:find("ready") or (n and tonumber(n)>=tonumber(total) and tonumber(total)>0)
+      local state=done and "done" or (ready and "reward" or (text:find("active") and "active" or (text=="" and "free" or "locked")))
+      rows[#rows+1]={item=item,name=name,id=id,state=state,n=tonumber(n),total=tonumber(total),text=text}
+    end
+  end
+  if not found then return end
+  return rows,info,cur
+end
+local T={next=0}
+local function finishPanel(t,why)
+  if T.own and T.win and T.win:isVisible() and modules.game_tasks.hide then modules.game_tasks.hide() end
+  local b=P.state.board or {}
+  P.state.board=b
+  b.reason,b.busy,b.run,b.at,b.key=why,false,A.run,os.time(),T.request
+  if not b.rows and T.previous and T.previous.rows then
+    b.rows,b.active,b.total=T.previous.rows,T.previous.active,T.previous.total
+  end
+  T={request=T.request,next=t+((why=="mola" and 3600) or (why and 30000) or (T.fill and 60000 or 12500))}
+  if why then A.note("task",why) end
+end
+P.on("aiReset",function()
+  if T.own and modules and modules.game_tasks and modules.game_tasks.hide then pcall(modules.game_tasks.hide) end
+  T={next=0}
+  P.state.board=nil
+end)
+P.on("text",function(_,line)
+  if not A.active or A.mode~="auto" then return end
+  local s=clean(line)
+  if not (s:find("task") or s:find("kills")) then return end
+  local b=P.state.board
+  if not b then return end
+  for _,r in ipairs(b.rows or {}) do
+    if r.state=="active" and s:find(r.name,1,true) then
+      b.last=s:sub(1,105)
+      local count,total=s:match("(%d+)%s*/%s*(%d+)")
+      if total and tonumber(total)==r.total then r.n=math.max(r.n or 0,tonumber(count)) end
+      if s:find("for completing the ",1,true) and s:find(r.name.." task",1,true) and s:find("you have gained",1,true) then
+        r.state,r.text,r.n="done","completed",r.total
+      end
+      if r.n==r.total or s:find("complet") or s:find("claim") then T.next=0 end
+    end
+  end
+end)
+local function monitorBoard(t)
+  if not A.active or A.mode~="auto" or not A.readyFight or not g_ui or not modules or not modules.game_tasks then return end
+  local lead=A.data(P.leaderKey)
+  if not lead or not lead.boardRequest or lead.boardRequest.run~=A.run then return end
+  if A.manual or A.fighting or A.updating or A.busy or A.scan or A.switching or A.claiming or (P.Talent and P.Talent.priority()) then
+    if T.win then finishPanel(t,"mola") end
+    return
+  end
+  local req=lead.boardRequest
+  if not req.fill and not A.groupOK then return end
+  if not T.win and t<T.next and T.request==req.key then return end
+  if T.win and req.key~=T.request then finishPanel(t,"bolge gecisi");return end
+  if not T.win then
+    if not A.healthy or not A.readyFight or (not A.groupOK and not isInPz()) then return end
+    local w=g_ui.getRootWidget():recursiveGetChildById("tasksWindow")
+    if not w or w:getText()~="Tasks" then return end
+    T={win=w,own=not w:isVisible(),at=t,next=t+(req.fill and 1100 or 650),request=req.key,fill=req.fill,previous=P.state.board}
+    P.state.board={busy=true,run=A.run}
+    if T.own then modules.game_tasks.show()
+    elseif modules.game_tasks.refresh then modules.game_tasks.refresh() end
+    return
+  end
+  if t<T.next then return end
+  local w=T.win
+  if not w:isVisible() or t-T.at>16500 then return finishPanel(t,"pencere kapali") end
+  local rows,info,cur=boardRows(w)
+  if not rows then
+    if t-T.at>3500 then finishPanel(t,"Monsters listesi yok") end
+    return
+  end
+  local b={busy=true,rows={},active=cur,run=A.run,message=readText(w,"message"):sub(1,90),total=#rows}
+  P.state.board=b
+  local pick,match
+  for _,r in ipairs(rows) do
+    if A.hallEligible(r.name) then
+      b.rows[#b.rows+1]={name=r.name,id=r.id,state=r.state,n=r.n,total=r.total,text=r.text}
+      if T.pick==r.name then match=r end
+      if not pick and (r.state=="reward" or (r.state=="free" and cur<3 and req.fill and isInPz())) then pick=r end
+    end
+  end
+  if T.sent then
+    if match and match.state~=T.before then
+      A.note("task",match.name.." "..match.state)
+      T.pick,T.sent,T.before=nil,nil,nil
+      T.next=t+300
+    elseif t-T.sent>4200 then return finishPanel(t,"Onay yok "..T.pick)
+    elseif not T.refreshed and t-T.sent>1850 then
+      modules.game_tasks.refresh()
+      T.refreshed=true
+      T.next=t+850
+    end
+    return
+  end
+  if T.pick then
+    local action=info:getChildById("actionButton")
+    local value=readText(info,"actionButton")
+    local kills=readText(info,"infoKills"):match("^kills:%s*(%d+)$")
+    local valid=match and match.state==T.before and readText(info,"infoName")==match.name and kills
+      and action and action:isVisible() and action:isEnabled() and action.onClick
+    local grant=valid and match.state=="reward" and (value=="claim" or value=="claim reward")
+    local start=valid and match.state=="free" and value=="start" and cur<3 and req.fill and isInPz()
+    if not start and not grant then return finishPanel(t,"Secim teyitsiz "..T.pick) end
+    T.sent,T.refreshed,T.next=t,false,t+990
+    action:onClick()
+    return
+  end
+  if not pick then return finishPanel(t) end
+  if not pick.item.onClick or not pick.item:isEnabled() then return finishPanel(t,"Secilemiyor "..pick.name) end
+  T.pick,T.before,T.next=pick.name,pick.state,t+440
+  pick.item:onClick()
+end
+P.every("ai.tasks",200,function(t)
+  local ok,err=pcall(monitorBoard,t)
+  if not ok then
+    local why=tostring(err):sub(1,115)
+    T={next=t+60000,request=T.request}
+    P.state.board={reason=why,busy=false,run=A.run,at=os.time(),key=T.request}
+    A.note("task",why)
+  end
+end)
+
 local function validNPC(key)
   local c=A.screen and A.screen.npcs[key]
   return c and not c:isRemoved() and A.distance(P.me():getPosition(),c:getPosition())<=C.npcRange and c
@@ -493,6 +706,7 @@ P.on("talk",function(name,_,mode,text)
   d.replied=now
   P.state.npcLine={name=d.name,at=os.time(),text=d.reply:sub(1,420),word=d.word}
   if d.word=="hi" then P.state.npcIntro=P.state.npcLine end
+  if d.name=="daily tasker" and d.word~="hi" then P.state.dailyReply=P.state.npcLine end
 end)
 P.on("text",function(_,text)
   if not A.active or A.mode~="auto" then return end
@@ -538,12 +752,28 @@ local function talk(t,job)
   if not s:find("?",1,true) and not (s:find("do not") or s:find("avoid ") or s:find("don't")) and parseActions(s,d.name,"npc") then return finish(d,"ok") end
   if d.word=="hi" then
     -- Explicit task branches offered by the Hunting Room NPCs. No trade action.
-    if d.name=="daily tasker" and s:match("^do you want to start an? daily task or trade%?$") then
-      return send(d,"task")
+    if d.name=="daily tasker" and s:match("do you want to start an? daily task or trade%?$") and not risk(s:gsub(" or trade%?$","")) then
+      return send(d,"daily task")
     end
     if d.name=="cedrik" and s:find("do you want to start an? mission%?$") and not risk(s) then
+      local q=Q.goal
+      if q and q.report and q.giver=="cedrik" and q.mission and q.count==q.total and q.total==1 then return send(d,"report") end
       return send(d,"mission")
     end
+  end
+  if d.name=="daily tasker" and d.word=="daily task" then
+    local level=tonumber(s:match("at least level (%d+) to start a daily task"))
+    if level then
+      M.words[d.name]=M.words[d.name] or {}
+      M.words[d.name].level=level
+      return finish(d,"seviye "..level)
+    end
+  end
+  if d.word=="report" and d.name=="cedrik" and Q.goal and Q.goal.report and Q.goal.mission and
+    (s:find("you have completed") or s:find("you completed") or s:find("you earned") or s:find("you have earned")) and
+    (s:find("mission") or s:find("talent point")) and not risk(s) and not s:find("not ") then
+    done(d.name)
+    return finish(d,"ok")
   end
   if risk(s) then return finish(d,"riskli teklif") end
   local context=s:find("quest") or s:find("mission") or s:find("task")

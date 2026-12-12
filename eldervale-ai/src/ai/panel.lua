@@ -39,7 +39,7 @@ local function line(g)
   return g.kind.." "..text
 end
 function A.report()
-  local lines={"EldervaleAI 1.8.1 | "..P.myName.." | "..A.status.." | "..os.date("%d.%m %H:%M:%S"),
+  local lines={"EldervaleAI 1.9.3 | "..P.myName.." | "..A.status.." | "..os.date("%d.%m %H:%M:%S"),
     "Mod "..A.mode.." | "..A.msg.." | "..(A.travel or P.Follow.status or "-"),
     "Yuruyus "..(A.quick() and "seri" or "normal").." | Haste "..(P.state.hasteConfirmed or 0).."/"..(P.state.hasteCasts or 0),
     "Wiki "..(P.state.wiki or "-"),
@@ -179,6 +179,7 @@ P.every("ai.amulet",350,function(t)
   elseif lookedAt and t-lookedAt>2100 then A.checkingNeck=nil end
 end)
 
+
 local command=configDir.."/ai/control.json"
 local ack=nil
 P.every("ai.control",200,function()
@@ -214,7 +215,7 @@ if P.isLeader and A.journey and A.journey.data then addButton("evReplay","Temple
 addButton("evReport","Kisa rapor kaydet",function() A.report();info("ai/rapor_"..P.myKey..".txt") end)
 P.on("aiStart",function() A.note("kontrol",A.mode) end)
 P.every("ai.panel",450,function(t)
-  release:setText(shorten("1.8.1  "..(P.state.update or "-"),25))
+  release:setText(shorten("1.9.3  "..(P.state.update or "-"),25))
   state:setText(A.status.."  "..(A.count or 1).."/4")
   for _,m in ipairs(P.members) do
     local s=A.data(m.key)
@@ -229,6 +230,14 @@ P.every("ai.panel",450,function(t)
   local caption=e and (e.pause or (e.step<=e.total and ("Gecit "..e.step.."/"..e.total) or ("Kesif "..e.depth.." | Portal "..e.found)))
   local ht=P.Talent and (P.Talent.area or (P.Talent.provisional and ("? "..P.Talent.provisional)))
   if P.state.goal and P.state.goal.kind=="interact" then caption=P.state.goal.verb.." "..P.state.goal.name end
+  local job=e and (e.task or (e.trip and e.trip.name))
+  if job then caption=job end
+  for _,r in ipairs(P.state.board and P.state.board.rows or {}) do
+    if r.state=="active" and (not job or r.name==job) then
+      caption=r.name.." "..(r.n or 0).."/"..(r.total or "?")
+      break
+    end
+  end
   if ht then caption="Talent "..ht.." "..(caption or "") end
   objective:setText(shorten(caption or line(P.state.goal),23))
   if A.changed and t-(A.reportAt or -1e9)>15000 then A.reportAt=t;A.report() end

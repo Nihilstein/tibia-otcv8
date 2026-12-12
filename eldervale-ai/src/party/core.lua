@@ -30,7 +30,7 @@ P.DEFAULT_CONFIG = {
     floorChangeMinimapColor=210,autoHysteresis=800,lostHoldMs=3000},
   pickup={ids={32612,35575},radius=7,maxPath=24,leader=true,leaderIdleMs=1500},
   profile={builtin=true,askSpells="",retryMin=30,runes={}},
-  talent={enabled=true,texts={"do you see me"},range=7,maxTries=2,giveUpMs=9000,leash=6}
+  talent={enabled=true,texts={"do you see me"},range=24,maxTries=2,giveUpMs=12500,leash=6}
 }
 
 local function isList(t)

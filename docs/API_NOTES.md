@@ -1,5 +1,10 @@
 # Verified OTCv8 API notes
 
+### Eldervale client observations
+- Confirmed in game that modules.game_tasks.show() opens tasksWindow. The Monsters tab has taskList with task_N children and infoPanel with activeTitle, infoName, infoKills and actionButton. Recheck those labels on every action.
+- Monster exhibits return a level via getTitle(). Some exhibit names include trailing spaces.
+- The reference callbacks expose onAddThing(tile, thing), onAnimatedText(thing, text) and onStaticText(thing, text). Use isEffect() before processing visual effects. The effect number alone is ambiguous.
+
 **Target client:** OTClientV8 (user: "OTClientV8, protocol does not matter") + vBot.
 **The user's own version is not verified yet** — no working example in the repo. Needed: `docs/PROGRESS.md` > "Expected from the user".
 

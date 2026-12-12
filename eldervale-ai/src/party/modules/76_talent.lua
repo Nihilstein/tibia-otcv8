@@ -19,7 +19,7 @@ local done = P.store.talentsDone
 
 local PAT = cfg.texts or { "do you see me" }
 local function matches(text)
-  local l = tostring(text or ""):lower()
+  local l = tostring(text or ""):lower():gsub("%s+"," ")
   for _, p in ipairs(PAT) do
     if l:find(p, 1, true) then
       return true
@@ -122,7 +122,7 @@ local function counter(text)
   if not T.usedKey or not T.usedAt or now-T.usedAt>4200 then return end
   local reward=(s:find("you have found") or s:find("you found") or s:find("you gained") or
     s:find("you received") or s:find("you have received") or s:find("you obtained") or s:find("you gained"))
-  if (valid and a>(prev or 0)) or (not a and reward and s:find("talent point") and not s:find("not ") and not s:find("already")) then
+  if (valid and a>(prev or 0)) or (not a and reward and not s:find("task") and not s:find("quest") and not s:find("level") and s:find("talent point") and not s:find("not ") and not s:find("already")) then
     local k=T.usedKey
     if not valid and T.total then T.count=math.min(T.total,T.count+1);T.area=T.count.."/"..T.total end
     save()
@@ -170,6 +170,57 @@ end)
 function T.remaining()
   return T.total and T.count<T.total or false
 end
+-- Repeated, isolated visual effects are search hints only. Never use an
+-- object on this evidence. The text marker and individual receipt still apply.
+local flashes,seenFlashes={},0
+local function clearFlashes()
+  flashes,seenFlashes,T.beacon,T.pauseAt,T.scannedAt={},0,nil,nil,nil
+end
+P.on("aiReset",clearFlashes)
+P.on("selfMove",function(p,prev)
+  if p and prev and A.distance(p,prev)>=5 then clearFlashes() end
+end)
+local function onFlash(tile,thing)
+  if not A.active or A.mode~="auto" or not T.remaining() or A.inTown or A.fighting or
+     not thing or not thing.isEffect or not thing:isEffect() or not tile or not tile.getPosition then return end
+  local p=tile:getPosition()
+  if not posOk(p) or A.distance(p,P.me():getPosition())>7 or not tile.getTopUseThing then return end
+  if tile.hasCreature and tile:hasCreature() then return end
+  local it=tile:getTopUseThing()
+  if not A.fixedObject(it) or it:getId()==1949 then return end
+  local k=P.posKey(p)
+  if done[k] or T.list[k] or (T.scannedAt and now-T.scannedAt<12000) then return end
+  local id=thing:getId()
+  local prev=flashes[k]
+  if prev and prev.id==id and now-prev.at>=750 and now-prev.at<=15000 then
+    T.beacon={pos=P.copyPos(p),id=id,at=now}
+  end
+  if not prev and seenFlashes>=64 then flashes,seenFlashes={},0 end
+  if not prev then seenFlashes=seenFlashes+1 end
+  flashes[k]={at=now,id=id}
+end
+if P.isLeader and onAddThing then onAddThing(function(tile,thing) pcall(onFlash,tile,thing) end) end
+function T.checkFlash(t,my)
+  local b=T.beacon
+  if not b then return false end
+  local marked=false
+  for _ in pairs(T.list) do marked=true;break end
+  if not T.remaining() or t-b.at>4500 or marked or A.distance(my,b.pos)>7 or T.busy then
+    T.beacon,T.pauseAt=nil,nil
+    return false
+  end
+  if A.distance(my,b.pos)>2 then
+    P.Follow.goTo(t,b.pos,{precision=2,steps=3,maxPath=12,longWalk=false})
+  else
+    T.pauseAt=T.pauseAt or t
+    if t-T.pauseAt>1250 then
+      T.beacon,T.pauseAt,T.scannedAt=nil,nil,t
+      return false
+    end
+  end
+  A.travel="Talent efekt "..tostring(b.id)
+  return true
+end
 function T.need()
   if T.provisional and now<(T.untilAt or 0) then return true end
   if T.remaining() then return true end
@@ -182,6 +233,119 @@ end
 -- After the first server receipt, stage the leader two tiles away and let
 -- followers approach one at a time. Never infer another player's reward.
 local relay,assigned
+-- A marker heard by any party member has priority over normal pulls.
+-- Manual control, emergency recovery and incomplete groups still win.
+function T.priority()
+  if not A.active or A.mode~="auto" or A.inTown or A.manual or A.updating or not A.groupOK then return false end
+  local lead=A.data(P.leaderKey)
+  if relay or (lead and lead.talentOrder and lead.talentOrder.run==A.run) then return true end
+  if T.total and not T.remaining() then return false end
+  local me=P.me()
+  if not me then return false end
+  for k,v in pairs(T.list) do
+    if not done[k] and (T.skip[k] or 0)<now and now-v.at<=(cfg.keepMin or 30)*60000 and
+       A.distance(v.pos,me:getPosition())<=(cfg.range or 30) then return true end
+  end
+  return false
+end
+
+-- Screen objects alongside normal movement. Look once per type, use only
+-- plain fixed scenery at arm's length, and require a separate server receipt.
+local scenery={}
+for _,word in ipairs({"bones","bone","pile of bones","some bones","human bones","skull","skeleton","stone","rock","big stone",
+  "boulder","large rock","small rock","stone pile","rocks","stalagmite","statue","stone statue","grave","gravestone",
+  "tombstone","lamp","oil lamp","nest","egg","eggs","dragon egg","dragon eggs","dragon nest","dragon egg nest",
+  "dead tree","tree stump","branches","roots","bush","mushroom","mushrooms","crystal","crystals","pile of stones"}) do
+  scenery[word]=true
+end
+local kinds,tried={},{}
+local job,checkAt,useAt,linger
+local function clearSearch()
+  if job then A.looking=nil end
+  kinds,tried,job,checkAt,useAt,linger={},{},nil,nil,nil,nil
+  T.examined,T.attempted,T.lastTry=0,0,nil
+end
+P.on("aiReset",clearSearch)
+P.on("selfMove",function(p,prev)
+  if p and prev and A.distance(p,prev)>=5 then clearSearch() end
+end)
+P.on("text",function(_,line)
+  if not job or type(line)~="string" or not line:find("^You see ") then return end
+  local b=job
+  job,A.looking=nil,nil
+  if now-b.at>1400 or not A.active or A.mode~="auto" or not T.remaining() then return end
+  local name=A.objectName(line)
+  local plain=line:lower():gsub("^you see ",""):gsub("^an? ",""):gsub("%.$","")
+  if name==plain and scenery[name] then kinds[b.id]=name else kinds[b.id]=false end
+  T.examined=(T.examined or 0)+1
+end)
+local function candidate(p)
+  local tile=g_map.getTile(p)
+  if not tile or not tile.getTopUseThing or (tile.hasCreature and tile:hasCreature()) then return end
+  local it=tile:getTopUseThing()
+  if not A.fixedObject(it) or it:getId()==1949 or it:getId()==4073 then return end
+  for _,q in ipairs(tile:getItems() or {}) do if q:getId()==1949 then return end end
+  return it
+end
+local function search(t)
+  if job and t-job.at>1400 then job,A.looking=nil,nil end
+  if not P.isLeader or not A.active or A.mode~="auto" or not T.remaining() or not A.groupOK or A.inTown or A.manual
+    or A.busy or A.claiming or A.switching or A.updating or A.scan or T.busy or T.priority() or A.checkingNeck
+    or (P.Identify and P.Identify.pending) or A.looking or t<(checkAt or 0) or not g_game.look or not g_game.use then return end
+  local my=P.me():getPosition()
+  local sample,near,score=nil,nil,-100
+  for dx=-3,3 do
+    for dy=-3,3 do
+      local p={x=my.x+dx,y=my.y+dy,z=my.z}
+      local k=P.posKey(p)
+      if not done[k] and not tried[k] and not T.list[k] then
+        local it=candidate(p)
+        if it then
+          local id,d=it:getId(),P.dist(my,p)
+          if kinds[id]==nil and (not sample or d<sample.d) then sample={it=it,id=id,d=d} end
+          local v=(kinds[id] and kinds[id]:find("egg",1,true) and 6 or 0)-d
+          if kinds[id] and v>score then near,score={pos=p,id=id,k=k,d=d},v end
+        end
+      end
+    end
+  end
+  if near and t>=(useAt or 0) and (not T.usedAt or t-T.usedAt>=1800) then
+    if near.d<=1 then
+      local it=candidate(near.pos)
+      if it and it:getId()==near.id then
+        tried[near.k]=true
+        linger=nil
+        T.usedKey,T.usedAt=near.k,t
+        T.lastTry,T.attempted=kinds[near.id].." "..near.k,(T.attempted or 0)+1
+        useAt=t+1800
+        A.note("talent","Kontrol "..T.lastTry)
+        g_game.use(it)
+        return
+      end
+    elseif not A.fighting and not linger then
+      linger={pos=near.pos,at=t,k=near.k}
+    end
+  end
+  if sample and (T.examined or 0)<320 then
+    job={id=sample.id,at=t}
+    A.looking=true
+    checkAt=t+550
+    pcall(g_game.look,sample.it)
+  end
+end
+if P.isLeader then P.every("talent.scenery",200,search) end
+function T.approach(t,my)
+  if not linger or not T.remaining() or T.priority() then linger=nil;return false end
+  if t-linger.at>2400 or A.distance(my,linger.pos)>5 or tried[linger.k] then
+    linger=nil
+    return false
+  end
+  if A.distance(my,linger.pos)>1 then
+    P.Follow.goTo(t,linger.pos,{precision=1,steps=3,maxPath=10,longWalk=false})
+  end
+  A.travel="Talent kontrol"
+  return true
+end
 local previous=P.store.talentResult
 if previous and previous.n<4 and not previous.clearance and os.time()-previous.at<360 then
   P.store.talentClosed=nil
@@ -215,7 +379,7 @@ function T.relay(t,my)
   if not P.isLeader or A.mode~="auto" or A.inTown then return false end
   if not relay then
     if t<(T.nextCheck or 0) then return false end
-    T.nextCheck=t+1400
+    T.nextCheck=t+350
     relay=recentPoint(my)
     if not relay then return false end
   end
@@ -275,7 +439,7 @@ function T.relay(t,my)
   return false
 end
 P.every("talent.wait",250,function(t)
-  if P.isLeader and relay and (A.fighting or not A.groupOK or A.manual) then
+  if P.isLeader and relay and (not A.groupOK or A.manual or A.busy or A.updating) then
     relay.at=t
     if P.state.talentOrder then P.state.talentOrder.at=t end
   end
@@ -329,6 +493,8 @@ P.on("beforeWrite", function(st)
   st.talent.credit=job and done[job.key] and job.key or nil
   st.talent.result=P.store.talentResult
   st.talent.current=T.cur
+  st.talent.effect=T.beacon and T.beacon.id or nil
+  st.talent.examined,st.talent.attempted,st.talent.lastTry=T.examined,T.attempted,T.lastTry
   st.talent.reason=T.status
   st.talent.tries=T.cur and T.tries[T.cur] or nil
   local ht = {}
@@ -354,7 +520,7 @@ local function drop(status)
   T.cur, T.busy, T.status = nil, false, status or ""
 end
 
-P.every("talent", 250, function(t)
+P.every("talent", 100, function(t)
   local me = P.me()
   local my = me and me:getPosition()
   if my and enabled() and not isInPz() and clearApproach(my,t) then return end
@@ -371,7 +537,7 @@ P.every("talent", 250, function(t)
   local walkOk = true
   local lead
   if P.isLeader then
-    walkOk = P.ctl().roam == true and not (F and F.lastKeyAt and t - F.lastKeyAt < (cfg.leaderIdleMs or 3000))
+    walkOk = A.mode=="auto" and A.groupOK and not A.manual
   else
     local a = P.memberInfo(P.leaderKey)
     lead = a and a.pos
@@ -415,7 +581,9 @@ P.every("talent", 250, function(t)
     end
     local tile = g_map.getTile(best.pos)
     local thing = tile and tile.getTopUseThing and tile:getTopUseThing()
-    if thing and (not thing.isItem or thing:isItem()) and not (thing.isPickupable and thing:isPickupable()) and not (thing.isGround and thing:isGround()) then
+    if thing and (not thing.isItem or thing:isItem()) and not (thing.isPickupable and thing:isPickupable())
+       and not (thing.isGround and thing:isGround()) and not (thing.isLyingCorpse and thing:isLyingCorpse())
+       and not (thing.isContainer and thing:isContainer()) and not (thing.getId and thing:getId()==1949) then
       T.usedKey=bestKey
       A.note("talent","Dene "..bestKey)
       T.tries[bestKey], T.usedAt = tries + 1, t
@@ -444,6 +612,6 @@ P.every("talent", 250, function(t)
     end
   end
   if F and F.goTo then
-    F.goTo(t, spot or best.pos, { precision = spot and 0 or 1 })
+    F.goTo(t, spot or best.pos, { precision = spot and 0 or 1, maxPath=65,steps=4,longWalk=false })
   end
 end)

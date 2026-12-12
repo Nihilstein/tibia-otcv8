@@ -1,6 +1,11 @@
 # Verified fixes (symptom / cause / fix / test)
 When a new bug arrives, search here first. Keep each entry short.
 
+### Native crash during Tasks window discovery
+- A diagnostic walk called getStyleName on an unrelated widget and the client terminated in C++ despite a Lua protected call.
+- Use only the specific Tasks root and known child IDs. Validate the tab, row, name, price-free action and available slot before acting.
+- The integration suite rejects style inspection and tests unexpected actions, a stalled response, duplicate starts and level constraints. Verified using four live clients.
+
 ### Bot constants are nil (MouseLeftButton, KeyboardCtrlModifier, AlignLeft)
 - Symptom: comparison always false / `attempt to perform arithmetic on a nil value`.
 - Cause: the bot sandbox `context` has no metatable to `_G` (`executor.lua`).

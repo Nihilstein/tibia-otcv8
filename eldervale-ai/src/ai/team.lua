@@ -49,7 +49,7 @@ function A.act(s)
 end
 function A.canLoot()
   return A.active and not A.updating and A.allOnline and A.groupOK and C.pickBoxes and not A.claiming and not A.switching and not P.state.useJob and not P.state.treasure and not A.busy and not A.fighting
-    and A.mode~="assist" and not A.manual and not A.inTown
+    and A.mode~="assist" and not A.manual and not A.inTown and not (P.Talent and P.Talent.priority())
 end
 P.ctl=function()
   if not A.active or not A.allOnline then return inactive end

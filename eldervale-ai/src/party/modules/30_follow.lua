@@ -613,7 +613,7 @@ local function cutUnsafe(from, path, allowLast)
   for i, d in ipairs(path) do
     p = P.offset(p, d)
     local last = (i == #path)
-    if F.isUnsafe(p) and not (last and allowLast) then
+    if F.portalTile(p) or (F.isUnsafe(p) and not (last and allowLast)) then
       local cut = {}
       for j = 1, i - 1 do
         cut[j] = path[j]
@@ -698,6 +698,9 @@ function F.goTo(t, dest, opts)
     return false
   end
   local fast=P.AI.cruise()
+  -- A second autoWalk uses a path relative to the *new* starting position.
+  -- Never queue overlapping directions next to portal rows.
+  if isInPz() and (walking or (M.line and t-M.progress<650)) and not stuck then return false end
   if fast and M.line and M.dest and P.dist(M.dest,dest)<cfg.repathMove and t-M.progress<380 and not stuck then return false end
   if fast and M.dest and P.samePos(M.dest,dest) and P.samePos(M.issuedFrom,my) and t-M.issuedAt<260 then
     return false
@@ -711,7 +714,7 @@ function F.goTo(t, dest, opts)
   if P.dist(my, dest) == 1 and prec == 0 then
     if not walking then
       local tile = g_map.getTile(dest)
-      if tile and tile:isWalkable(false) and (opts.allowUnsafeLast or not F.isUnsafe(dest)) then
+      if tile and tile:isWalkable(false) and not F.portalTile(dest) and (opts.allowUnsafeLast or not F.isUnsafe(dest)) then
         M.issuedFrom=P.copyPos(my)
         M.issuedAt, M.dest = t, P.copyPos(dest)
         if F.setIntent then
@@ -742,7 +745,7 @@ function F.goTo(t, dest, opts)
     end
     -- far target (leader lost / return after death): the client's long path search
     -- (LocalPlayer:autoWalk: over the minimap, continues by itself in 127-step chunks)
-    if P.dist(my, dest) > 7 and opts.longWalk ~= false then
+    if not isInPz() and P.dist(my, dest) > 7 and opts.longWalk ~= false then
       local same = M.longDest and P.dist(M.longDest, dest) < 3
       if not same or (not walking and t - M.longAt > 2000) then
         M.longDest, M.longAt, M.issuedAt = P.copyPos(dest), t, t
@@ -789,7 +792,7 @@ function F.goTo(t, dest, opts)
     F.fieldSteps=(F.fieldSteps or 0)+1
     if not fast or #path<2 or retry then walk(path[1]);return false end
   end
-  if fast and #path>=2 then
+  if (fast or isInPz()) and #path>=2 then
     M.line,M.lastPoint,M.progress={},P.copyPos(my),t
     local cursor=my
     for i,dir in ipairs(path) do cursor=P.offset(cursor,dir);M.line[i]=cursor end
@@ -1218,7 +1221,7 @@ P.every("follow", cfg.interval, function(t)
       F.plan = { at = t, x = planRoute(t, my, a.pos, ent) }
     end
     local px = F.plan.x
-    if px and (not x or px.id ~= x.id) then
+    if px and (not x or (not x.enter and px.id ~= x.id)) then
       x = px
     end
     -- cannot reach the transition (no path): exclude it for 5 min
@@ -1229,6 +1232,15 @@ P.every("follow", cfg.interval, function(t)
       end
       F.plan, activeTr = nil, nil
     end
+  end
+  if far and isInPz() and P.AI.mode=="auto" then
+    local lead=P.AI.data(P.leaderKey)
+    local home=lead and lead.hallWay
+    if home and home.run==P.AI.run and home.enter and P.AI.distance(my,home.enter)<18 and
+       P.AI.distance(a.pos,home.to)<40 and F.portalTile(home.enter) then
+      x=home
+    end
+    if x and (x.useWith or x.use) then x=nil end
   end
   if x and not far and not (activeTr and activeTr.id == x.id) then
     -- walk if the walking path is not much longer than via the portal; otherwise do what the leader did (portal)
@@ -1379,7 +1391,7 @@ P.every("follow", cfg.interval, function(t)
       and not dodgeTile(ap, ydir, my)
       and not aheadTile(my, ydir)
     then
-      local st = stairAhead(my, ydir)
+      local st = not isInPz() and stairAhead(my, ydir)
       if st then
         dest, prec, unsafeOk = st, 0, true
         F.escapePending = t

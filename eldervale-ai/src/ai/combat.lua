@@ -16,7 +16,7 @@ P.on("beforeWrite",function(s)
   s.range=s.locked and A.distance(P.me():getPosition(),c:getPosition()) or nil
   s.enemyHP=s.locked and c:getHealthPercent() or nil
   s.fieldSteps=P.Follow.fieldSteps or 0
-  s.version="1.8.1"
+  s.version="1.9.3"
   s.crossed=P.Follow.crossed or 0
   s.mobs=A.screen and #A.screen.monsters or 0
   s.gap=A.maxGap
@@ -89,12 +89,41 @@ local function inspect()
   screen.friends[P.myKey]=me
   return screen
 end
+-- Followers with an open task can tag different creatures already beside
+-- the tank. They never walk away from the formation to obtain a target.
+local function sideTarget(s,lead,my)
+  local trip=lead.explore and lead.explore.trip
+  local b=P.state.board
+  if (P.Talent and P.Talent.priority()) or A.mode~="auto" or not trip or trip.mission or not b or b.run~=A.run or not b.rows or
+     s.other or not A.groupOK or A.manual or A.updating or not lead.focus then return end
+  local tank=s.friends[P.leaderKey]
+  if not tank or tank:getHealthPercent()<85 or P.hpPercent(P.me())<80 then return end
+  local active=false
+  for _,r in ipairs(b.rows) do
+    if r.name==trip.name and r.state=="active" then active=true;break end
+  end
+  if not active then return end
+  local choices={}
+  local a=tank:getPosition()
+  for _,c in ipairs(s.monsters) do
+    local p=c:getPosition()
+    if c:getId()~=lead.focus and A.matches(c:getName(),trip.name) and A.distance(p,a)<=2
+      and A.distance(my,p)<=C.attackRange and sight(my,p) then choices[#choices+1]=c end
+  end
+  if #choices==0 then return end
+  table.sort(choices,function(x,y) return x:getId()<y:getId() end)
+  local offset=P.role=="paladin" and 1 or P.role=="sorcerer" and 2 or 0
+  return choices[1+offset%#choices]
+end
+A.sideTarget=sideTarget
 local function choose(t,s)
   local me=P.me()
   local my=me:getPosition()
   if not P.isLeader then
     local lead=A.data(P.leaderKey)
     if not lead or lead.run~=A.run or not lead.focus then return end
+    local other=sideTarget(s,lead,my)
+    if other then return other end
     local c=g_map.getCreatureById(lead.focus)
     if A.mobs(c) and A.distance(c:getPosition(),my)<=C.attackRange then return c end
     return
@@ -105,10 +134,11 @@ local function choose(t,s)
     if not C.tankAutoTarget then return end
   end
   local best,high=nil,-1e6
+  local tight=#s.monsters>10 and A.quick() and s.danger>0
   for _,c in ipairs(s.monsters) do
     local pos,id=c:getPosition(),c:getId()
     local d=P.dist(my,pos)
-    local pathFocus=A.pathPriority and A.pathPriority() and d>3
+    local pathFocus=(tight or (A.pathPriority and A.pathPriority())) and d>3
     if pathFocus then
       for _,ally in pairs(s.friends) do
         if A.distance(ally:getPosition(),pos)<=2 then pathFocus=false;break end
@@ -152,8 +182,10 @@ local function target(t,s)
     return
   end
   local tank=s.friends[P.leaderKey]
-  local delay=not P.isLeader and (not tank or (t-focusAt<C.aggroDelay and A.distance(tank:getPosition(),c:getPosition())>1))
-  if not delay and (not P.isLeader or A.mode~="assist" or C.tankAutoTarget) and t-attackAt>450 then
+  local lead=not P.isLeader and A.data(P.leaderKey)
+  local split=lead and lead.focus~=id
+  local delay=not P.isLeader and (not tank or (not split and t-focusAt<C.aggroDelay and A.distance(tank:getPosition(),c:getPosition())>1))
+  if not delay and (not P.isLeader or A.mode~="assist" or C.tankAutoTarget) and t-attackAt>=(not cur and A.quick() and 150 or 450) then
     if not cur or cur:getId()~=id then
       if cur and cur:isPlayer() then return end
       g_game.attack(c)

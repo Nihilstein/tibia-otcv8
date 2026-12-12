@@ -1,5 +1,8 @@
 # Status / memory (across sessions)
 
+- EldervaleAI 1.9.3 coordinates four independent task panels, validates three free slots at most, uses monster exhibits and visible level titles to choose gates, and remembers separate NPC objectives. A live group finished its first hunt and hidden point, left through the arrival orb, refilled the open slot and entered the second hunt. Daily Tasker requires level 300. Cedrik mission 11 requires a shrine, boss and per-player report.
+- Automatic hunts prioritize a nearby hidden marker. Movement uses local map edges, optional private direction hints, repeated effects and nearby fixed scenery. Effects do not award points. Followers can target different matching creatures near a healthy tank. The offline suite passed 114 cases before release.
+
 - EldervaleAI 1.8.1 keeps orbital portal items out of follow and stair-dodge paths. Hunting Room greetings explicitly select the task or mission keyword. Trading stays disabled. In the hall the monster exhibits above portals are destination hints.
 
 - EldervaleAI 1.8 recognizes the client’s confirmed blue chest and portal types, accepts server quest completion with a permanent point, remembers confirmed participants and prioritizes the local Hunting Room NPC list. Only a specific quest receipt counts, a hidden point alone never counts.
