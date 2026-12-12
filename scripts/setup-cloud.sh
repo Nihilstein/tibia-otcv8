@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tek komut kurulum (idempotent): Lua 5.1/LuaJIT, busted, luacheck, LuaLS, StyLua, rtk.
-# Kullanim: scripts/setup-cloud.sh [--quiet]   (Linux x86_64, Ubuntu 24.04 / GitHub Actions)
+# One-command setup (idempotent): Lua 5.1/LuaJIT, busted, luacheck, LuaLS, StyLua, rtk.
+# Usage: scripts/setup-cloud.sh [--quiet]   (Linux x86_64, Ubuntu 24.04 / GitHub Actions)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=versions.env
@@ -12,7 +12,7 @@ TOOLS="${OTC_TOOLS_DIR:-$HOME/.cache/otc-tools}"
 BIN="/usr/local/bin"; [ -w "$BIN" ] || [ -n "$SUDO" ] || BIN="$HOME/.local/bin"
 mkdir -p "$TOOLS"
 
-# 1) apt paketleri (surum sabit; eksikse kur)
+# 1) apt packages (pinned versions; install if missing)
 need_apt=0
 for p in $APT_PACKAGES; do
   name="${p%%=*}"; want="${p#*=}"
@@ -26,10 +26,10 @@ if [ "$need_apt" = 1 ]; then
   DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq --allow-downgrades $APT_PACKAGES >/dev/null
 fi
 
-fetch() { # url dosya sha256
+fetch() { # url file sha256
   if [ -f "$2" ] && echo "$3  $2" | sha256sum -c --status; then return 0; fi
   curl -fsSL --retry 3 -o "$2.part" "$1"
-  echo "$3  $2.part" | sha256sum -c --status || { echo "[setup] SHA256 uyusmuyor: $1" >&2; rm -f "$2.part"; exit 1; }
+  echo "$3  $2.part" | sha256sum -c --status || { echo "[setup] SHA256 mismatch: $1" >&2; rm -f "$2.part"; exit 1; }
   mv "$2.part" "$2"
 }
 link() { $SUDO mkdir -p "$BIN"; $SUDO ln -sf "$1" "$BIN/$2"; }
@@ -52,7 +52,7 @@ if [ ! -x "$D/stylua" ]; then
 fi
 link "$D/stylua" stylua
 
-# 4) rtk (OSS surumu: hook + filtreler, telemetri varsayilan kapali)
+# 4) rtk (OSS build: hook + filters, telemetry off by default)
 D="$TOOLS/rtk-$RTK_VERSION"
 if [ ! -x "$D/rtk" ]; then
   log "rtk $RTK_VERSION"
@@ -61,6 +61,6 @@ if [ ! -x "$D/rtk" ]; then
 fi
 link "$D/rtk" rtk
 
-# 5) dogrula
+# 5) verify
 command -v lua-language-server stylua rtk busted luacheck luajit lua5.1 >/dev/null
-log "hazir: LuaLS $LUALS_VERSION, StyLua $(stylua --version | awk '{print $2}'), rtk $(rtk --version | awk '{print $2}'), busted $(busted --version), $(lua5.1 -v 2>&1 | awk '{print $1, $2}')"
+log "ready: LuaLS $LUALS_VERSION, StyLua $(stylua --version | awk '{print $2}'), rtk $(rtk --version | awk '{print $2}'), busted $(busted --version), $(lua5.1 -v 2>&1 | awk '{print $1, $2}')"

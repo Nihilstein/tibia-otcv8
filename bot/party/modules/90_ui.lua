@@ -1,32 +1,32 @@
--- Panel: durum, lider kontrolleri, kisayollar, config duzenleyici
+-- Panel: status, leader controls, hotkeys, config editor
 local P = Party
 local HK = P.cfg.hotkeys
 
 UI.Separator()
-local status = UI.Label("Party: yukleniyor")
-status:setTextAlign(5) -- AlignTopLeft (sandbox sabiti yok)
+local status = UI.Label("Party: loading")
+status:setTextAlign(5) -- AlignTopLeft (no sandbox constant)
 status:setTextWrap(true)
 
 local function onoff(v)
   return v and "ON" or "OFF"
 end
 
--- Lider kontrolleri
+-- Leader controls
 local buttons = {}
 local function refreshButtons()
   if not P.isLeader then
     return
   end
   local c = P.store.ctl
-  buttons.mode:setText("Mod: " .. c.mode:upper() .. " [" .. HK.mode .. "]")
-  buttons.target:setText("Hedef senk: " .. onoff(c.targetSync) .. " [" .. HK.targetSync .. "]")
-  buttons.buffs:setText("Bufflar: " .. onoff(c.buffs) .. " [" .. HK.buffs .. "]")
+  buttons.mode:setText("Mode: " .. c.mode:upper() .. " [" .. HK.mode .. "]")
+  buttons.target:setText("Target sync: " .. onoff(c.targetSync) .. " [" .. HK.targetSync .. "]")
+  buttons.buffs:setText("Buffs: " .. onoff(c.buffs) .. " [" .. HK.buffs .. "]")
   buttons.exeta:setText("Exeta: " .. onoff(c.exeta))
   buttons.heal:setText("Heal: " .. onoff(c.heal))
-  buttons.npc:setText("NPC senk: " .. onoff(c.npcSync))
-  buttons.pickup:setText("Box/Orb toplama: " .. onoff(c.pickup))
-  buttons.roam:setText("Gezgin (oto farm): " .. onoff(c.roam))
-  buttons.attack:setText("Oto saldiri (buyu+rune): " .. onoff(c.attack ~= false))
+  buttons.npc:setText("NPC sync: " .. onoff(c.npcSync))
+  buttons.pickup:setText("Box/Orb pickup: " .. onoff(c.pickup))
+  buttons.roam:setText("Roam (auto farm): " .. onoff(c.roam))
+  buttons.attack:setText("Auto attack (spell+rune): " .. onoff(c.attack ~= false))
 end
 
 if P.isLeader then
@@ -52,12 +52,12 @@ if P.isLeader then
     P.setCtl(k, not P.store.ctl[k])
     refreshButtons()
   end
-  -- ekran ikonlari (92_icons) ayni fonksiyonlari kullanir
+  -- on-screen icons (92_icons) use the same functions
   P.Ctl = { cycleMode = cycleMode, toggleMode = toggleMode, toggleFlag = toggleFlag }
   P.on("ctl", refreshButtons)
 
-  UI.Label("Lider kontrolleri:")
-  buttons.mode = UI.Button("Mod", cycleMode)
+  UI.Label("Leader controls:")
+  buttons.mode = UI.Button("Mode", cycleMode)
   UI.Button("SPREAD [" .. HK.spread .. "]", function()
     toggleMode("spread")
   end)
@@ -67,7 +67,7 @@ if P.isLeader then
   UI.Button("STOP [" .. HK.stop .. "]", function()
     toggleMode("stop")
   end)
-  buttons.target = UI.Button("Hedef", function()
+  buttons.target = UI.Button("Target", function()
     toggleFlag("targetSync")
   end)
   buttons.buffs = UI.Button("Buff", function()
@@ -85,10 +85,10 @@ if P.isLeader then
   buttons.pickup = UI.Button("Box/Orb", function()
     toggleFlag("pickup")
   end)
-  buttons.roam = UI.Button("Gezgin", function()
+  buttons.roam = UI.Button("Roam", function()
     toggleFlag("roam")
   end)
-  buttons.attack = UI.Button("Oto saldiri", function()
+  buttons.attack = UI.Button("Auto attack", function()
     P.setCtl("attack", P.store.ctl.attack == false)
     refreshButtons()
   end)
@@ -112,51 +112,51 @@ if P.isLeader then
   end)
 end
 
-UI.Button("Config duzenle", function()
-  -- tum ayarlar (dosyada olmayanlar varsayilandan doldurulmus; karakter ozel ezme haric)
+UI.Button("Edit config", function()
+  -- all settings (missing ones filled from defaults; per-character overrides excluded)
   local text = json.encode(P.baseCfg or P.DEFAULT_CONFIG, 2)
   UI.MultilineEditorWindow(
     text,
-    { title = "party/config.json (kaydet -> 4 client otomatik yenilenir)" },
+    { title = "party/config.json (save -> all 4 clients reload automatically)" },
     function(newText)
       local ok, res = pcall(function()
         return json.decode(newText)
       end)
       if not ok or type(res) ~= "table" then
-        return P.warn("JSON hatasi, kaydedilmedi: " .. tostring(res), "cfgerr", 0)
+        return P.warn("JSON error, not saved: " .. tostring(res), "cfgerr", 0)
       end
       g_resources.writeFileContents(P.configPath, newText)
-      P.log("Config kaydedildi, 2 sn icinde tum clientlar yenilenir.", "cfgok", 0)
+      P.log("Config saved, all clients reload within 2 s.", "cfgok", 0)
     end
   )
 end)
 UI.Separator()
 
--- Durum yazisi
+-- Status text
 P.every("ui", 400, function(t)
   local ctl = P.ctl()
   local lines = {}
   table.insert(
     lines,
-    "Party v" .. P.version .. " | " .. P.myName .. " (" .. tostring(P.role) .. (P.isLeader and ", LIDER" or "") .. ")"
+    "Party v" .. P.version .. " | " .. P.myName .. " (" .. tostring(P.role) .. (P.isLeader and ", LEADER" or "") .. ")"
   )
   table.insert(
     lines,
-    "Senk: "
+    "Sync: "
       .. (P.Sync and P.Sync.transport or "-")
-      .. " | Mod: "
+      .. " | Mode: "
       .. tostring(ctl.mode):upper()
       .. (P.Follow and not P.isLeader and (" | " .. P.Follow.status) or "")
   )
   if P.Roam and P.store.ctl.roam then
-    table.insert(lines, "Gezgin: " .. tostring(P.Roam.status))
+    table.insert(lines, "Roam: " .. tostring(P.Roam.status))
   end
   local lt = P.state.tr and P.state.tr[1]
   if lt and lt.from and lt.to then
     table.insert(
       lines,
       string.format(
-        "Son gecisim: %s %d,%d,%d > %d,%d,%d",
+        "My last transition: %s %d,%d,%d > %d,%d,%d",
         tostring(lt.kind or "?"),
         lt.from.x,
         lt.from.y,
@@ -180,7 +180,7 @@ P.every("ui", 400, function(t)
           table.insert(lines, "  NPC> " .. s.npcr)
         end
         if type(s.au) == "string" then
-          table.insert(lines, "  Oto: " .. s.au)
+          table.insert(lines, "  Auto: " .. s.au)
         end
       else
         table.insert(lines, m.name .. " " .. m.role:sub(1, 3) .. " -- offline")

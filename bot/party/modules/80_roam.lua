@@ -597,7 +597,7 @@ P.every("roam", 300, function(t)
     return
   end
   if P.botOn(CaveBot) then
-    R.status = "CaveBot on: turn it off for Roamer"
+    R.status = "CaveBot on: turn it off for Roam"
     return
   end
 
@@ -711,7 +711,7 @@ P.every("roam", 300, function(t)
       end
       P.log(
         string.format(
-          "Roamer stuck: %s %d,%d -> %d,%d (no progress for %d s), next to me: %s, follow: %s",
+          "Roam stuck: %s %d,%d -> %d,%d (no progress for %d s), next to me: %s, follow: %s",
           tostring(R.kind),
           my.x,
           my.y,

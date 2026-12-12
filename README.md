@@ -1,11 +1,11 @@
-# Tibia OTClientV8 / vBot Lua scriptleri
+# Tibia OTClientV8 / vBot Lua scripts
 
-Party Controller 5 (4 karakter, tek ana karakter) ve gelistirme ortami.
+Party Controller 5 (4 characters, one main character) and the development environment.
 
 ```bash
-scripts/setup-cloud.sh   # araclar: Lua 5.1/LuaJIT, busted, luacheck, LuaLS, StyLua, rtk (sabit surumler)
+scripts/setup-cloud.sh   # tools: Lua 5.1/LuaJIT, busted, luacheck, LuaLS, StyLua, rtk (pinned versions)
 scripts/check.sh         # StyLua + luacheck + LuaLS + busted
-scripts/pack.sh          # dist/party_controller.zip -> oyunda bot/<config>/ klasorune
+scripts/pack.sh          # dist/party_controller.zip -> into the bot/<config>/ folder in the game
 ```
 
-Kurallar: [AGENTS.md](AGENTS.md) · API surumleri: [docs/API_NOTES.md](docs/API_NOTES.md) · Durum: [docs/PROGRESS.md](docs/PROGRESS.md) · Oyunda kurulum: [bot/PARTY_KURULUM.txt](bot/PARTY_KURULUM.txt)
+Rules: [AGENTS.md](AGENTS.md) · API versions: [docs/API_NOTES.md](docs/API_NOTES.md) · Status: [docs/PROGRESS.md](docs/PROGRESS.md) · In-game setup: [bot/PARTY_SETUP.txt](bot/PARTY_SETUP.txt)

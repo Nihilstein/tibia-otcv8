@@ -1,19 +1,19 @@
 --[[
-  Online guncelleme (core'dan bagimsiz: core bozuk gelse bile duzeltmeyi indirebilir).
-  Akis: uzak party/manifest.json -> surum farkliysa degisen dosyalari indir -> hepsinin hash'i tutarsa
-  yedekle + yaz -> manifest'i en son yaz -> her client diskteki surum degisince reload().
-  Ayar (istege bagli): party/update.json  {"url": ".../bot/", "auto": true, "interval": 600}
-  Kaynak: HTTP.get (corelib/http.lua:10), reload (game_bot/executor.lua:27), g_resources.* (cpp bindings).
+  Online updates (independent of core: can download a fix even if core is broken).
+  Flow: remote party/manifest.json -> if the version differs, download the changed files -> if all hashes match,
+  back up + write -> write the manifest last -> every client reload()s when the on-disk version changes.
+  Settings (optional): party/update.json  {"url": ".../bot/", "auto": true, "interval": 600}
+  Sources: HTTP.get (corelib/http.lua:10), reload (game_bot/executor.lua:27), g_resources.* (cpp bindings).
 ]]
 
 local P = Party
 local U = {
   url = "https://raw.githubusercontent.com/Nihilstein/tibia-otcv8/main/bot/",
   auto = true,
-  interval = 600, -- sn, otomatik kontrol araligi (0 = kapali)
-  firstDelay = 5000, -- ms, giristen sonra ilk kontrol
-  lockTtl = 60, -- sn, ayni anda tek client indirsin
-  state = "bekliyor",
+  interval = 600, -- s, automatic check interval (0 = off)
+  firstDelay = 5000, -- ms, first check after login
+  lockTtl = 60, -- s, only one client downloads at a time
+  state = "waiting",
   busy = false,
 }
 P.update = U
@@ -23,8 +23,8 @@ local MANIFEST, LOCK, HOLD, SETTINGS =
 local BACKUP = "party/backup/"
 local ABS = configDir .. "/"
 
------------------------------------------------------------- yardimcilar
--- djb2, 32 bit (scripts/manifest.py ile ayni)
+------------------------------------------------------------ helpers
+-- djb2, 32 bit (same as scripts/manifest.py)
 function U.hash(s)
   local h = 5381
   for i = 1, #s do
@@ -62,7 +62,7 @@ local function write(rel, s)
   return g_resources.writeFileContents(ABS .. rel, s)
 end
 
--- sadece config klasoru icinde, beklenen uzantilar
+-- only inside the config folder, expected extensions
 function U.safePath(rel)
   return type(rel) == "string"
     and rel:match("^[%w_%-%./]+$") ~= nil
@@ -90,7 +90,7 @@ end
 
 function U.localVersion()
   local m = readJson(MANIFEST)
-  return m and m.version or "yok"
+  return m and m.version or "none"
 end
 U.booted = U.localVersion()
 
@@ -119,7 +119,7 @@ local function finish(s)
   setState(s)
 end
 
------------------------------------------------------------- uygula
+------------------------------------------------------------ apply
 function U.apply()
   local job = U.pending
   if not job then
@@ -127,8 +127,8 @@ function U.apply()
   end
   U.pending = nil
   local remote, files, old = job.remote, job.files, job.old
-  -- yedek: party/backup/<eski surum>/ (geri al bunu kullanir)
-  local bdir = BACKUP .. tostring(old.version or "yok"):gsub("[^%w%.%-]", "_") .. "/"
+  -- backup: party/backup/<old version>/ (rollback uses this)
+  local bdir = BACKUP .. tostring(old.version or "none"):gsub("[^%w%.%-]", "_") .. "/"
   local function backup(rel)
     local prev = read(rel)
     if prev then
@@ -139,7 +139,7 @@ function U.apply()
     backup(rel)
     write(rel, data)
   end
-  -- uzakta artik olmayan (eski manifest'te olan) dosyalari sil
+  -- delete files no longer on the remote (listed in the old manifest)
   for rel in pairs(old.files or {}) do
     if not remote.files[rel] and U.safePath(rel) and exists(rel) then
       backup(rel)
@@ -151,16 +151,16 @@ function U.apply()
     write(bdir .. "manifest.json", oldRaw)
     write(BACKUP .. "last.json", json.encode({ dir = bdir }))
   end
-  write(MANIFEST, job.raw) -- en son: diger clientler bunu gorunce yeniden yukler
-  finish("guncellendi " .. remote.version .. ", yeniden yukleniyor")
-  info("[Party] guncellendi: " .. tostring(old.version) .. " -> " .. remote.version)
+  write(MANIFEST, job.raw) -- last: the other clients reload when they see this
+  finish("updated to " .. remote.version .. ", reloading")
+  info("[Party] updated: " .. tostring(old.version) .. " -> " .. remote.version)
   return true
 end
 
------------------------------------------------------------- adres
--- raw.githubusercontent dal adresi CDN'de ~5 dk eski kalir ve ?t= sorgusunu yok sayar.
--- Once dalin son commit sha'si (api.github.com, ~60 sn onbellek), sonra sha'li adres (hep guncel).
--- API ulasilamazsa (saatte 60 istek limiti vb.) dal adresine duser.
+------------------------------------------------------------ address
+-- The raw.githubusercontent branch URL stays ~5 min stale on the CDN and ignores the ?t= query.
+-- First the branch's latest commit sha (api.github.com, ~60 s cache), then the sha URL (always fresh).
+-- If the API is unreachable (60 requests/hour limit etc.) it falls back to the branch URL.
 local function resolveBase(cb)
   local owner, repo, branch, path = U.url:match("^https://raw%.githubusercontent%.com/([^/]+)/([^/]+)/([^/]+)/(.*)$")
   if not owner then
@@ -175,13 +175,13 @@ local function resolveBase(cb)
   end)
 end
 
------------------------------------------------------------- indir
+------------------------------------------------------------ download
 local function download(remote, raw, force, base)
   local old = readJson(MANIFEST) or { files = {} }
   local queue = {}
   for rel, meta in pairs(remote.files) do
     if not U.safePath(rel) or type(meta) ~= "table" then
-      return finish("hata: gecersiz dosya yolu " .. tostring(rel))
+      return finish("error: invalid file path " .. tostring(rel))
     end
     local cur = read(rel)
     if not cur or U.hash(cur) ~= meta.h then
@@ -198,30 +198,30 @@ local function download(remote, raw, force, base)
       if force or not isInFight() then
         return U.apply()
       end
-      return finish("savas bitince uygulanacak: " .. remote.version)
+      return finish("will apply after combat: " .. remote.version)
     end
-    setState("indiriliyor " .. i .. "/" .. #queue)
+    setState("downloading " .. i .. "/" .. #queue)
     HTTP.get(base .. rel .. "?v=" .. remote.files[rel].h, function(data, err)
       local ok, e = pcall(function()
         if err or type(data) ~= "string" then
-          return finish("ulasilamadi: " .. tostring(err))
+          return finish("unreachable: " .. tostring(err))
         end
         if U.hash(data) ~= remote.files[rel].h or #data ~= remote.files[rel].n then
-          return finish("bozuk indirme (" .. rel .. "), sonra tekrar dene")
+          return finish("corrupt download (" .. rel .. "), try again later")
         end
         got[rel] = data
         nextFile()
       end)
       if not ok then
-        finish("hata: " .. tostring(e))
+        finish("error: " .. tostring(e))
       end
     end)
   end
   nextFile()
 end
 
------------------------------------------------------------- kontrol
--- force: elle basildi (kilit/askida surum/savas yok sayilir)
+------------------------------------------------------------ check
+-- force: pressed manually (lock/held version/combat are ignored)
 function U.check(force)
   if U.busy then
     return false
@@ -232,11 +232,11 @@ function U.check(force)
   U.busy = true
   U.lastCheck = now
   setLock(true)
-  setState("kontrol ediliyor")
+  setState("checking")
   resolveBase(function(base)
     local ok0, e0 = pcall(U.fetchManifest, base, force)
     if not ok0 then
-      finish("hata: " .. tostring(e0))
+      finish("error: " .. tostring(e0))
     end
   end)
   return true
@@ -246,44 +246,44 @@ function U.fetchManifest(base, force)
   HTTP.get(base .. MANIFEST .. "?t=" .. os.time(), function(data, err)
     local ok, e = pcall(function()
       if err and tostring(err):find("404", 1, true) then
-        return finish("bulunamadi (404): depo gizli ya da guncelleme henuz yayinlanmadi")
+        return finish("not found (404): repository is private or the update is not published yet")
       end
       if err or type(data) ~= "string" or #data == 0 then
-        return finish("ulasilamadi: " .. tostring(err))
+        return finish("unreachable: " .. tostring(err))
       end
       if data:sub(1, 3) == "404" then
-        return finish("bulunamadi (404): depo gizli ya da adres yanlis")
+        return finish("not found (404): repository is private or the URL is wrong")
       end
       local okj, remote = pcall(json.decode, data)
       if not okj or type(remote) ~= "table" or type(remote.files) ~= "table" or not remote.version then
-        return finish("hata: uzak manifest okunamadi")
+        return finish("error: could not read the remote manifest")
       end
       U.remoteVersion = remote.version
       if remote.version == U.localVersion() then
-        return finish("guncel")
+        return finish("up to date")
       end
       local hold = readJson(HOLD)
       if hold and hold.skip == remote.version then
         if not force then
-          return finish("geri alindi, " .. remote.version .. " atlaniyor")
+          return finish("rolled back, skipping " .. remote.version)
         end
         g_resources.deleteFile(ABS .. HOLD)
       end
       download(remote, data, force, base)
     end)
     if not ok then
-      finish("hata: " .. tostring(e))
+      finish("error: " .. tostring(e))
     end
   end)
 end
 
--- son guncellemeyi geri al (yedekten); o surumu otomatik tekrar indirme
+-- roll back the last update (from backup); don't auto-download that version again
 function U.rollback()
   local last = readJson(BACKUP .. "last.json")
   local bdir = last and last.dir
   local bm = bdir and readJson(bdir .. "manifest.json")
   if not bm then
-    setState("yedek yok")
+    setState("no backup")
     return false
   end
   local cur = readJson(MANIFEST) or { files = {} }
@@ -293,11 +293,11 @@ function U.rollback()
       if prev then
         write(rel, prev)
       elseif not (bm.files or {})[rel] and exists(rel) then
-        g_resources.deleteFile(ABS .. rel) -- guncellemeyle yeni gelmis dosya
+        g_resources.deleteFile(ABS .. rel) -- file added by the update
       end
     end
   end
-  for rel in pairs(bm.files or {}) do -- guncellemeyle silinmis dosya
+  for rel in pairs(bm.files or {}) do -- file deleted by the update
     local prev = U.safePath(rel) and not exists(rel) and read(bdir .. rel)
     if prev then
       write(rel, prev)
@@ -306,12 +306,12 @@ function U.rollback()
   write(HOLD, json.encode({ skip = cur.version }))
   write(MANIFEST, read(bdir .. "manifest.json"))
   g_resources.deleteFile(ABS .. BACKUP .. "last.json")
-  setState("geri alindi -> " .. tostring(bm.version))
+  setState("rolled back -> " .. tostring(bm.version))
   return true
 end
 
------------------------------------------------------------- zamanlayici
--- tum clientler: diskteki surum degisince yeniden yukle (dosyalar ortak klasorde)
+------------------------------------------------------------ scheduler
+-- all clients: reload when the on-disk version changes (the files are in a shared folder)
 local nextAuto = now + U.firstDelay
 local nextDisk = now + 3000
 macro(500, function()
@@ -338,14 +338,14 @@ end)
 local label = UI.Label("")
 label:setTextWrap(true)
 local function show()
-  label:setText("Surum: " .. U.booted .. "\nGuncelleme: " .. U.state)
+  label:setText("Version: " .. U.booted .. "\nUpdate: " .. U.state)
 end
 U.onState(show)
 show()
-UI.Button("Guncelle (simdi kontrol et)", function()
+UI.Button("Update (check now)", function()
   U.check(true)
 end)
-UI.Button("Son guncellemeyi geri al", function()
+UI.Button("Roll back last update", function()
   U.rollback()
 end)
 UI.Separator()

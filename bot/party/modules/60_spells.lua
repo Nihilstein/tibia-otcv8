@@ -1,8 +1,8 @@
--- Kural tabanli buyu motoru (buff, exeta, recovery...). config.json > spells.<rol> listesi, sirayla:
--- spell, every(ms tekrar), mana, level, flag(lider bayragi: buffs/exeta), group(istemci cd grubu),
--- combat(yakinda canavar/savas), notCombat, hpBelow/hpAbove, manaBelow/manaAbove (%),
--- monstersMin/monstersMax + range, exclusive(ayni gruptan tek aktif) + switchDelay,
--- anyOf={...} (icindeki kosullardan biri yeterli), allowPz.
+-- Rule-based spell engine (buff, exeta, recovery...). config.json > spells.<role> list, in order:
+-- spell, every(ms repeat), mana, level, flag(leader flag: buffs/exeta), group(client cd group),
+-- combat(monster nearby/in combat), notCombat, hpBelow/hpAbove, manaBelow/manaAbove (%),
+-- monstersMin/monstersMax + range, exclusive(only one active per group) + switchDelay,
+-- anyOf={...} (any one of the conditions inside is enough), allowPz.
 local P = Party
 local SC = P.cfg.spells
 if not P.isMember then
@@ -22,9 +22,9 @@ end
 
 local lastSpell = 0
 local excl = {} -- exclusive -> {spell, at}
-local pending = nil -- son atilan kural (basarisizlik mesaji icin)
+local pending = nil -- last cast rule (for the failure message)
 
--- "exhausted / not enough mana" -> 1 sn sonra tekrar dene
+-- "exhausted / not enough mana" -> retry after 1 s
 P.on("text", function(_, text)
   if not pending or P.now() - pending.at > 700 then
     return
@@ -86,7 +86,7 @@ local function ready(r, t, ctl, ctx)
   end
   local B = P.Book
   if B then
-    -- meslek listesi: seviyesi yetmeyen / kapali buyu kurali beklesin (or. exeta max res)
+    -- vocation list: a rule whose spell is above our level / disabled waits (e.g. exeta max res)
     local e = B.entry(B.norm(r.spell))
     if e and ((e.lvl and ctx.lvl < e.lvl) or not B.usable(e)) then
       return false
@@ -129,7 +129,7 @@ P.every("spells", 200, function(t)
   for _, r in ipairs(rules) do
     if r.spell and ready(r, t, ctl, ctx) then
       if P.Book then
-        P.Book.say(r.spell) -- defter: bekleme/grup/mana ogrenilir
+        P.Book.say(r.spell) -- book: cooldown/group/mana is learned
       else
         say(r.spell)
       end

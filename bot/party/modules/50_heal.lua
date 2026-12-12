@@ -1,5 +1,5 @@
--- Destek iyilestirme (varsayilan druid): oncelikli uye (lider) kritik -> sio,
--- birden cok yarali -> toplu heal, en dusuk canli uye -> sio. Kendi canini HealBot'a birakir.
+-- Support healing (default: druid): priority member (leader) critical -> sio,
+-- several wounded -> mass heal, lowest-hp member -> sio. Leaves its own hp to HealBot.
 local P = Party
 local H = P.cfg.heal
 if not P.isMember or not H.enabled or not P.roleIn(H.roles) then
@@ -9,7 +9,7 @@ end
 local priorityKey = P.key(H.priority ~= "" and H.priority or P.cfg.leader)
 local lastCast = 0
 local hpHist = {} -- creatureId -> {hp, at}
-local burst = {} -- key -> zaman
+local burst = {} -- key -> time
 
 P.on("creatureHp", function(c, hp)
   if not c:isPlayer() then
@@ -35,14 +35,14 @@ local function cast(t, text, mana)
   end
   local B = P.Book
   if B then
-    -- meslek listesi: seviyesi yetmeyen / kapali buyu atilmaz (exura sio 18, exura gran mas res 36)
+    -- vocation list: spells above our level / disabled are not cast (exura sio 18, exura gran mas res 36)
     local e = B.entry(B.norm(text))
     if e and ((e.lvl and P.me():getLevel() < e.lvl) or not B.usable(e)) then
       return false
     end
   end
   if P.Book then
-    P.Book.say(text) -- defter: bekleme/grup ogrenilir
+    P.Book.say(text) -- book: cooldown/group is learned
   else
     say(text)
   end
@@ -62,7 +62,7 @@ P.every("heal", H.interval, function(t)
     return
   end
   if P.Book and t - P.Book.lastSay < 250 then
-    return -- oto profil az once buyu soyledi
+    return -- auto profile just cast a spell
   end
   if isInPz() then
     return
@@ -97,7 +97,7 @@ P.every("heal", H.interval, function(t)
     return
   end
 
-  -- 1) oncelikli uye kritik / ani hasar
+  -- 1) priority member critical / burst damage
   for _, e in ipairs(list) do
     if e.m.key == priorityKey and (e.hp <= H.priorityCritical or (e.urgent and e.hp <= H.prioritySio)) then
       if sio(t, e.m) then
@@ -105,13 +105,13 @@ P.every("heal", H.interval, function(t)
       end
     end
   end
-  -- 2) toplu iyilestirme
+  -- 2) mass heal
   if massCount >= H.massMin and H.mass ~= "" then
     if cast(t, H.mass, H.massMana) then
       return
     end
   end
-  -- 3) en dusuk canli
+  -- 3) lowest hp
   table.sort(list, function(a, b)
     return a.hp < b.hp
   end)

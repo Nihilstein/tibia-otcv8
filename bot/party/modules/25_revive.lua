@@ -1,9 +1,9 @@
--- Olum: takipci (ve lider) olunce olum penceresini kapatip ayni karakterle yeniden girer
--- (istemcinin "Ok" dugmesiyle ayni: game_playerdeath.lua okFunc -> CharacterList.doLogin).
--- Girince bot yeniden yuklenir: parti daveti 20_party ile, lidere donus 30_follow ile
--- (uzak/baska kat: liderin gecis kayitlari + LocalPlayer:autoWalk uzun yol).
--- DOGRULANMADI: Eldervale'de olumde baglanti acik kalip pencere mi cikiyor, yoksa dogrudan
--- karakter listesine mi atiyor (o durumda istemcinin autoReconnect ayari girer).
+-- Death: when a follower (or the leader) dies, close the death window and log back in with the same character
+-- (same as the client's "Ok" button: game_playerdeath.lua okFunc -> CharacterList.doLogin).
+-- After login the bot reloads: party invite via 20_party, return to the leader via 30_follow
+-- (far/other floor: the leader's transition log + LocalPlayer:autoWalk long path).
+-- UNVERIFIED: whether on Eldervale the connection stays open and the window appears on death, or it goes
+-- straight to the character list (then the client's autoReconnect setting takes over).
 local P = Party
 local C = P.cfg.party
 if not P.isMember or C.autoRelog == false then
@@ -12,13 +12,13 @@ end
 local Rv = { deadAt = nil, tryAt = -1e9 }
 P.Revive = Rv
 
--- 8.6: sunucu olumde baglantiyi keser -> onGameEnd -> bot temizlenir (game_bot offline/clear): bu modulun
--- macro'su olumden sonra HIC calismaz. Olum paketi gelir gelmez (can 0, baglanti kopmadan once) istemcinin
--- global zamanlayicisina (modules.game_bot ortami -> _G.scheduleEvent) yeniden girisi kur: bot dursa da calisir.
+-- 8.6: the server drops the connection on death -> onGameEnd -> bot is cleared (game_bot offline/clear): this
+-- module's macro NEVER runs after death. As soon as the death packet arrives (hp 0, before the disconnect), schedule
+-- the relog on the client's global scheduler (modules.game_bot env -> _G.scheduleEvent): it runs even if the bot stops.
 local function relog(m, game)
   local lp = game and game.isOnline() and game.getLocalPlayer()
   if lp and lp:getHealth() > 0 then
-    return -- bu arada dirildi / zaten girdi
+    return -- revived meanwhile / already logged in
   end
   if m.game_playerdeath and m.game_playerdeath.reset then
     pcall(m.game_playerdeath.reset)
@@ -41,12 +41,12 @@ local function armGlobal()
     return
   end
   Rv.armed = true
-  Rv.tryAt = P.now() -- macro yedegi ayni anda ikinci kez denemesin
+  Rv.tryAt = P.now() -- so the macro fallback doesn't try a second time at once
   local game = g_game
   pcall(sched, function()
     relog(m, game)
   end, C.reviveMs or 3000)
-  P.log("Oldum: " .. math.floor((C.reviveMs or 3000) / 1000) .. " sn sonra yeniden giris", "revive", 0)
+  P.log("Died: relogging in " .. math.floor((C.reviveMs or 3000) / 1000) .. " s", "revive", 0)
 end
 
 P.on("creatureHp", function(c, hp)
@@ -72,7 +72,7 @@ P.every("revive", 500, function(t)
     return
   end
   Rv.tryAt = t
-  P.log("Oldum: yeniden giris yapiliyor", "revive", 0)
+  P.log("Died: relogging", "revive", 0)
   local m = type(modules) == "table" and modules or {}
   if m.game_playerdeath and m.game_playerdeath.reset then
     pcall(m.game_playerdeath.reset)
@@ -82,6 +82,6 @@ P.every("revive", 500, function(t)
     pcall(ce.CharacterList.doLogin)
   end
   if P.Follow then
-    P.Follow.done = {} -- eski gecisler yeniden kullanilabilsin (tapinaktan donus)
+    P.Follow.done = {} -- old transitions can be reused (returning from the temple)
   end
 end)

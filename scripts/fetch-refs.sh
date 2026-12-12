@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sabit surumlu referans kaynaklari .refs/ altina indirir (API dogrulama icin, git'e girmez).
+# Downloads the pinned-version reference sources into .refs/ (for API verification, not committed to git).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/scripts/versions.env"

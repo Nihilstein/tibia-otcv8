@@ -1,98 +1,118 @@
-PARTY CONTROLLER 5 - KURULUM
-1) Bu zip'in icindekileri (party_controller.lua + party klasoru) bot config klasorune kopyala:
+PARTY CONTROLLER 5 - SETUP
+1) Copy the contents of this zip (party_controller.lua + the party folder) into the bot config folder:
    %APPDATA%\OTClientV8\<client>\bot\vBot_4.8\
-   4 client da AYNI config'i (vBot_4.8) kullanmali (senkron dosyalari oradan paylasilir).
-2) Bir clientta botu ac -> "Party" sekmesi -> "Config duzenle":
-   leader, members (isim + rol: knight/druid/paladin/sorcerer), buyuler (spells) ayarla, kaydet.
-3) 4 clientta botu kapat/ac. Panelde "Senk: dosya" ve diger 3 uye HP/MP ile gorunmeli.
-Lider: kendin oynarsin (CaveBot/TargetBot acik olabilir). Takipcilerde CaveBot/TargetBot otomatik kapanir,
-HealBot/AttackBot acik kalsin. Kisayollar (lider): F6 mod, F7 spread, F8 stop, F9 buff, F10 hedef, F11 chain.
+   All 4 clients must use the SAME config (vBot_4.8); the sync files are shared from there.
+2) In one client, open the bot -> "Party" tab -> "Edit config":
+   set leader, members (name + role: knight/druid/paladin/sorcerer) and spells, then save.
+3) Close and reopen the bot in all 4 clients. The panel should show "Sync: file" and the other 3 members with HP/MP.
+Leader: you play this character yourself (CaveBot/TargetBot may be on). On followers CaveBot/TargetBot are
+turned off automatically; keep HealBot/AttackBot on. Hotkeys (leader): F6 mode, F7 spread, F8 stop, F9 buff,
+F10 target, F11 chain.
 
-ONLINE GUNCELLEME (zip'i bir kez kur, sonra elle dosya kopyalama yok)
-- Girisinden 5 sn sonra ve 10 dk'da bir yeni surum kontrol edilir (tek client indirir, digerleri
-  ortak klasordeki degisikligi gorup kendini yeniden yukler). Savastayken bekler, savas bitince uygular.
-- Panel: "Guncelle (simdi kontrol et)" = hemen indir. "Son guncellemeyi geri al" = bir onceki surum
-  (geri alinan surum tekrar otomatik inmez; elle "Guncelle" basarsan iner).
-- Sadece degisen dosyalar iner; hash tutmazsa hicbir dosyaya dokunulmaz. Internet yoksa eski surumle calisir.
-- Adres/ayar (istege bagli) party/update.json:  {"url": ".../bot/", "auto": true, "interval": 600}
+ONLINE UPDATE (install the zip once; no more copying files by hand)
+- A new version is checked 5 s after login and every 10 min (one client downloads it, the others notice the
+  change in the shared folder and reload themselves). During combat it waits and applies the update when
+  combat ends.
+- Panel: "Update (check now)" = download right away. "Roll back last update" = go back to the previous version
+  (a rolled-back version is not downloaded again automatically; it is only downloaded if you press "Update").
+- Only changed files are downloaded; if a hash does not match, no file is touched. Without internet the bot
+  keeps running the old version.
+- Address/settings (optional) in party/update.json:  {"url": ".../bot/", "auto": true, "interval": 600}
 
-GEZGIN (OTO FARM, rota dosyasi yok) - sadece Tank, varsayilan KAPALI
-  Ac: Party sekmesi > "Gezgin" ya da ekrandaki GEZ ikonu. Baslangic noktasina bagli sinir yok.
-  1) Kesif: bulundugu yerin cevresinde minimapte acilmamis yerlere kendisi yurur (once 30 kare,
-     bulamazsa 60, sonra 150). Geldigi yone geri donmemeye calisir.
-  2) Av: gordugu canavarlari bolgelere gore sayar; en kalabalik ve uzun suredir gidilmeyen yere gider.
-     Harita acildiktan sonra da bu sekilde gezmeye devam eder.
-  Canavar gorunce durur ve saldirir (takipciler ayni hedefe vurur). Merdiven/portal'a girmez.
-  Koruma alaninda (teleport varis platformu gibi) saldirmaz: en yakin canavara yuruyerek disari cikar.
-  Canavarin peşinden PZ'ye girerse geri donmez: PZ'nin icinden canavarin obur yanindaki (PZ olmayan)
-  kareye gecip oradan vurur (15 sn'de olmazsa o canavari 30 sn birakir). Yururken PZ'den geciyorsa devam eder.
-  Ulasilamayan hedef (cani inmiyor, yaklasamiyor) 8 sn sonra birakilir, gezmeye devam eder.
-  Durur: yon tusuna basinca 5 sn, can %35 altindayken, kat degisince, Box/Orb alinirken, STOP modunda.
-  TargetBot aciksa saldiriyi o da yapabilir; CaveBot'u kapali tut (ikisi birden Tank'i yurutur).
-  Ayarlar: config > roam (radius, maxRadius, backPenalty, fightRange, fightStuckMs, minHp, attack, chase, cell).
+ROAM (AUTO FARM, no route file) - Tank only, OFF by default
+  Turn on: Party tab > "Roam" button, or the ROAM icon on screen. There is no limit tied to the starting point.
+  1) Explore: walks by itself to unexplored areas of the minimap around its current position (first within
+     30 squares, if none are found 60, then 150). It tries not to walk back the way it came.
+  2) Hunt: counts the monsters it sees per area and goes to the most crowded area that has not been visited
+     for the longest time. Once the map is explored it keeps roaming this way.
+  When it sees a monster it stops and attacks (followers hit the same target). It does not enter stairs/portals.
+  In a protection zone (e.g. a teleport arrival platform) it does not attack: it walks out towards the nearest
+  monster.
+  If it follows a monster into a PZ it does not turn back: it crosses the PZ to the (non-PZ) square on the far
+  side of the monster and attacks from there (if that fails within 15 s, it ignores that monster for 30 s).
+  If its path just passes through a PZ, it keeps going.
+  An unreachable target (health not dropping, cannot get closer) is dropped after 8 s and roaming continues.
+  Pauses: for 5 s when you press an arrow key, while health is below 35%, when the floor changes, while a
+  Box/Orb is being picked up, and in STOP mode.
+  If TargetBot is on it may also do the attacking; keep CaveBot off (both together would move the Tank).
+  Settings: config > roam (radius, maxRadius, backPenalty, fightRange, fightStuckMs, minHp, attack, chase, cell).
 
-OTO PROFIL (tam otomatik) - lider (knight) dahil herkes; config profile.leader = false ile sadece takipciler
-  Buyu listesi bota gomulu (Eldervale !spells: knight, paladin, druid, sorcerer). Karakter meslegini ve
-  seviyesini kendisi algilar, seviyesinin yettigi buyuleri atar. Ek: paladin utani hur, mage/druid/paladin utamo vita.
-  Sira:
-    - esya (1 sn'de bir, buyuyu beklemez): can %50 alti heal rune (UH/IH), %50 alti can potu, mana %60 alti
-      mana rune / mana potu. Oyuna girince sirt cantasini (ve icindeki cantalari) kendisi acar, id'lere bakar,
-      kapatir; sonra canta KAPALIYKEN de hotkey gibi basar. Bitince ("Sorry, not possible") 2 dk denemez.
-      Konsolda dakikada bir: "Esyalar: ultimate healing #2273 heal: hotkey, mana rune #... potmana: hotkey".
-      Cantadaki bilinmeyen rune/potion'a (sunucunun mana rune'u gibi) kendisi bir kez "look" atar, adindan
-      tanir (konsol: "Esya tanindi: mana rune (#id) -> potmana") ve gerektiginde basar.
-      Tanimazsa: bir kez elle kendine kullan, can/mana artisindan ogrenir.
-      Meslegine uymayan pot ("can only be consumed by") birakilir, sonrakine gecer. Id'ler 8.6 (istemci 860).
-    - kendi heal'i: %50 alti en guclu, %80 alti en ucuz
-    - utamo vita: mage + druid hep acik, paladin can %30 altinda (profile.shield)
-    - haste yoksa utani
-    - knight: yaninda canavar varsa taunt (exeta)
-    - saldiri (lider hedefine): 1 canavar -> EN GUCLU tek hedef; 2+ canavar -> EN GUCLU alan buyusu
-      (kendi yaricapinda: UE 5 kare, exori 1). En guclu = seviyesi en yuksek; birazdan hazir olacaksa dusuk
-      seviyeyi atmaz, bekler. Kendi beklemesi uzunsa ("exhausted"tan ogrenir) arada bir alt kademeyi atar.
-      Dalga/isin kullanilmaz (profile.waves = true ile acilir). 5 kez iz birakmayan buyu 30 dk birakilir.
-    - buff (savasta): kendine utito/bless/tempo (10 sn), takima "... mas sio" (2 dk, yakinda uye varken), utura
-    - druid: lazim olana sio, birden cok yarali -> toplu heal (heal ayarlari)
-    Wild Growth (exevo grav vita) ve parti buyuleri saldirida atilmaz. Haste/kalkan atilip gelmiyorsa 30 dk birakir.
-  Panel: "Oto saldiri"; her uyenin satirinda "Oto: <son eylem>" ya da "Oto: bekliyor, <sebep>".
-    Ayrinti bot konsolunda ("Oto bekliyor: ... | haste utani hur: seviye 10<14").
-  Ayarlar: config > profile (healLow, healHigh, healRuneHp, potHp, manaPct, shield, areaMin, singleRange, runes, leader).
+AUTO PROFILE (fully automatic) - everyone including the leader (knight); with config profile.leader = false
+only the followers
+  The spell list is built into the bot (Eldervale !spells: knight, paladin, druid, sorcerer). It detects the
+  character's vocation and level by itself and casts the spells its level allows. Extra: paladin utani hur,
+  mage/druid/paladin utamo vita.
+  Order:
+    - items (once per second, does not wait for spells): health below 50% -> heal rune (UH/IH), health below
+      50% -> health potion, mana below 60% -> mana rune / mana potion. On login it opens the backpack (and the
+      bags inside it) by itself, checks the ids and closes them; after that it uses items like a hotkey even
+      while the backpack is CLOSED. When an item runs out ("Sorry, not possible") it is not tried for 2 min.
+      Once a minute in the console: "Items: ultimate healing #2273 heal: hotkey, mana rune #... potmana: hotkey".
+      For an unknown rune/potion in the backpack (such as the server's own mana rune) it does a single "look",
+      recognises it by name (console: "Item identified: mana rune (#id) -> potmana") and uses it when needed.
+      If it cannot recognise it: use it on yourself by hand once, and it learns from the health/mana gain.
+      A potion that does not fit the vocation ("can only be consumed by") is dropped and the next one is used.
+      Ids are for 8.6 (client 860).
+    - own heal: below 50% the strongest, below 80% the cheapest
+    - utamo vita: always on for mage + druid, paladin when health is below 30% (profile.shield)
+    - utani when there is no haste
+    - knight: taunt (exeta) when a monster is next to it
+    - attack (the leader's target): 1 monster -> the STRONGEST single-target spell; 2+ monsters -> the STRONGEST
+      area spell (within its own radius: UE 5 squares, exori 1). Strongest = highest level; if that one will be
+      ready shortly it does not cast a lower-level spell but waits. If its own cooldown is long (learned from
+      "exhausted") it casts a lower tier in between.
+      Waves/beams are not used (enable with profile.waves = true). A spell that leaves no trace 5 times in a row
+      is dropped for 30 min.
+    - buff (in combat): utito/bless/tempo on itself (10 s), "... mas sio" on the team (2 min, while a member
+      is nearby), utura
+    - druid: sio on whoever needs it, several wounded -> mass heal (heal settings)
+    Wild Growth (exevo grav vita) and party spells are not cast as attacks. If a haste/shield is cast but does
+    not take effect, it is dropped for 30 min.
+  Panel: "Auto attack"; each member's row shows "Auto: <last action>" or "Auto: waiting, <reason>".
+    Details in the bot console ("Auto waiting: ... | haste utani hur: level 10<14").
+  Settings: config > profile (healLow, healHigh, healRuneHp, potHp, manaPct, shield, areaMin, singleRange, runes, leader).
 
-KAYIP / OLEN TAKIPCI
-  Lider ekran disinda ve yol uzunsa takipci istemcinin uzun yol aramasiyla (minimap) yurur, yanina gelir.
-  Baska kattaysa liderin son 20 gecisini (merdiven/portal/esya) kullanir.
-  Olunce: 3 sn sonra olum penceresini kapatip ayni karakterle yeniden girer (config party.autoRelog),
-  parti davetini kabul eder, tapinaktan liderin gecislerini izleyerek geri yurur.
-  Rota hafizasi: bot acikken kullanilan her merdiven/portal/esya gecisi (kendi + diger uyelerin) kalici
-  kaydedilir (300). Tapinaktan lidere en kisa "yuru + portal + yuru" zinciri bunlardan bulunur; dogrudan
-  yurumede 15 sn ilerleme yoksa (ayri bolge) portal rotasi kullanilir. Bu yuzden avdaki portallar bir kez
-  bot acikken kullanilmis olmali.
-  Not: takipcinin minimapinde hic gorulmemis yollar bilinmez; ilk seferde lideri yakindan takip etsin.
-  Uzun yollar 100 adimlik parcalarla yurunur (8.6 istemci 127 adimdan uzun autoWalk'i reddeder).
+LOST / DEAD FOLLOWER
+  If the leader is off screen and the path is long, the follower walks using the client's long-range path
+  search (minimap) until it reaches the leader.
+  If the leader is on another floor, the follower uses the leader's last 20 transitions (stairs/portal/item).
+  On death: after 3 s it closes the death window and logs in again with the same character (config
+  party.autoRelog), accepts the party invite and walks back from the temple following the leader's transitions.
+  Route memory: every stairs/portal/item transition used while the bot is running (its own + the other
+  members') is saved permanently (300). The shortest "walk + portal + walk" chain from the temple to the leader
+  is found from these; if direct walking makes no progress for 15 s (separate area), the portal route is used.
+  That is why the portals in the hunting area must have been used once while the bot was running.
+  Note: paths the follower has never seen on its minimap are unknown; the first time, let it follow the leader
+  closely.
+  Long paths are walked in chunks of 100 steps (the 8.6 client rejects autoWalk paths longer than 127 steps).
 
-BOX / ORB TOPLAMA
-  Yere dusen Box (32612) ve Orb (35575) ustune basilarak alinir.
-  Once Tank gider: ulasabiliyorsa ve son 1.5 sn elle yurumediysen. Yoksa ulasabilen en yakin takipci gider.
-  Ayni esyaya tek kisi gider; alan takipci sonra takibe doner.
-  STOP / SPREAD modunda ve PZ'de calismaz. Kapat/ac: "Box/Orb" dugmesi ya da LOOT ikonu.
-  Ayarlar: config > pickup (ids, radius, maxPath, leader=false -> Tank hic gitmez).
+BOX / ORB PICKUP
+  Box (32612) and Orb (35575) dropped on the ground are picked up by stepping on them.
+  The Tank goes first: if it can reach the item and you have not walked by hand in the last 1.5 s. Otherwise
+  the nearest follower that can reach it goes.
+  Only one character goes for each item; the follower that picked it up then returns to following.
+  Does not work in STOP / SPREAD mode or in a PZ. Toggle: "Box/Orb" button or the LOOT icon.
+  Settings: config > pickup (ids, radius, maxPath, leader=false -> the Tank never goes).
 
-NPC SENKRONU
-  Tank bir NPC'ye (4 kare icinde) "hi" deyip konusunca takipciler ayni NPC'nin yanina gelir
-  ve ayni cumleleri ayni sirayla soyler (hi, mission, yes, trade, bless, travel...).
-  Takipciler sirayla konusur; her cumlede NPC'nin cevabini bekler.
-  Gorev alma ve teslim ayni NPC'de olabilir: NPC her karaktere kendi asamasina gore cevap verir.
-  Her takipcinin aldigi son NPC cevabi Tank'in panelinde "NPC>" satirinda gorunur.
-  Kapat/ac: Party sekmesi > "NPC senk" ya da ekrandaki NPC ikonu.
-  Ayarlar: config > npc (range, gapMs, replyWaitMs, staggerMs).
+NPC SYNC
+  When the Tank says "hi" to an NPC (within 4 squares) and talks to it, the followers come next to the same NPC
+  and say the same sentences in the same order (hi, mission, yes, trade, bless, travel...).
+  The followers talk one after another; for each sentence they wait for the NPC's reply.
+  Taking and turning in a quest can happen at the same NPC: the NPC answers each character according to its
+  own progress.
+  The last NPC reply each follower received is shown on the Tank's panel in the "NPC>" line.
+  Toggle: Party tab > "NPC sync" or the NPC icon on screen.
+  Settings: config > npc (range, gapMs, replyWaitMs, staggerMs).
 
-AYARLAR NEREDE?
-- vBot sekmeleri (HealBot, AttackBot, Conditions, Equipper, Supplies...): zaten KARAKTER BAZLI.
-  Her karakterin kendi kendine iyilesmesi/potu = o karakterin HealBot'u. Her clientta ayri ayarla.
-- Party ayarlari: Party sekmesi > "Config duzenle" (tum ayarlar gorunur; kaydedince 4 client 2 sn icinde yenilenir).
-  Ortak: leader, members, heal (druid), spells.<rol> (knight/druid/paladin/sorcerer, Eldervale adlari da olur), follow, hotkeys.
-  Karakter ozel: "chars": { "KarakterAdi": { ...sadece bu karakter icin... } }
-    or. "chars": { "Nihilstein": { "spells": { "paladin": [ {"spell": "utito tempo san", "every": 10100, "combat": true} ] } } }
-    Tablolar birlesir, listeler (or. spells.paladin) tamamen degisir. members/leader burada degistirilemez.
-- Buyu kurali alanlari: spell, every(ms), mana, level, flag(buffs/exeta), combat/notCombat, hpBelow/hpAbove,
+WHERE ARE THE SETTINGS?
+- vBot tabs (HealBot, AttackBot, Conditions, Equipper, Supplies...): these are already PER CHARACTER.
+  Each character's own self-healing/potions = that character's HealBot. Configure them separately in each client.
+- Party settings: Party tab > "Edit config" (all settings are visible; after saving, all 4 clients reload
+  within 2 s).
+  Shared: leader, members, heal (druid), spells.<role> (knight/druid/paladin/sorcerer, Eldervale names work too),
+  follow, hotkeys.
+  Character-specific: "chars": { "CharacterName": { ...only for this character... } }
+    e.g. "chars": { "Nihilstein": { "spells": { "paladin": [ {"spell": "utito tempo san", "every": 10100, "combat": true} ] } } }
+    Tables are merged, lists (e.g. spells.paladin) are replaced completely. members/leader cannot be changed here.
+- Spell rule fields: spell, every(ms), mana, level, flag(buffs/exeta), combat/notCombat, hpBelow/hpAbove,
   manaBelow/manaAbove(%), monstersMin/monstersMax + range, exclusive + switchDelay, anyOf={...}, allowPz.

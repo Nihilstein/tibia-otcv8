@@ -1,7 +1,7 @@
--- Senkron: ayni PC -> dosya (gecikmesiz). Dosya calismazsa BotServer yedegi.
+-- Sync: same PC -> files (no delay). BotServer fallback if files don't work.
 local P = Party
 local cfg = P.cfg.sync
-local S = { transport = "baslatiliyor", seq = 0 }
+local S = { transport = "starting", seq = 0 }
 P.Sync = S
 
 local dir = P.dir .. "/" .. cfg.dirName
@@ -30,7 +30,7 @@ function S.ingest(key, data, via)
   end
 end
 
--- Kendi durumunu topla + dosyaya yaz
+-- Collect own state + write it to the file
 P.every("sync.write", cfg.writeInterval, function(t)
   local me = P.me()
   local st = P.state
@@ -51,7 +51,7 @@ P.every("sync.write", cfg.writeInterval, function(t)
   g_resources.writeFileContents(fileOf(P.myKey), lastPayload)
 end)
 
--- Digerlerinin dosyalarini oku
+-- Read the others' files
 P.every("sync.read", cfg.writeInterval, function()
   local now = os.time()
   for _, m in ipairs(P.members) do
@@ -61,7 +61,7 @@ P.every("sync.read", cfg.writeInterval, function()
         local ok, data = pcall(function()
           return json.decode(g_resources.readFileContents(f))
         end)
-        -- yarim yazilmis dosya -> decode hatasi -> sonraki turda tekrar
+        -- half-written file -> decode error -> retry next round
         if ok and type(data) == "table" and tonumber(data.wt) and math.abs(now - data.wt) <= cfg.staleSeconds then
           S.ingest(m.key, data, "file")
         end
@@ -70,7 +70,7 @@ P.every("sync.read", cfg.writeInterval, function()
   end
 end)
 
--- BotServer yedegi: 6 sn icinde hic dosya eşi gorulmezse
+-- BotServer fallback: if no file peer is seen within 6 s
 P.every("sync.botserver", 100, function(t)
   local fileAlive = false
   for _, p in pairs(P.peers) do
@@ -79,14 +79,14 @@ P.every("sync.botserver", 100, function(t)
     end
   end
   if fileAlive then
-    S.transport = "dosya"
+    S.transport = "file"
     return
   end
   if t - startAt < 6000 then
     return
   end
   if not cfg.botServerFallback or type(BotServer) ~= "table" then
-    S.transport = "YOK"
+    S.transport = "NONE"
     return
   end
   S.transport = "botserver"

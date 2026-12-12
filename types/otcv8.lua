@@ -1,5 +1,5 @@
 ---@meta
--- OTOMATIK URETILDI: scripts/gen-types.py (elle duzenleme). Kaynak surumleri: docs/API_NOTES.md
+-- AUTO-GENERATED: scripts/gen-types.py (do not edit by hand). Source versions: docs/API_NOTES.md
 
 ---@class g_things
 g_things = {}
@@ -2858,7 +2858,7 @@ Npc = {}
 ---@class Monster : Creature
 Monster = {}
 
--- bot sandbox degerleri
+-- bot sandbox values
 ---@type table
 UI = {}
 ---@type table
@@ -3078,7 +3078,7 @@ player = nil
 ---@type string
 configDir = ''
 
--- bot sandbox fonksiyonlari (game_bot/functions, vBot vlib)
+-- bot sandbox functions (game_bot/functions, vBot vlib)
 ---@param callbackType? any
 ---@param callback? any
 ---@return any
