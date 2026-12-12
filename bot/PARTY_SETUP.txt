@@ -2,9 +2,11 @@ PARTY CONTROLLER 5 - SETUP
 1) Copy the contents of this zip (party_controller.lua + the party folder) into the bot config folder:
    %APPDATA%\OTClientV8\<client>\bot\vBot_4.8\
    All 4 clients must use the SAME config (vBot_4.8); the sync files are shared from there.
-2) In one client, open the bot -> "Party" tab -> "Edit config":
-   set leader, members (name + role: knight/druid/paladin/sorcerer) and spells, then save.
-3) Close and reopen the bot in all 4 clients. The panel should show "Sync: file" and the other 3 members with HP/MP.
+2) In each client, open the bot -> "Party" tab -> "[+] Party setup": "Add this character", on the leader
+   "Make this character leader", then save. (The Party tab only shows version/update and Party setup;
+   everything else runs in the background.)
+3) Close and reopen the bot in all 4 clients. The leader gets the control icons on the game screen
+   (MODE, SPREAD, CHAIN, STOP, TARGET, BUFF, EXETA, HEAL, NPC, LOOT, ROAM, ATTACK).
 Leader: you play this character yourself (CaveBot/TargetBot may be on). On followers CaveBot/TargetBot are
 turned off automatically; keep HealBot/AttackBot on. Hotkeys (leader): F6 mode, F7 spread, F8 stop, F9 buff,
 F10 target, F11 chain.
@@ -68,8 +70,8 @@ only the followers
     - druid: sio on whoever needs it, several wounded -> mass heal (heal settings)
     Wild Growth (exevo grav vita) and party spells are not cast as attacks. If a haste/shield is cast but does
     not take effect, it is dropped for 30 min.
-  Panel: "Auto attack"; each member's row shows "Auto: <last action>" or "Auto: waiting, <reason>".
-    Details in the bot console ("Auto waiting: ... | haste utani hur: level 10<14").
+  Toggle: ATTACK icon on screen. Diagnostics go to the client terminal (Ctrl+T), lines starting with "[Party]"
+    ("Auto waiting: ... | haste utani hur: level 10<14").
   Settings: config > profile (healLow, healHigh, healRuneHp, potHp, manaPct, shield, areaMin, singleRange, runes, leader).
 
 LOST / DEAD FOLLOWER
@@ -100,15 +102,14 @@ NPC SYNC
   The followers talk one after another; for each sentence they wait for the NPC's reply.
   Taking and turning in a quest can happen at the same NPC: the NPC answers each character according to its
   own progress.
-  The last NPC reply each follower received is shown on the Tank's panel in the "NPC>" line.
-  Toggle: Party tab > "NPC sync" or the NPC icon on screen.
+  Toggle: the NPC icon on screen.
   Settings: config > npc (range, gapMs, replyWaitMs, staggerMs).
 
 WHERE ARE THE SETTINGS?
 - vBot tabs (HealBot, AttackBot, Conditions, Equipper, Supplies...): these are already PER CHARACTER.
   Each character's own self-healing/potions = that character's HealBot. Configure them separately in each client.
-- Party settings: Party tab > "Edit config" (all settings are visible; after saving, all 4 clients reload
-  within 2 s).
+- Party settings: the file party/config.json in the bot config folder (after saving, all 4 clients reload
+  within 2 s). Names/roles: Party tab > Party setup.
   Shared: leader, members, heal (druid), spells.<role> (knight/druid/paladin/sorcerer, Eldervale names work too),
   follow, hotkeys.
   Character-specific: "chars": { "CharacterName": { ...only for this character... } }

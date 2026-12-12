@@ -1059,6 +1059,10 @@ P.every("follow", cfg.interval, function(t)
     F.status = P.Pickup.status
     return
   end
+  if P.Talent and P.Talent.busy then
+    F.status = P.Talent.status
+    return
+  end
 
   local akey = (ctl.mode == "chain") and chainAnchor() or P.leaderKey
   local a = P.memberInfo(akey)

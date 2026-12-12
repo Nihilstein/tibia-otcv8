@@ -84,6 +84,17 @@ for _, f in ipairs({
   })
 end
 
+table.insert(defs, {
+  id = "attack",
+  text = function(_)
+    return "ATTACK"
+  end,
+  color = function(c)
+    return c.attack ~= false and GREEN or RED
+  end,
+  click = C.toggleAttack,
+})
+
 ---@type table<string, any>
 local icons = {}
 P.icons = icons
