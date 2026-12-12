@@ -1,31 +1,31 @@
-# Dogrulanmis OTCv8 API notlari
+# Verified OTCv8 API notes
 
-**Hedef istemci:** OTClientV8 (kullanici: "OTClientV8, protokol farketmez") + vBot.
-**Kullanicinin kendi surumu henuz dogrulanmadi** — depoda calisan ornek yok. Gerekenler: `docs/PROGRESS.md` > "Kullanicidan beklenen".
+**Target client:** OTClientV8 (user: "OTClientV8, protocol does not matter") + vBot.
+**The user's own version is not verified yet** — no working example in the repo. Needed: `docs/PROGRESS.md` > "Expected from the user".
 
-| Kaynak | Surum / commit | Not |
+| Source | Version / commit | Note |
 |---|---|---|
 | OTCv8/otclientv8 | `aacfe3f1fe4b` (2023-02-26), `init.lua` APP_VERSION=1341 | bot sandbox: `modules/game_bot/` |
 | OTCv8/otcv8-dev | `3d32139512cc` (2023-02-27), `src/main.cpp`: `g_app.setVersion("3.2")` | C++ -> Lua binding |
 | Vithrax/vBot | `09d6816c817f` (2022-06-29), `vBot/version.txt` = 4.8 | vlib, CaveBot, TargetBot |
 
-Sabitler: `scripts/versions.env` (REF_*). Indir: `scripts/fetch-refs.sh` -> `.refs/`. Tabloyu yenile: `python3 scripts/verify-api.py --write`.
+Pinned in: `scripts/versions.env` (REF_*). Download: `scripts/fetch-refs.sh` -> `.refs/`. Refresh the table: `python3 scripts/verify-api.py --write`.
 
-## Sandbox gercekleri (kaynakta dogrulandi)
-- Bot scriptleri `_G` degil `context` tablosunda calisir, metatable yok: `MouseLeftButton`, `KeyboardCtrlModifier`, `AlignLeft` vb. **nil** — `.refs/otclientv8/modules/game_bot/executor.lua` (context kurulumu, `setmetatable` yok).
-- `macro()` en kisa 50 ms (`functions/main.lua`: `if timeout < 50`).
-- Bot dongusu ~10 ms (`bot.lua: check()` -> `scheduleEvent(check, 10)`); ayni tipteki callback'ler tek `pcall` icinde (`safeBotCall`).
-- Config yalniz ust seviye `.lua` dosyalarini otomatik yukler (`listDirectoryFiles` ozyinelemesiz, `executor.lua`).
-- `/bot/` altindaki dosyalar sifre cozme kontrolunden muaf, okuma cache'siz (`otcv8-dev/src/framework/core/resourcemanager.cpp: readFileContents`).
-- Write dir = `PHYSFS_getPrefDir(product, app)`: ayni istemcinin tum pencereleri ayni klasoru paylasir (`resourcemanager.cpp: setupWriteDir`).
-- `error()` sandbox'ta **firlatmaz**, sadece mesaj yazar (`executor.lua:145` `context.error = msgCallback("error")`). Akisi durdurmak icin `return`; test icin gercek calisma hatasi kullan.
-- `HTTP.get(url, cb(data, err))` (`corelib/http.lua:10`, sandbox'a `executor.lua:138`): baslik/kimlik dogrulama gonderemez -> sadece herkese acik adresler. `reload()` = `executor.lua:27` (vBot `ingame_editor.lua:6` kullaniyor).
-- Isimsiz `macro(ms, fn)` UI anahtari olusturmaz ve varsayilan acik (`functions/main.lua:103`).
-- Kalkan degerleri: `.refs/otclientv8/modules/gamelib/const.lua:14-25` (ShieldWhiteYellow=1 ... ShieldYellowNoSharedExp=10).
+## Sandbox facts (verified in the source)
+- Bot scripts run in the `context` table, not `_G`, with no metatable: `MouseLeftButton`, `KeyboardCtrlModifier`, `AlignLeft` etc. are **nil** — `.refs/otclientv8/modules/game_bot/executor.lua` (context setup, no `setmetatable`).
+- `macro()` minimum 50 ms (`functions/main.lua`: `if timeout < 50`).
+- Bot loop ~10 ms (`bot.lua: check()` -> `scheduleEvent(check, 10)`); callbacks of the same type run inside a single `pcall` (`safeBotCall`).
+- The config only auto-loads top-level `.lua` files (`listDirectoryFiles` is non-recursive, `executor.lua`).
+- Files under `/bot/` are exempt from the decryption check, and reads are uncached (`otcv8-dev/src/framework/core/resourcemanager.cpp: readFileContents`).
+- Write dir = `PHYSFS_getPrefDir(product, app)`: all windows of the same client share the same folder (`resourcemanager.cpp: setupWriteDir`).
+- `error()` does **not throw** in the sandbox, it only prints a message (`executor.lua:145` `context.error = msgCallback("error")`). To stop the flow use `return`; for tests use a real runtime error.
+- `HTTP.get(url, cb(data, err))` (`corelib/http.lua:10`, into the sandbox at `executor.lua:138`): cannot send headers/authentication -> public addresses only. `reload()` = `executor.lua:27` (used by vBot `ingame_editor.lua:6`).
+- An unnamed `macro(ms, fn)` creates no UI switch and is on by default (`functions/main.lua:103`).
+- Shield values: `.refs/otclientv8/modules/gamelib/const.lua:14-25` (ShieldWhiteYellow=1 ... ShieldYellowNoSharedExp=10).
 
-## Kodda kullanilan API -> kaynak satiri
+## API used in the code -> source line
 <!-- API-TABLE -->
-| API | Kaynak (dosya:satir) |
+| API | Source (file:line) |
 |---|---|
 | `g_game.attack` | `otcv8-dev/src/client/luafunctions_client.cpp:228` |
 | `g_game.autoWalk` | `otcv8-dev/src/client/luafunctions_client.cpp:210` |

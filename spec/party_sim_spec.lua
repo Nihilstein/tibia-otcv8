@@ -1,8 +1,8 @@
--- 4 client simulasyonu (sahte saat, gercek dosya senkronu): takip, kat, hedef, heal, modlar
+-- 4 client simulation (fake clock, real file sync): follow, floors, target, heal, modes
 local fake = require("spec.support.fake_otc")
 local dist = fake.dist
 
-describe("Party Controller 4 client simulasyonu", function()
+describe("Party Controller 4 client simulation", function()
   local W, tank, druid, pala, mage, followers
 
   local function maxFollowDist()
@@ -14,7 +14,7 @@ describe("Party Controller 4 client simulasyonu", function()
     return m
   end
 
-  -- lider insan gibi yurur: engellenirse doner ve tekrar dener
+  -- the leader walks like a human: if blocked it turns and tries again
   local blocked = 0
   local function leaderWalk(dir, steps)
     for _ = 1, steps do
@@ -50,13 +50,13 @@ describe("Party Controller 4 client simulasyonu", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("dosya senkronu ile eslesir", function()
-    assert.equal("dosya", druid.ctx.Party.Sync.transport)
+  it("pairs up via file sync", function()
+    assert.equal("file", druid.ctx.Party.Sync.transport)
     assert.is_true(druid.ctx.Party.peerOnline("tank"))
     assert.is_true(mage.ctx.Party.peerOnline("support"))
   end)
 
-  it("partiyi kurar ve paylasimli exp acar", function()
+  it("forms the party and enables shared exp", function()
     W:run(5000)
     for _, f in ipairs(followers) do
       assert.equal(3, f.player.shield)
@@ -64,7 +64,7 @@ describe("Party Controller 4 client simulasyonu", function()
     assert.equal(6, tank.player.shield)
   end)
 
-  it("acik alanda 1 kare icinde takip eder, lideri engellemez", function()
+  it("follows within 1 tile in the open, does not block the leader", function()
     blocked = 0
     leaderWalk(1, 12)
     W:run(1500)
@@ -75,10 +75,10 @@ describe("Party Controller 4 client simulasyonu", function()
     leaderWalk(4, 6)
     W:run(1500)
     assert.is_true(maxFollowDist() <= 2)
-    assert.is_true(blocked <= 3, "lider engellenme: " .. blocked)
+    assert.is_true(blocked <= 3, "leader blocked: " .. blocked)
   end)
 
-  it("tek kare koridorda sira olur", function()
+  it("forms a queue in a one-tile corridor", function()
     local lp = tank.player.pos
     for x = lp.x + 2, lp.x + 22 do
       W.blocked[fake.pk({ x = x, y = lp.y - 1, z = 7 })] = true
@@ -91,7 +91,7 @@ describe("Party Controller 4 client simulasyonu", function()
     assert.is_true(blocked <= 2)
   end)
 
-  it("liderin merdivenini kullanip ust kata cikar", function()
+  it("goes upstairs using the leader's stairs", function()
     local lp = tank.player.pos
     local stair = { x = lp.x + 3, y = lp.y, z = 7 }
     W.stairs[fake.pk(stair)] = { x = stair.x, y = stair.y - 1, z = 6 }
@@ -106,7 +106,7 @@ describe("Party Controller 4 client simulasyonu", function()
     assert.is_true(maxFollowDist() <= 3)
   end)
 
-  it("lider hedefine saldirir, chase=stand", function()
+  it("attacks the leader's target, chase=stand", function()
     local mon = W:creature("Rat", { x = tank.player.pos.x + 2, y = tank.player.pos.y + 2, z = 6 })
     tank.attacked = mon
     W:run(1000)
@@ -116,7 +116,7 @@ describe("Party Controller 4 client simulasyonu", function()
     end
   end)
 
-  it("druid lidere sio atar", function()
+  it("druid casts sio on the leader", function()
     druid.said = {}
     tank.player.hp = 50
     W:fireAll("onCreatureHealthPercentChange", tank.player, 50)
@@ -129,7 +129,7 @@ describe("Party Controller 4 client simulasyonu", function()
     tank.player.hp = 100
   end)
 
-  it("SPREAD dagilir, STOP durur, AUTO toplanir", function()
+  it("SPREAD spreads out, STOP stops, AUTO gathers", function()
     tank.ctx.Party.setCtl("mode", "spread")
     W:run(3000)
     local minD = 99

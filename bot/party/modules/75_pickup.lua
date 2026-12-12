@@ -1,8 +1,9 @@
--- Box / Orb toplama (ustune basinca alinir; eski V4.4.10 kodundaki id'ler: 32612 Box, 35575 Orb).
--- Herkes ekranindaki (radius) Box/Orb'lari ve oraya yol uzunlugunu yayinlar; sahip herkeste ayni hesaplanir:
---   1) lider (pickup.leader): ulasabiliyorsa ve elle yurumuyorsa (son leaderIdleMs icinde tus yok)
---   2) yoksa ulasabilen en yakin takipci (esitlikte config uye sirasi)
--- Kapali: ctl.pickup = false, STOP/SPREAD modu, koruma bolgesi (PZ).
+-- Box / Orb pickup (picked up by stepping on it; ids from the old V4.4.10 code: 32612 Box, 35575 Orb).
+-- Everyone publishes the Box/Orbs on their screen (radius) and the path length to them; the owner is computed
+-- the same way on everyone:
+--   1) leader (pickup.leader): if reachable and not walking manually (no key in the last leaderIdleMs)
+--   2) otherwise the nearest follower that can reach it (ties: config member order)
+-- Off: ctl.pickup = false, STOP/SPREAD mode, protection zone (PZ).
 local P = Party
 local cfg = P.cfg.pickup
 local K = { status = "", busy = false }
@@ -18,7 +19,7 @@ local function enabled()
   return P.isMember and c.pickup ~= false and c.mode ~= "stop" and c.mode ~= "spread" and not isInPz()
 end
 
--- Lider elle yuruyor mu (tus / haritaya tiklama)
+-- Is the leader walking manually (keys / map click)
 local function leaderBusy(t)
   if not P.isLeader then
     return false
@@ -28,7 +29,7 @@ local function leaderBusy(t)
     return true
   end
   local me = P.me()
-  local botWalk = (P.Roam and P.Roam.target) or t - (K.walkAt or -1e9) <= 1000 -- Gezgin/biz yuruttuk
+  local botWalk = (P.Roam and P.Roam.target) or t - (K.walkAt or -1e9) <= 1000 -- Roam/we started the walk
   return not K.target and not botWalk and (me:isWalking() or me:isAutoWalking())
 end
 
@@ -46,7 +47,7 @@ local function hasItem(pos)
   return nil
 end
 
--- ekrandaki Box/Orb -> { [anahtar] = {pos, cost} } (cost = yol uzunlugu, ulasilamaz -> yok)
+-- Box/Orb on screen -> { [key] = {pos, cost} } (cost = path length, unreachable -> absent)
 local seen = {}
 local firstSeen = {}
 local function scan(my)
@@ -55,7 +56,7 @@ local function scan(my)
   for dx = -r, r do
     for dy = -r, r do
       local p = { x = my.x + dx, y = my.y + dy, z = my.z }
-      -- merdiven/ogrenilmis portal karesindeki esyaya gitme (ustune basinca kat/yer degisir)
+      -- don't go for items on a stairs/learned-portal tile (stepping on it changes floor/place)
       if hasItem(p) and not (P.Follow and P.Follow.isUnsafe and P.Follow.isUnsafe(p, true)) then
         local cost
         if dx == 0 and dy == 0 then
@@ -73,14 +74,14 @@ local function scan(my)
   return found
 end
 
--- herkeste ayni sonuc: lider (musaitse) > en kisa yol > uye sirasi
+-- same result on everyone: leader (if available) > shortest path > member order
 local order = {}
 for i, m in ipairs(P.members) do
   order[m.key] = i
 end
 local function ownerOf(key, myCost, t)
   local best, bestCost, bestRank
-  -- claim: o esyaya zaten giden aday 3 kare avantajli (secim gidip gelmesin)
+  -- claim: a candidate already heading to that item gets a 3-tile advantage (so the choice doesn't flip-flop)
   local function consider(mkey, cost, available, claim)
     if not cost or not available then
       return
@@ -89,7 +90,7 @@ local function ownerOf(key, myCost, t)
       cost = cost - 3
     end
     if mkey == P.leaderKey and cfg.leader then
-      best, bestCost, bestRank = mkey, -1, 0 -- lider ulasabiliyorsa hep o
+      best, bestCost, bestRank = mkey, -1, 0 -- the leader always wins if it can reach it
       return
     end
     if bestCost == -1 then
@@ -132,7 +133,7 @@ P.every("pickup", 250, function(t)
     return drop()
   end
   seen = scan(my)
-  -- yeni gorulen esya: digerlerinin yol bilgisi senkronla gelsin (2 tur), sonra sec
+  -- newly seen item: let the others' path info arrive via sync (2 rounds), then choose
   local fresh = {}
   for key in pairs(seen) do
     fresh[key] = firstSeen[key] or t
@@ -150,14 +151,14 @@ P.every("pickup", 250, function(t)
   if not K.target or K.target.key ~= bestKey then
     K.target = { key = bestKey, pos = best.pos }
   end
-  K.busy = not P.isLeader -- takipcide takip modulu durur
-  K.status = "Box/Orb aliniyor"
+  K.busy = not P.isLeader -- on followers the follow module pauses
+  K.status = "Picking up Box/Orb"
   if P.isLeader and (me:isWalking() or me:isAutoWalking()) then
-    return -- liderin yurumesini kesme (kendi yolumuz ya da kullanicinin tiklamasi)
+    return -- don't interrupt the leader's walk (our own path or the user's click)
   end
   if P.Follow and P.Follow.goTo then
     K.walkAt = t
-    -- Box/Orb karesi "pathable" degil: son adim kesilmesin (yoksa yanina gelip durur)
+    -- the Box/Orb tile is not "pathable": don't cut the last step (otherwise it stops next to it)
     P.Follow.goTo(t, best.pos, { precision = 0, allowUnsafeLast = true })
   end
 end)

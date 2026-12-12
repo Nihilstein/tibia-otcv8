@@ -1,52 +1,57 @@
-# Durum / hafiza (oturumlar arasi)
+# Status / memory (across sessions)
 
-## Kullanici tercihleri
-- Turkce, kisa, dusuk token. Sonuc en fazla 3 madde.
-- Tek ana karakter (lider, genelde knight/tank) oynar; diger 3 karakter (druid heal, paladin + sorcerer buff/hasar) otomatik.
-- 4 client ayni PC'de -> dosya senkronu; lider avda CaveBot/TargetBot kullanir, diger yuruyusler elle.
-- Sunucuda ozel buyuler var (exeta max res, utito mage, spirit/mage/holy bless...). Ozellikler sonradan modul olarak eklenebilir olmali.
+## User preferences
+- Turkish, short, low token use. Result at most 3 points.
+- One main character (leader, usually knight/tank) is played by hand; the other 3 characters (druid heal, paladin + sorcerer buff/damage) are automatic.
+- 4 clients on the same PC -> file sync; the leader uses CaveBot/TargetBot while hunting, other walking is by hand.
+- The server has custom spells (exeta max res, utito mage, spirit/mage/holy bless...). Features must be addable later as modules.
 
-## Sunucu
-- Eldervale: https://eldervale.online — bulut ag ayarlarinda erisim yok (HTTP 403). Kurallar/buyu listesi kullanicidan bekleniyor.
-- Istemci yazma klasoru `%APPDATA%\Eldervale\`; sunucunun bot config'i `bot/EldervaleBot` = vBot 4.8 + kucuk yamalar (kullanicinin zip'inden incelendi, depoya konmadi):
-  - `vBot/vlib.lua`: mana 0-100 normalize gelebilir ("High-stat OTX") -> maliyet >100 ise mana kontrolu atlanir. Bizde `P.hasMana` ayni kural.
-  - `vBot/extras.lua`: 16 meslek (voc 1/5/9/13 MS, 2/6/10/14 ED, 3/7/11/15 RP, 4/8/12/16 EK); adlar wizard/illusionist, priest/elementalist, nobelman/elf, barbarian/ninja. Bizde `P.ROLE_ALIAS`.
-  - `vBot/main.lua` sadece surum kontrol eder (dosya ezmez); analyzer kapali; gerisi isim degisikligi + CRLF.
-- Kendi config'imiz: `scripts/pack-config.sh <EldervaleBot> PartyBot` -> `dist/PartyBot.zip` (vBot + Party, kullanicinin ayarlari korunur). Istemci var olan config'i ezmez (`bot.lua:298`).
+## Server
+- Eldervale: https://eldervale.online — not reachable from the cloud network settings (HTTP 403). Rules/spell list expected from the user.
+- Client write folder `%APPDATA%\Eldervale\`; the server's bot config `bot/EldervaleBot` = vBot 4.8 + small patches (inspected from the user's zip, not added to the repo):
+  - `vBot/vlib.lua`: mana may arrive normalized to 0-100 ("High-stat OTX") -> if the cost is >100 the mana check is skipped. Our `P.hasMana` uses the same rule.
+  - `vBot/extras.lua`: 16 vocations (voc 1/5/9/13 MS, 2/6/10/14 ED, 3/7/11/15 RP, 4/8/12/16 EK); names wizard/illusionist, priest/elementalist, nobelman/elf, barbarian/ninja. Ours: `P.ROLE_ALIAS`.
+  - `vBot/main.lua` only checks the version (does not overwrite files); analyzer off; the rest is renames + CRLF.
+- Our own config: `scripts/pack-config.sh <EldervaleBot> PartyBot` -> `dist/PartyBot.zip` (vBot + Party, the user's settings are kept). The client does not overwrite an existing config (`bot.lua:298`).
 
-## Kaldigimiz is
-- Depo: Nihilstein/tibia-otcv8. Kurulum PR'i (taslak): https://github.com/Nihilstein/tibia-otcv8/pull/1 — CI yesil.
-- Party Controller 5.0.0 (bot/): senkron, parti, takip (AUTO/STACK/LINE/CHAIN/SPREAD/STOP, kat/teleport, kapi), hedef senk, druid heal, kural tabanli buyu, panel. Simulasyonda test edildi; **oyunda henuz denenmedi**.
-- Online guncelleme (`bot/party/updater.lua`): uzak `party/manifest.json` (djb2 hash, `scripts/manifest.py`, check.sh zorunlu tutar) -> degisen dosyalar -> hash tutarsa yedekle+yaz -> diskteki surum degisince tum clientler `reload()`. Varsayilan adres: `raw.githubusercontent.com/Nihilstein/tibia-otcv8/main/bot/` -> **depo gizli oldugu icin 404**; kullanici karari bekleniyor (depoyu ac / ayri acik dagitim deposu). Testler: `spec/update_spec.lua`.
-- Gelistirme dongusu: kullanici hata/log yazar -> kirmizi test -> duzelt -> check.sh -> PR -> main'e merge -> oyunda "Guncelle".
-- Yayin: kullanici depoyu herkese acmayi secti (gorunurlugu kendisi degistirir). PR #1 main'e merge edildi (3ded5a6). Updater `main/bot/` okur; main = yayin.
-- Kullanici kurulumu: `%APPDATA%\Eldervale\bot\PartyBot` (pack-config.sh ile; EldervaleBot yedek).
-- Oyunda dogrulanacak: online guncelleme (gercek HTTP, reload), kapi acma, ladder/ip gecisi, ozel buyu sozcukleri, BotServer yedegi.
-- Sonraki: loot (box/orb), NPC senk (hi -> report -> task), ekran ikonlari.
+## Work in progress
+- Repo: Nihilstein/tibia-otcv8. Setup PR (draft): https://github.com/Nihilstein/tibia-otcv8/pull/1 — CI green.
+- Party Controller 5.0.0 (bot/): sync, party, follow (AUTO/STACK/LINE/CHAIN/SPREAD/STOP, floor/teleport, doors), target sync, druid heal, rule-based spells, panel. Tested in simulation; **not yet tried in the game**.
+- Online update (`bot/party/updater.lua`): remote `party/manifest.json` (djb2 hash, `scripts/manifest.py`, enforced by check.sh) -> changed files -> if the hash matches, back up + write -> when the version on disk changes all clients `reload()`. Default address: `raw.githubusercontent.com/Nihilstein/tibia-otcv8/main/bot/` -> **404 because the repo is private**; waiting for the user's decision (make the repo public / separate public distribution repo). Tests: `spec/update_spec.lua`.
+- Development loop: user posts an error/log -> red test -> fix -> check.sh -> PR -> merge into main -> "Update" in the game.
+- Release: the user chose to make the repo public (changes the visibility themselves). PR #1 merged into main (3ded5a6). The updater reads `main/bot/`; main = release.
+- User install: `%APPDATA%\Eldervale\bot\PartyBot` (with pack-config.sh; EldervaleBot is the backup).
+- To verify in the game: online update (real HTTP, reload), opening doors, ladder/rope transitions, custom spell words, BotServer fallback.
+- Next: loot (box/orb), NPC sync (hi -> report -> task), screen icons.
 
-## Kullanicidan beklenen (surum dogrulamasi icin)
-1. vBot config klasorundeki `vBot/version.txt` ve `_Loader.lua`.
-2. Istemci surumu: oyunda bot konsoluna `info(g_app.getVersion() .. " " .. g_game.getClientVersion())` yazdirip ciktisi.
-3. Calisan bir script ornegi (or. onceki Party Controller V4.4.10) -> `examples/` altina.
-4. Eldervale buyu listesi / kurallar (site metni).
-- 5.0.0-ef7ab168 (PR #5): takipci portala girer (uzak + duvar arkasi). Oyunda test bekleniyor.
-- 5.0.0-f4f51caa (PR #6): LINE izi isinlanmada kesilir, uzun yol yerine portal, panelde gecis teshisi.
-- 5.0.0-277e789b (PR #7): updater sha'li adres (CDN 5 dk eski manifest sorunu).
-- Oyunda dogrulandi: 277e789b ile portal takibi calisiyor (Tank -> Nihilstein); updater sha'li adresle aninda guncellendi.
-- 5.0.0-489a300f (PR #8): NPC senkronu (70_npc): lider NPC konusmasi takipcilerde tekrarlanir, cevaplar lider panelinde. Oyunda test bekleniyor.
-- 5.0.0-7203ac0a (PR #9): Box/Orb toplama (75_pickup, once Tank sonra en yakin takipci), koridorda zincirleme yer acma. Oyunda test bekleniyor.
-- 5.0.0-62f81643 (PR #11): Gezgin (80_roam): lider haritayi kendi acar (minimap renk ogrenme), isi haritasiyla canavarli bolgeye gider. Varsayilan kapali. Oyunda test bekleniyor.
-- 5.0.0-624fe2fc (PR #12): ekran ikonlari ust uste binme duzeltmesi (ikon seti degisince kayitli yerler sifirlanir).
-- 5.0.0-dd17abd1 (PR #13): Gezgin sinirsiz kesif (minimap 255 = gorulmedi, baslangica bagli sinir yok, geri donus cezasi); Box/Orb ustune basma. Oyunda test bekleniyor.
-- 5.0.0-af71ecf5 (PR #14): Oto profil (55_book + 65_auto), NPC sekmesi satirlari (konsol filtresi). Oyunda test bekleniyor.
-- 5.0.0-f5565b4c (PR #15): Eldervale !spells bicimi (yuzde mana), tek/alan ayrimi canavar hasarindan. Knight + paladin listeleri spec/fixtures.
-- PR #16: takipciler buyu atmiyor: yuzde mana, bildirimsiz custom buyu etkisiz sayilmasi, gevsek "level" eslesmesi, exhausted yagmuru; panelde "bekliyor:" teshisi. Oyunda test bekleniyor.
-- Druid + sorcerer !spells listeleri spec/fixtures (38'er buyu); Wild Growth ve parti buyuleri (*mas sio) oto saldiridan cikarildi.
-- Tam otomatik rotasyon (65_auto yeniden): pot/rune 8.6 id, utamo vita (mage/druid hep, pala %30), haste herkes, knight taunt, 1 canavar tek / 2+ alan, buff (kendine/takima), lider de; 60_spells ve druid heal'i listeden seviye kontrolu. Oyunda test bekleniyor.
-- Gezgin: PZ'den canavara yuruyerek cikar, ulasilamayan hedefi 8 sn sonra birakir, uzak sinire beklemeden gider (goTo maxPath). Oyunda test bekleniyor.
-- Kayip takipci uzun yol (LocalPlayer:autoWalk), olunce yeniden giris + tapinaktan donus (25_revive), gecis kaydi 20. Oyunda test bekleniyor.
-- Oyun ekranindan: vocation 0 -> config rolu; CaveBot.isOn hatasi pcall; PZ cikisi ogrenilen PZ kareleri/rengiyle; teleport sonrasi gezgin devam; slow macro azaltildi.
-- Gezgin: olu canavar bolgesi isisi silinir (ping-pong yok), takilinan hedef katlanan sure, iptal edilen saldiri dongusu, gereksiz sinir aramasi. Oyunda test bekleniyor.
-- Mana/heal rune: cantadaki bilinmeyen esyaya bir kez look, adindan tanir ve basar (56_identify). Gezgin: canavari kovalarken PZ'ye girince karsiya gecer (gir-cik dongusu yok), PZ'den gecen hedefe devam. Oyunda test bekleniyor.
-- Saldiri: hep en guclu (1 canavar tek, 2+ alan, yaricapa gore UE), dalga yok, bekleme "exhausted"tan ogrenilir. Esya: oyun basinda canta ac-bak-kapat, kapali cantadan hotkey kullanim (UH/MR). Oyunda test bekleniyor.
-- Olum: baglanti kapaninca bot temizlenir; yeniden giris global scheduleEvent ile. Portal rota hafizasi (P.store.routes) + Dijkstra planlayici, tapinaktan portallarla donus. Gezgin: minimap sorgusu ~8x az, 127 adim siniri. Takip araligi 50 ms. Oyunda test bekleniyor.
+## Expected from the user (for version verification)
+1. `vBot/version.txt` and `_Loader.lua` from the vBot config folder.
+2. Client version: in the game print `info(g_app.getVersion() .. " " .. g_game.getClientVersion())` in the bot console and send the output.
+3. A working script example (e.g. the earlier Party Controller V4.4.10) -> under `examples/`.
+4. Eldervale spell list / rules (site text).
+- 5.0.0-ef7ab168 (PR #5): follower enters portals (far away + behind a wall). Waiting for in-game test.
+- 5.0.0-f4f51caa (PR #6): LINE trail is cut on teleport, portal instead of a long path, transition diagnostics in the panel.
+- 5.0.0-277e789b (PR #7): updater address with sha (CDN 5-minute stale manifest problem).
+- Verified in the game: with 277e789b portal following works (Tank -> Nihilstein); the updater updated instantly with the sha address.
+- 5.0.0-489a300f (PR #8): NPC sync (70_npc): the leader's NPC conversation is repeated by followers, replies on the leader's panel. Waiting for in-game test.
+- 5.0.0-7203ac0a (PR #9): Box/Orb pickup (75_pickup, Tank first, then the nearest follower), chained making-way in corridors. Waiting for in-game test.
+- 5.0.0-62f81643 (PR #11): Roam (80_roam): the leader explores the map itself (learns minimap colours), goes to areas with monsters using a heat map. Off by default. Waiting for in-game test.
+- 5.0.0-624fe2fc (PR #12): fix for overlapping screen icons (saved positions are reset when the icon set changes).
+- 5.0.0-dd17abd1 (PR #13): Roam unlimited exploration (minimap 255 = not seen, no limit tied to the start, back-tracking penalty); stepping onto Box/Orb. Waiting for in-game test.
+- 5.0.0-af71ecf5 (PR #14): Auto profile (55_book + 65_auto), NPC tab lines (console filter). Waiting for in-game test.
+- 5.0.0-f5565b4c (PR #15): Eldervale !spells format (percent mana), single/area distinction from monster damage. Knight + paladin lists in spec/fixtures.
+- PR #16: followers not casting spells: percent mana, custom spells without notifications counted as noeffect, loose "level" matching, exhausted spam; "waiting:" diagnostics in the panel. Waiting for in-game test.
+- Druid + sorcerer !spells lists in spec/fixtures (38 spells each); Wild Growth and party spells (*mas sio) removed from auto attack.
+- Fully automatic rotation (65_auto rewritten): pot/rune 8.6 ids, utamo vita (mage/druid always, pala 30%), haste for everyone, knight taunt, 1 monster single / 2+ area, buff (self/team), leader too; 60_spells and druid heal check the level from the list. Waiting for in-game test.
+- Roam: walks out of the PZ towards a monster, drops an unreachable target after 8 s, goes to a far frontier without waiting (goTo maxPath). Waiting for in-game test.
+- Lost follower long path (LocalPlayer:autoWalk), relog on death + return from the temple (25_revive), transition log 20. Waiting for in-game test.
+- From the game screen: vocation 0 -> config role; CaveBot.isOn error wrapped in pcall; PZ exit using learned PZ squares/colour; roam continues after teleport; fewer slow macros.
+- Roam: heat of a dead-monster area is cleared (no ping-pong), stuck target with doubling timeout, cancelled-attack loop, unnecessary frontier search. Waiting for in-game test.
+- Mana/heal rune: one look at an unknown item in the backpack, recognises it by name and uses it (56_identify). Roam: when chasing a monster into a PZ it crosses to the other side (no in-out loop), keeps going to a target across a PZ. Waiting for in-game test.
+- Attack: always the strongest (1 monster single, 2+ area, UE by radius), no waves, cooldown learned from "exhausted". Items: open-look-close backpack at login, hotkey use from a closed backpack (UH/MR). Waiting for in-game test.
+- Death: the bot is cleared when the connection closes; relog via global scheduleEvent. Portal route memory (P.store.routes) + Dijkstra planner, return from the temple via portals. Roam: ~8x fewer minimap queries, 127-step limit. Follow interval 50 ms. Waiting for in-game test.
+- Corridor/stairs escape (PR #26), bot intent for roam making way (PR #27), no nearby other-spawn portal for followers (PR #28).
+- Whole project translated to English (code, UI, docs, specs; `PARTY_SETUP.txt`). Old Turkish saved values are migrated (BOOK_VER 5, rune kinds).
+- User rule (attack/heal): strongest ready attack spell for the level is spammed (no single/area split; user will send example code for later optimization); UH below 99% hp, MR below 99% mana (lower percent first); heal spells only below 60%. Server-list spells are never turned off as "noeffect" (Eldervale: no cd packets, % mana, very high monster HP). Waiting for in-game test.
+- Roam town detection: after a teleport/login, NPC in view (or login in PZ) with no monster -> town, remembered in `P.store.townZones` (radius 30); roam waits there, resumes when a monster is in view. Waiting for in-game test.
+- Open: Farm Mode (monster death -> return; PK death -> whole party waits in the temple; design agreed, not implemented). "Problem on the way back" reported by the user: details not yet known.

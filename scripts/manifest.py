@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""bot/party/manifest.json uret/kontrol et (online guncelleme icin).
+"""Generate/check bot/party/manifest.json (for the online update).
 
-Kullanim: scripts/manifest.py          -> guncel degilse cikis 1 (check.sh)
-          scripts/manifest.py --write  -> yaz
-Hash: djb2 32 bit, bot/party/updater.lua U.hash ile ayni.
-Surum: core.lua P.version + "-" + tum dosya hash'lerinin ozeti (her degisiklikte degisir).
+Usage: scripts/manifest.py          -> exit 1 if not up to date (check.sh)
+       scripts/manifest.py --write  -> write
+Hash: djb2 32 bit, same as U.hash in bot/party/updater.lua.
+Version: core.lua P.version + "-" + digest of all file hashes (changes on every change).
 """
 import json
 import pathlib
@@ -47,7 +47,7 @@ def main() -> int:
         return 0
     have = OUT.read_text() if OUT.exists() else ""
     if have != want:
-        print("bot/party/manifest.json guncel degil -> scripts/check.sh --fix")
+        print("bot/party/manifest.json is not up to date -> scripts/check.sh --fix")
         return 1
     return 0
 

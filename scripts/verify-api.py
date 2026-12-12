@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""bot/ icinde kullanilan OTCv8 API'lerini sabit surumlu kaynakta bulur -> docs/API_NOTES.md tablosu.
-Once: scripts/fetch-refs.sh.  Kullanim: python3 scripts/verify-api.py [--write]"""
+"""Finds the OTCv8 APIs used in bot/ in the pinned-version sources -> docs/API_NOTES.md table.
+First: scripts/fetch-refs.sh.  Usage: python3 scripts/verify-api.py [--write]"""
 import pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -40,13 +40,13 @@ def main():
             obj, m = t.rsplit(".", 1)
             loc = find([rf"{re.escape(obj)}\.{m}\s*=\s*function", rf"^function {m}\(", rf"^function {re.escape(obj)}\.{m}\("], BOT + [REFS / "otclientv8/modules/corelib/http.lua", REFS / "otclientv8/modules/game_console/console.lua"] + sorted((REFS / "otclientv8/modules/game_cooldown").glob("*.lua")) + sorted((REFS / "vBot").rglob("*.lua")))
             rows.append((t, loc)); loc or missing.append(t)
-    table = "\n".join(f"| `{n}` | {('`' + l + '`') if l else '**BULUNAMADI**'} |" for n, l in rows)
+    table = "\n".join(f"| `{n}` | {('`' + l + '`') if l else '**NOT FOUND**'} |" for n, l in rows)
     if "--write" in sys.argv:
         p = ROOT / "docs/API_NOTES.md"
         s = p.read_text()
         start, end = s.index("<!-- API-TABLE -->"), s.index("<!-- /API-TABLE -->")
-        p.write_text(s[:start] + "<!-- API-TABLE -->\n| API | Kaynak (dosya:satir) |\n|---|---|\n" + table + "\n" + s[end:])
-    print(f"{len(rows)} API, {len(missing)} bulunamadi" + (": " + ", ".join(missing) if missing else ""))
+        p.write_text(s[:start] + "<!-- API-TABLE -->\n| API | Source (file:line) |\n|---|---|\n" + table + "\n" + s[end:])
+    print(f"{len(rows)} API, {len(missing)} not found" + (": " + ", ".join(missing) if missing else ""))
     sys.exit(1 if missing else 0)
 
 if __name__ == "__main__":

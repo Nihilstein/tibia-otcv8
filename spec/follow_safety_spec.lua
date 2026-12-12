@@ -1,9 +1,9 @@
--- Takipci istemeden portal/merdivene girmemeli (onceki surumdeki sorun)
+-- A follower must not enter a portal/stairs unintentionally (problem in an earlier version)
 local fake = require("spec.support.fake_otc")
 
-local FAR = 70 -- portal hedefleri x >= 80
+local FAR = 70 -- portal destinations x >= 80
 
-describe("takip guvenligi", function()
+describe("follow safety", function()
   local W, tank, sup
   before_each(function()
     W = fake.new({ config = fake.PARTY_CONFIG })
@@ -22,8 +22,8 @@ describe("takip guvenligi", function()
     return entered
   end
 
-  it("kisa yol portaldan geciyorsa portala girmez, etrafindan dolasir", function()
-    -- koridor y=50 (duvarlar y=49 ve y=51, x=45..49), ortasinda portal; uzun yol yukaridan
+  it("if the short path goes through a portal it does not enter it, it walks around", function()
+    -- corridor y=50 (walls at y=49 and y=51, x=45..49), portal in the middle; the long way goes around the top
     for x = 45, 49 do
       W.blocked[fake.pk({ x = x, y = 49, z = 7 })] = true
       W.blocked[fake.pk({ x = x, y = 51, z = 7 })] = true
@@ -37,9 +37,9 @@ describe("takip guvenligi", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("liderin etrafi portalla doluysa portal karesini durma yeri secmez", function()
+  it("if the leader is surrounded by portals it does not pick a portal tile as its spot", function()
     tank = W:client("Tank", { x = 50, y = 50, z = 7 })
-    tank.player.dir = 0 -- kuzeye bakiyor
+    tank.player.dir = 0 -- facing north
     for dx = -1, 1 do
       for dy = 0, 1 do
         if not (dx == 0 and dy == 0) then
@@ -54,16 +54,16 @@ describe("takip guvenligi", function()
     assert.are.same({}, W.failures)
   end)
 
-  -- lider bilerek portala girer: takipci de girmeli (oyunda: Tank girdi, Nihilstein girmedi)
+  -- the leader enters a portal on purpose: the follower must enter too (in game: Tank entered, Nihilstein did not)
   local function leaderInto(dir, steps)
     for _ = 1, steps do
       W:run(250)
       W:step(tank.player, dir)
     end
-    W:run(50) -- isinlanma
+    W:run(50) -- teleport
   end
 
-  it("lider portala girince takipci de girer (hedef uzak, ekran disi)", function()
+  it("when the leader enters a portal the follower enters too (destination far, off screen)", function()
     W.portals[fake.pk({ x = 54, y = 50, z = 7 })] = { x = 120, y = 120, z = 7 }
     tank = W:client("Tank", { x = 50, y = 50, z = 7 })
     sup = W:client("Support", { x = 48, y = 51, z = 7 })
@@ -72,13 +72,13 @@ describe("takip guvenligi", function()
     leaderInto(1, 4) -- 51,52,53 -> 54 = portal
     assert.equal(120, tank.player.pos.x)
     W:run(8000)
-    assert.is_true(fake.dist(sup.player.pos, tank.player.pos) <= 3, "takipci " .. fake.pk(sup.player.pos))
+    assert.is_true(fake.dist(sup.player.pos, tank.player.pos) <= 3, "follower " .. fake.pk(sup.player.pos))
     assert.are.same({}, W.failures)
   end)
 
-  it("portal ekranda gorunen ama duvarla ayrilmis yere goturuyorsa takipci portali kullanir", function()
+  it("if the portal leads to a visible place that is cut off by a wall the follower uses the portal", function()
     for y = 1, 199 do
-      W.blocked[fake.pk({ x = 56, y = y, z = 7 })] = true -- kapali duvar
+      W.blocked[fake.pk({ x = 56, y = y, z = 7 })] = true -- solid wall
     end
     W.portals[fake.pk({ x = 54, y = 50, z = 7 })] = { x = 58, y = 50, z = 7 }
     tank = W:client("Tank", { x = 52, y = 50, z = 7 })
@@ -90,7 +90,7 @@ describe("takip guvenligi", function()
     W:step(tank.player, 1) -- 59,50
     assert.equal(59, tank.player.pos.x)
     W:run(8000)
-    assert.is_true(sup.player.pos.x > 56, "takipci duvarin otesine gecmeli: " .. fake.pk(sup.player.pos))
+    assert.is_true(sup.player.pos.x > 56, "follower must get past the wall: " .. fake.pk(sup.player.pos))
     assert.are.same({}, W.failures)
   end)
 end)

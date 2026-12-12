@@ -1,6 +1,6 @@
--- Oyun basinda: sirt cantasini (ve icindeki cantalari) ac, esya id'lerini gor (55_book seenItems),
--- bilinmeyen rune/potion'a look at (56_identify), sonra acilanlari kapat. Gorulen esya sonra canta
--- kapaliyken de hotkey gibi kullanilir (g_game.useInventoryItemWith). Zaten acik olan cantaya dokunmaz.
+-- At game start: open the backpack (and the bags inside it), note the item ids (55_book seenItems),
+-- look at unknown runes/potions (56_identify), then close what was opened. Seen items are later used like
+-- a hotkey even with the bag closed (g_game.useInventoryItemWith). Bags that are already open are left alone.
 local P = Party
 local B = P.Book
 local cfg = P.cfg.profile
@@ -32,7 +32,7 @@ local function noteSeen()
       end
     end
   end
-  B.runeScanAt = nil -- defter taramasi hemen
+  B.runeScanAt = nil -- book scan right away
 end
 
 P.every("bags", 300, function(t)
@@ -68,7 +68,7 @@ P.every("bags", 300, function(t)
     if t - S.at < 1000 then
       return
     end
-    -- yeni acilan cantadaki alt cantalar (en fazla 6), her biri yeni pencerede
+    -- sub-bags in the newly opened bag (at most 6), each in a new window
     local n = 0
     for id, c in pairs(containers()) do
       if not S.before[id] then
@@ -104,6 +104,6 @@ P.every("bags", 300, function(t)
       end
     end
     S.phase = "done"
-    P.log("Canta tarandi: esyalar hafizada, canta kapaliyken de kullanilir", "bags", 0)
+    P.log("Bags scanned: items remembered, usable even with the bag closed", "bags", 0)
   end
 end)

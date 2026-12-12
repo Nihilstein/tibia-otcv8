@@ -1,10 +1,10 @@
--- Party Controller 5 - core: config, kimlik, event bus, tick zamanlayici, yardimcilar
+-- Party Controller 5 - core: config, identity, event bus, tick scheduler, helpers
 local P = Party
 P.version = "5.0.0"
 P.loaded = {}
 P.ready = false
 
--- Sandbox'ta olmayan istemci sabitleri
+-- Client constants missing from the sandbox
 P.K = { MouseLeft = 1, MouseRight = 2, ModNone = 0, ModCtrl = 1, ModAlt = 2, ModShift = 4 }
 -- 0=N 1=E 2=S 3=W 4=NE 5=SE 6=SW 7=NW
 P.DIRS = {
@@ -19,10 +19,10 @@ P.DIRS = {
 }
 
 --------------------------------------------------------------------------
--- Varsayilan config (party/config.json bunun uzerine yazilir; eksik anahtarlar buradan gelir)
+-- Default config (party/config.json is layered on top; missing keys come from here)
 --------------------------------------------------------------------------
 P.DEFAULT_CONFIG = {
-  -- isimler oyun icinden: Party sekmesi > Parti kurulumu > "Bu karakteri ekle" (her clientta bir kez)
+  -- names in game: Party tab > Party setup > "Add this character" (once per client)
   leader = "",
   members = {
     { name = "", role = "knight" },
@@ -30,13 +30,13 @@ P.DEFAULT_CONFIG = {
     { name = "", role = "paladin" },
     { name = "", role = "sorcerer" },
   },
-  targetCaller = "", -- bos = lider
-  -- liderde oyun ekraninda kontrol ikonlari (Ctrl+surukle ile tasinir); iconSize piksel (BotIcon varsayilani 50)
+  targetCaller = "", -- empty = leader
+  -- control icons on the leader's game screen (move with Ctrl+drag); iconSize in pixels (BotIcon default 50)
   ui = { icons = true, iconSize = 38, iconFont = "verdana-9px" },
-  -- Karakter ozel: chars.<karakter adi> = { herhangi bir ayar } -> sadece o karakter icin gecerli.
-  -- Ornek isim hicbir karaktere uymaz; kopyalayip adi degistir.
+  -- Per character: chars.<character name> = { any setting } -> applies to that character only.
+  -- The example name matches no character; copy it and change the name.
   chars = {
-    ["Ornek Karakter"] = {
+    ["Example Character"] = {
       follow = { spreadDistance = 5 },
       heal = { massHp = 70 },
       spells = { all = { { spell = "utani hur", every = 30000, notCombat = true } } },
@@ -51,7 +51,7 @@ P.DEFAULT_CONFIG = {
     npcSync = true,
     pickup = true,
     roam = false,
-    attack = true, -- oto profil: saldiri buyusu + rune (65_auto)
+    attack = true, -- auto profile: attack spell + rune (65_auto)
   },
   sync = {
     dirName = "sync",
@@ -68,13 +68,13 @@ P.DEFAULT_CONFIG = {
     autoJoin = true,
     sharedExp = true,
     interval = 1500,
-    autoRelog = true, -- olunce reviveMs sonra olum penceresini kapatip yeniden gir (takipci geri yurur)
+    autoRelog = true, -- on death: after reviveMs close the death window and log back in (follower walks back)
     reviveMs = 3000,
   },
   follow = {
     interval = 50,
     frontGuard = 2,
-    intentMs = 800, -- liderin yurume tusu yonu bu kadar sure 'on' sayilir
+    intentMs = 800, -- the leader's walk key direction counts as 'ahead' for this long
     spreadDistance = 4,
     maxPath = 60,
     repathMove = 2,
@@ -106,11 +106,11 @@ P.DEFAULT_CONFIG = {
     massRadius = 4,
     massHp = 75,
     massMin = 2,
-    priority = "", -- bos = lider
+    priority = "", -- empty = leader
     priorityCritical = 60,
     prioritySio = 80,
     otherSio = 70,
-    selfSkipBelow = 40, -- kendi canim bunun altindaysa (HealBot'a birak) baskasini iyilestirme
+    selfSkipBelow = 40, -- if my own hp is below this (leave it to HealBot), don't heal others
     burstLoss = 15,
     burstWindow = 900,
   },
@@ -203,15 +203,15 @@ P.DEFAULT_CONFIG = {
       },
     },
   },
-  -- NPC senkronu: lider NPC ile konusunca takipciler ayni cumleleri sirayla soyler (70_npc)
+  -- NPC sync: when the leader talks to an NPC, followers say the same lines in turn (70_npc)
   npc = { hearRange = 4, range = 3, gapMs = 900, replyWaitMs = 2500, staggerMs = 2500, staleSec = 30, reachMs = 12000 },
-  -- Box/Orb: ustune basinca alinir. Once lider (bossa ve ulasabiliyorsa), yoksa en yakin takipci (75_pickup)
+  -- Box/Orb: picked up by stepping on it. Leader first (if idle and reachable), else the nearest follower (75_pickup)
   pickup = { ids = { 32612, 35575 }, radius = 8, maxPath = 30, leader = true, leaderIdleMs = 1500 },
-  -- Gezgin (lider, 80_roam): haritayi kendi acar, sonra canavari bol bolgelere gider. Varsayilan kapali.
+  -- Roam (leader, 80_roam): explores the map by itself, then goes to monster-rich areas. Off by default.
   roam = {
-    radius = 30, -- once bu cevrede sinir ara, yoksa 2x, sonra maxRadius (baslangica bagli degil)
+    radius = 30, -- look for a frontier within this radius first, else 2x, then maxRadius (not tied to the start)
     maxRadius = 150,
-    backPenalty = 8, -- geldigi yone donmeme egilimi (kare)
+    backPenalty = 8, -- tendency not to turn back the way it came (tiles)
     step = 2,
     cell = 8,
     maxPath = 60,
@@ -221,46 +221,49 @@ P.DEFAULT_CONFIG = {
     minHp = 35,
     manualPauseMs = 5000,
     stuckMs = 6000,
-    pzChaseMs = 15000, -- PZ'nin obur yanindaki canavara gecme denemesi (sonra birak)
-    fightStuckMs = 8000, -- hedefin cani inmiyor ve yaklasamiyorsak birak (ulasilamayan canavar)
+    pzChaseMs = 15000, -- trying to reach a monster on the other side of a PZ (then give up)
+    fightStuckMs = 8000, -- give up if the target's hp doesn't drop and we can't get closer (unreachable monster)
     heatHalfLifeMs = 600000,
+    townRadius = 30, -- remembered town area (no roaming inside)
+    townCheckMs = 2000, -- after a teleport/login: look this long for monsters before deciding "town"
   },
-  -- Oto profil: her karakter kendi buyu/rune'larini ogrenir (55_book) ve kullanir (65_auto).
-  -- Kaynak: istemci buyu tablosu + "!spells" listesi + oyunda atilan buyuden gelen sunucu bilgisi
-  -- (bekleme ms, grup saldiri/iyilestirme/destek, tek hedef/alan, mana, hata mesajlari).
+  -- Auto profile: each character learns its own spells/runes (55_book) and uses them (65_auto).
+  -- Source: client spell table + "!spells" list + server info from spells cast in game
+  -- (cooldown ms, group attack/healing/support, single target/area, mana, error messages).
   profile = {
     enabled = true,
-    leader = true, -- lider de (knight) heal/potion/taunt/saldiri/buff yapar; false = sadece takipciler
-    builtin = true, -- meslege gore gomulu Eldervale buyu listesi (54_spelllist)
-    askSpells = "", -- "!spells" yazip cevabini okumak icin doldur (varsayilan: gerek yok)
+    leader = true, -- the leader (knight) also does heal/potion/taunt/attack/buff; false = followers only
+    builtin = true, -- built-in Eldervale spell list per vocation (54_spelllist)
+    askSpells = "", -- fill in to say "!spells" and read the reply (default: not needed)
     askDelayMs = 4000,
-    healLow = 50, -- bunun altinda en guclu kendi heal'i
-    healHigh = 80, -- bunun altinda en ucuz kendi heal'i
-    healRuneHp = 50, -- bunun altinda heal rune (UH/IH)
-    potHp = 50, -- bunun altinda can potu
-    manaPct = 60, -- mana % bunun altinda mana potu / mana rune
-    itemGap = 1000, -- iki esya (pot/rune) arasi ms
-    shield = { sorcerer = 101, druid = 101, paladin = 30 }, -- utamo vita: can % bunun altindaysa (101 = hep acik)
-    tauntRange = 2, -- knight: bu mesafede canavar varsa exeta
-    buffSelfMs = 10000, -- kendi buff'ini (utito/bless...) savasta en sik bu kadar
-    buffPartyMs = 120000, -- parti buff'i (... mas sio) yakinda uye varken bu kadar
-    waitBestMs = 2500, -- en guclu buyu bu surede hazir olacaksa zayifini atmaz, bekler
-    waves = false, -- dalga/isin (exevo * hur/lux) kullan
-    areaMin = 2, -- 1 canavar -> tek hedef, areaMin+ canavar -> alan
-    areaRange = 3, -- alan buyusu: etrafimdaki canavar mesafesi
-    runeArea = 2, -- alan rune: hedefin etrafi
-    singleRange = 4, -- tek hedef buyu menzili (sunucu "too far" derse kendisi kisaltir)
+    -- user rule: UH/MR constantly at 99%; heal spells only under heavy damage
+    healLow = 60, -- below this: strongest own heal
+    healHigh = 60, -- below this: cheapest own heal (same as healLow = strongest only)
+    healRuneHp = 99, -- below this: heal rune (UH/IH)
+    potHp = 50, -- below this: health potion
+    manaPct = 99, -- mana % below this: mana potion / mana rune
+    itemGap = 1000, -- ms between two items (potion/rune)
+    shield = { sorcerer = 101, druid = 101, paladin = 30 }, -- utamo vita: when hp % is below this (101 = always on)
+    tauntRange = 2, -- knight: exeta if a monster is within this distance
+    buffSelfMs = 10000, -- own buff (utito/bless...) at most this often in combat
+    buffPartyMs = 120000, -- party buff (... mas sio) this often while a member is nearby
+    waitBestMs = 2500, -- if the strongest spell is ready within this time, wait instead of casting a weaker one
+    waves = false, -- use waves/beams (exevo * hur/lux)
+    areaMin = 2, -- 1 monster -> single target, areaMin+ monsters -> area
+    areaRange = 3, -- area spell: distance of the monsters around me
+    runeArea = 2, -- area rune: around the target
+    singleRange = 4, -- single-target spell range (shortened automatically if the server says "too far")
     runeRange = 7,
-    gap = 250, -- iki buyu arasi en az ms
-    retryMin = 30, -- "ogrenilmemis" buyuyu kac dakika sonra yeniden dene
-    -- ek rune/potion: { [itemId] = "tek" | "alan" | "heal" | "potheal" | "potmana" } (varsayilanlar 55_book RUNES)
+    gap = 250, -- minimum ms between two spells
+    retryMin = 30, -- retry an "unlearned" spell after this many minutes
+    -- extra runes/potions: { [itemId] = "single" | "area" | "heal" | "potheal" | "potmana" } (defaults: 55_book RUNES)
     runes = {},
   },
   hotkeys = { mode = "F6", spread = "F7", stop = "F8", buffs = "F9", targetSync = "F10", chain = "F11" },
 }
 
 --------------------------------------------------------------------------
--- Yardimcilar
+-- Helpers
 --------------------------------------------------------------------------
 local function isList(t)
   return type(t) == "table" and t[1] ~= nil
@@ -277,7 +280,7 @@ function P.copy(v)
   return r
 end
 
--- dst (kullanici) uzerine src (varsayilan) eksiklerini doldurur; listeler bolunmez
+-- fills entries missing in dst (user) from src (defaults); lists are not merged
 local function fill(dst, src)
   for k, v in pairs(src) do
     if dst[k] == nil then
@@ -290,7 +293,7 @@ local function fill(dst, src)
 end
 
 function P.now()
-  return now -- context.now: executor.lua:149 ve her tikte :173 (g_clock sandbox'ta yok)
+  return now -- context.now: executor.lua:149 and on every tick :173 (g_clock is not in the sandbox)
 end
 function P.me()
   return g_game.getLocalPlayer()
@@ -298,7 +301,7 @@ end
 function P.online()
   return g_game.isOnline() and P.me() ~= nil
 end
--- Eldervale meslek adlari (sunucu vBot/extras.lua) -> temel rol
+-- Eldervale vocation names (server vBot/extras.lua) -> base role
 P.ROLE_ALIAS = {
   wizard = "sorcerer",
   illusionist = "sorcerer",
@@ -313,8 +316,8 @@ P.ROLE_ALIAS = {
 function P.key(name)
   return tostring(name or ""):lower()
 end
--- vBot CaveBot/TargetBot acik mi: sunucunun config'i farkli olabilir (Eldervale: config.lua:230
--- "attempt to index field 'switch'") -> hata yerine false
+-- is vBot CaveBot/TargetBot on: the server's config may differ (Eldervale: config.lua:230
+-- "attempt to index field 'switch'") -> false instead of an error
 function P.botOn(bot)
   if type(bot) ~= "table" or type(bot.isOn) ~= "function" then
     return false
@@ -376,9 +379,9 @@ function P.hpPercent(c)
   end
   return c:getHealthPercent() or 0
 end
--- Eldervale gibi yuksek statli OTX: mana 0-100 normalize (yuzde) gelebilir (sunucunun vBot/vlib.lua yamasi).
--- O durumda gercek mana bilinemez -> hic kontrol etme (sunucu "not enough mana" der, tekrar denenir).
--- Eskiden sadece >100 maliyet atlaniyordu: %40 manada 60'lik haste hic atilmiyordu.
+-- High-stat OTX like Eldervale: mana may arrive normalized to 0-100 (percent) (the server's vBot/vlib.lua patch).
+-- Then the real mana is unknown -> don't check at all (server says "not enough mana", it is retried).
+-- Previously only costs >100 were skipped: a 60-mana haste was never cast at 40% mana.
 function P.hasMana(cost)
   cost = cost or 0
   local me = P.me()
@@ -397,7 +400,7 @@ function P.manaPercent()
   return math.floor(me:getMana() * 100 / m)
 end
 
--- Log (tekrarlari kisar)
+-- Log (throttles repeats)
 local lastLog = {}
 local function throttled(key, every)
   local t = P.now()
@@ -418,7 +421,7 @@ function P.warn(msg, key, every)
   end
 end
 
--- Istemci cooldown kontrolu (custom sunucularda hata verebilir -> false)
+-- Client cooldown check (may error on custom servers -> false)
 function P.groupCooldown(group)
   if not group then
     return false
@@ -430,7 +433,7 @@ function P.groupCooldown(group)
 end
 
 --------------------------------------------------------------------------
--- Event bus: her handler ayri pcall icinde (bir hata digerlerini bozmaz)
+-- Event bus: each handler in its own pcall (one error doesn't break the others)
 --------------------------------------------------------------------------
 P.handlers = {}
 function P.on(ev, fn)
@@ -445,7 +448,7 @@ function P.emit(ev, ...)
   for i = 1, #list do
     local ok, err = pcall(list[i], ...)
     if not ok then
-      P.warn(ev .. " handler hatasi: " .. tostring(err), "ev:" .. ev .. i)
+      P.warn(ev .. " handler error: " .. tostring(err), "ev:" .. ev .. i)
     end
   end
 end
@@ -476,7 +479,7 @@ onTurn(function(c, dir)
 end)
 
 --------------------------------------------------------------------------
--- Tick zamanlayici: tek macro, her is ayri pcall + kendi araligi
+-- Tick scheduler: single macro, each job in its own pcall + own interval
 --------------------------------------------------------------------------
 P.ticks = {}
 function P.every(name, interval, fn)
@@ -484,7 +487,7 @@ function P.every(name, interval, fn)
 end
 
 --------------------------------------------------------------------------
--- Config yukle
+-- Load config
 --------------------------------------------------------------------------
 P.configPath = P.dir .. "/config.json"
 function P.loadConfig()
@@ -496,31 +499,31 @@ function P.loadConfig()
     if ok and type(res) == "table" then
       user = res
     else
-      P.warn("config.json JSON hatasi, varsayilanlar kullaniliyor: " .. tostring(res))
+      P.warn("config.json JSON error, using defaults: " .. tostring(res))
     end
   else
     g_resources.writeFileContents(P.configPath, json.encode(P.DEFAULT_CONFIG, 2))
-    P.log("party/config.json olusturuldu - isimleri duzenleyin (Party sekmesi > Config duzenle)")
+    P.log("party/config.json created - edit the names (Party tab > Edit config)")
   end
   P.cfg = fill(user, P.DEFAULT_CONFIG)
-  P.baseCfg = P.copy(P.cfg) -- karakter ozel ezmeden onceki ortak hal (editor bunu gosterir)
+  P.baseCfg = P.copy(P.cfg) -- shared state before per-character overrides (the editor shows this)
 end
 P.loadConfig()
 
 --------------------------------------------------------------------------
--- Kimlik / roller
+-- Identity / roles
 --------------------------------------------------------------------------
 local me = P.me()
 if not me then
-  P.warn("Oyunda degilsiniz, Party Controller beklemede")
+  P.warn("Not in game, Party Controller is waiting")
   return
 end
 
 P.myName = me:getName()
 P.myKey = P.key(P.myName)
 
--- Karakter ozel ayar: config.json > chars.<isim> herhangi bir ayari SADECE o karakter icin ezer
--- (tablolar birlesir, listeler -or. spells.paladin- tamamen degisir). Yerinde: modullerin referanslari gorur.
+-- Per-character settings: config.json > chars.<name> overrides any setting ONLY for that character
+-- (tables are merged, lists -e.g. spells.paladin- are replaced entirely). In place: modules' references see it.
 local function override(dst, src)
   for k, v in pairs(src) do
     if type(v) == "table" and type(dst[k]) == "table" and not isList(v) and not isList(dst[k]) then
@@ -533,9 +536,9 @@ end
 if type(P.cfg.chars) == "table" then
   for name, ov in pairs(P.cfg.chars) do
     if P.key(name) == P.myKey and type(ov) == "table" then
-      ov.members, ov.leader, ov.chars = nil, nil, nil -- parti yapisi ortak kalmali
+      ov.members, ov.leader, ov.chars = nil, nil, nil -- the party structure must stay shared
       override(P.cfg, ov)
-      P.log("Karakter ozel ayarlar uygulandi: " .. P.myName)
+      P.log("Per-character settings applied: " .. P.myName)
     end
   end
 end
@@ -569,22 +572,22 @@ P.callerKey = P.key((P.cfg.targetCaller ~= "" and P.cfg.targetCaller) or P.cfg.l
 
 if not P.isMember then
   P.warn(
-    "'" .. P.myName .. "' partide degil -> Party sekmesi > Parti kurulumu > 'Bu karakteri ekle'",
+    "'" .. P.myName .. "' is not in the party -> Party tab > Party setup > 'Add this character'",
     "notmember",
     60000
   )
 end
 
--- Kalici durum (karakter bazli; ayni profil dosyasini paylasan clientlar karismaz)
+-- Persistent state (per character; clients sharing the same profile file don't mix)
 storage.party5 = storage.party5 or {}
 storage.party5[P.myKey] = storage.party5[P.myKey] or {}
 P.store = storage.party5[P.myKey]
 
 --------------------------------------------------------------------------
--- Paylasilan durum ve lider kontrolleri
+-- Shared state and leader controls
 --------------------------------------------------------------------------
-P.state = { tr = {} } -- bu clientin yayinladigi durum (10_sync yazar)
-P.peers = {} -- diger uyelerin durumu: peers[key] = {s=state, at=ms, via=...}
+P.state = { tr = {} } -- state this client publishes (written by 10_sync)
+P.peers = {} -- other members' state: peers[key] = {s=state, at=ms, via=...}
 
 if P.isLeader then
   P.store.ctl = fill(P.store.ctl or {}, P.cfg.control)
@@ -596,7 +599,7 @@ function P.peerOnline(key)
   return p ~= nil and P.now() - p.at <= P.cfg.sync.peerTimeout
 end
 
--- Liderin kontrol bayraklari (takipcide lider cevrimdisiysa son bilinen / varsayilan)
+-- Leader's control flags (on a follower with the leader offline: last known / default)
 local lastCtl = P.copy(P.cfg.control)
 function P.ctl()
   if P.isLeader then
@@ -617,7 +620,7 @@ function P.setCtl(k, v)
   P.emit("ctl", k, v)
 end
 
--- Uye creature'u (ekranda gorunuyorsa)
+-- Member creature (if visible on screen)
 local nameLookupAt = {}
 function P.creatureOf(key)
   if key == P.myKey then
@@ -636,7 +639,7 @@ function P.creatureOf(key)
     end
     return nil
   end
-  -- id bilinmiyor (senkron yok): isimle ara (kisitli)
+  -- id unknown (no sync): look up by name (throttled)
   local t = P.now()
   if nameLookupAt[key] and t - nameLookupAt[key] < 500 then
     return nil
@@ -646,7 +649,7 @@ function P.creatureOf(key)
   return m and getPlayerByName(m.name) or nil
 end
 
--- Uye konumu: ekranda canli, degilse senkron
+-- Member position: live if on screen, else from sync
 function P.memberInfo(key)
   local c = P.creatureOf(key)
   if c then
@@ -671,7 +674,7 @@ function P.roleIn(list)
   return false
 end
 
--- Canavar sayimi (tick basina onbellek)
+-- Monster count (cached per tick)
 local monsterCache = { at = -1 }
 function P.countMonsters(range, center)
   local t = P.now()
@@ -698,7 +701,7 @@ function P.countMonsters(range, center)
   return n
 end
 
--- Ana surucu macro
+-- Main driver macro
 P.driver = macro(50, "Party Controller", function()
   if not P.online() then
     return
@@ -719,7 +722,7 @@ if storage._macros and storage._macros["Party Controller"] == nil then
   P.driver.setOn()
 end
 
--- config.json degisince (oyun ici editor ya da elle) tum clientlar kendini yeniden yukler
+-- when config.json changes (in-game editor or by hand) every client reloads itself
 local cfgText = g_resources.fileExists(P.configPath) and g_resources.readFileContents(P.configPath) or ""
 P.every("config.watch", 2000, function()
   if not g_resources.fileExists(P.configPath) then
@@ -731,10 +734,10 @@ P.every("config.watch", 2000, function()
   end
   local ok = pcall(json.decode, text)
   if not ok then
-    return P.warn("config.json bozuk, yeniden yuklenmedi (duzeltip kaydet)", "cfgbad", 10000)
+    return P.warn("config.json is broken, not reloaded (fix it and save)", "cfgbad", 10000)
   end
   cfgText = text
-  P.log("config.json degisti -> yeniden yukleniyor", "cfgreload", 0)
+  P.log("config.json changed -> reloading", "cfgreload", 0)
   reload()
 end)
 

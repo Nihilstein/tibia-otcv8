@@ -1,9 +1,9 @@
--- Box/Orb toplama (75_pickup): once lider (bossa + ulasabiliyorsa), yoksa en yakin takipci
+-- Box/Orb pickup (75_pickup): the leader first (if idle + can reach it), otherwise the nearest follower
 local fake = require("spec.support.fake_otc")
 
 local BOX, ORB = 32612, 35575
 
-describe("Box/Orb toplama", function()
+describe("Box/Orb pickup", function()
   local W, tank, sup, pala
   before_each(function()
     W = fake.new({ config = fake.PARTY_CONFIG })
@@ -30,7 +30,7 @@ describe("Box/Orb toplama", function()
     end
   end
 
-  it("lider bossa ve ulasabiliyorsa Box'i lider alir", function()
+  it("the leader picks up the Box if idle and able to reach it", function()
     setup()
     local box = { x = 54, y = 48, z = 7 }
     drop(box, BOX)
@@ -39,7 +39,7 @@ describe("Box/Orb toplama", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("Orb karesi pathable degilse de ustune basar (yanina gelip durmaz)", function()
+  it("steps onto the Orb tile even if it is not pathable (does not stop next to it)", function()
     W.itemNotPathable = true
     setup()
     local orb = { x = 54, y = 48, z = 7 }
@@ -48,54 +48,57 @@ describe("Box/Orb toplama", function()
     drop(box, BOX)
     W:run(8000)
     assert.equal("Tank", pickedBy(orb))
-    assert.is_truthy(pickedBy(box), "Box alinmadi")
+    assert.is_truthy(pickedBy(box), "Box not picked up")
     assert.are.same({}, W.failures)
   end)
 
-  it("lider elle yuruyorsa (tus) en yakin takipci alir", function()
+  it("if the leader walks manually (keys) the nearest follower picks it up", function()
     setup()
-    local orb = { x = 54, y = 55, z = 7 } -- Pala'ya en yakin
-    W:fire(tank, "onKeyDown", "Up") -- kullanici zaten tusla yuruyor
+    local orb = { x = 54, y = 55, z = 7 } -- closest to Pala
+    W:fire(tank, "onKeyDown", "Up") -- the user is already walking with keys
     W:run(100)
     drop(orb, ORB)
     W:run(5000, function()
       if W.now % 400 == 0 then
-        W:fire(tank, "onKeyDown", "Up") -- kullanici tusa basiyor (yurumese de)
+        W:fire(tank, "onKeyDown", "Up") -- the user presses a key (even if not walking)
       end
     end)
     local by = pickedBy(orb)
-    assert.is_truthy(by == "Pala" or by == "Support", "alan: " .. tostring(by))
+    assert.is_truthy(by == "Pala" or by == "Support", "picked by: " .. tostring(by))
     assert.are.same({}, W.failures)
   end)
 
-  it("lider ulasamiyorsa (duvarin arkasi) ulasabilen en yakin takipci alir, tek kisi gider", function()
-    -- lider x<=51 bolgesinde kapali: x=52 duvari y=40..60 boyunca, takipciler disarida
-    for y = 30, 70 do
-      W.blocked[fake.pk({ x = 47, y = y, z = 7 })] = true
-    end
-    for x = 1, 199 do
-      if x ~= 47 then
-        W.blocked[fake.pk({ x = x, y = 30, z = 7 })] = true
-        W.blocked[fake.pk({ x = x, y = 70, z = 7 })] = true
+  it(
+    "if the leader cannot reach it (behind a wall) the nearest follower that can picks it up, only one goes",
+    function()
+      -- the leader is enclosed in the x<=51 area: wall at x=52 along y=40..60, followers outside
+      for y = 30, 70 do
+        W.blocked[fake.pk({ x = 47, y = y, z = 7 })] = true
       end
-    end
-    setup({ x = 45, y = 50, z = 7 }) -- duvarin solunda, 30 adimda donemez
-    local box = { x = 52, y = 49, z = 7 }
-    drop(box, BOX)
-    local chasers = {}
-    W:run(6000, function()
-      for _, cl in ipairs({ sup, pala }) do
-        if cl.ctx.Party.Pickup.busy then
-          chasers[cl.name] = true
+      for x = 1, 199 do
+        if x ~= 47 then
+          W.blocked[fake.pk({ x = x, y = 30, z = 7 })] = true
+          W.blocked[fake.pk({ x = x, y = 70, z = 7 })] = true
         end
       end
-    end)
-    assert.equal("Pala", pickedBy(box))
-    assert.is_nil(chasers.Support)
-    assert.are.same({}, W.failures)
-  end)
+      setup({ x = 45, y = 50, z = 7 }) -- left of the wall, cannot get around within 30 steps
+      local box = { x = 52, y = 49, z = 7 }
+      drop(box, BOX)
+      local chasers = {}
+      W:run(6000, function()
+        for _, cl in ipairs({ sup, pala }) do
+          if cl.ctx.Party.Pickup.busy then
+            chasers[cl.name] = true
+          end
+        end
+      end)
+      assert.equal("Pala", pickedBy(box))
+      assert.is_nil(chasers.Support)
+      assert.are.same({}, W.failures)
+    end
+  )
 
-  it("iki esya: ikisi de alinir, takipci sonra takibe doner", function()
+  it("two items: both are picked up, the follower then returns to following", function()
     setup()
     drop({ x = 53, y = 49, z = 7 }, BOX)
     drop({ x = 47, y = 54, z = 7 }, ORB)
@@ -107,7 +110,7 @@ describe("Box/Orb toplama", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("kapaliysa ya da STOP modunda kimse gitmez", function()
+  it("nobody goes when it is off or in STOP mode", function()
     setup()
     tank.ctx.Party.setCtl("pickup", false)
     W:run(600)

@@ -1,11 +1,11 @@
--- Parti: otomatik davet / katilma / paylasimli exp
+-- Party: auto invite / join / shared exp
 local P = Party
 local cfg = P.cfg.party
 if not P.isMember then
   return
 end
 
--- Kalkan degerleri (gamelib/const.lua)
+-- Shield values (gamelib/const.lua)
 local SH_NONE, SH_INVITED_ME, SH_LEADER_NOEXP = 0, 1, 4
 local MEMBER_SHIELDS = { [3] = true, [5] = true, [7] = true, [9] = true }
 local lastShare = 0

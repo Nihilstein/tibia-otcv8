@@ -1,39 +1,39 @@
--- Gezgin (sadece lider): rota dosyasi olmadan kendi gezer. Baslangic noktasina bagli SINIR YOK.
---   1) Kesif: bulundugu yerin cevresinde (roam.radius, bulamazsa 2x, sonra roam.maxRadius) minimapte
---      acilmamis yerlere yurur; geldigi yone donmemeye calisir (ileri-geri gitmesin).
---   2) Av: gordugu canavarlari bolgelere (roam.cell kare) gore sayar (isi haritasi, zamanla soner);
---      en kalabalik + en uzun suredir gidilmeyen bolgeye gider. Harita acildiktan sonra da devam eder.
---   Canavar gorunce durur ve saldirir (takipciler hedef senkronuyla vurur).
---   Durur: tusa basinca (manualPauseMs), can dusukse (minHp), kat degisince, Box/Orb alinirken.
---   Merdiven/portal/delik: F.isUnsafe ile hedef secilmez, yol ustunde kesilir (30_follow goTo).
--- Bilgi kaynagi: g_map.getMinimapColor. DIKKAT: gorulmemis kare 0 DEGIL 255 (minimap.h:46 MinimapTile
--- varsayilan color(255)); renksiz zemin de 255 (tile.cpp:472). "Goruldu" bayragi Lua'ya acik degil ->
--- ekranda gordugumuz 255'li kareleri kendimiz hatirlariz (known).
--- g_map.isWalkable ekran disinda minimap bayragina bakar (map.cpp:1037), uzun yol: findPath minimap uzerinden.
+-- Roamer (leader only): roams on its own without a route file. NO LIMIT tied to the starting point.
+--   1) Explore: walks to unexplored minimap areas around the current spot (roam.radius, if none 2x, then
+--      roam.maxRadius); tries not to turn back the way it came (no back-and-forth).
+--   2) Hunt: counts seen monsters per area (roam.cell tiles) (heat map, decays over time);
+--      goes to the busiest + longest-unvisited area. Continues after the map is explored too.
+--   Stops and attacks when it sees a monster (followers hit via target sync).
+--   Pauses: on key press (manualPauseMs), on low HP (minHp), on floor change, while picking up Box/Orb.
+--   Stairs/portal/hole: never chosen as target via F.isUnsafe, cut from the path (30_follow goTo).
+-- Data source: g_map.getMinimapColor. NOTE: an unseen tile is 255, NOT 0 (minimap.h:46 MinimapTile
+-- default color(255)); colorless ground is also 255 (tile.cpp:472). The "seen" flag is not exposed to Lua ->
+-- we remember the 255 tiles we saw on screen ourselves (known).
+-- g_map.isWalkable off screen checks the minimap flag (map.cpp:1037); long paths: findPath over the minimap.
 local P = Party
 if not P.isLeader then
   return
 end
 local cfg = P.cfg.roam
 local F = P.Follow
-local R = { status = "kapali" }
+local R = { status = "off" }
 P.Roam = R
 
 local UNSEEN = 255
-local bad = {} -- ulasilamayan hedefler: anahtar -> bu zamana kadar secme
-local heat = {} -- bolge -> { h, at }
-local visited = {} -- bolge -> son bulundugum zaman
-local cells = {} -- gordugum bolgeler (av adaylari)
-local reach = {} -- canavar id -> { ok, at }
-local known, knownCount = {}, 0 -- ekranda gordugum renksiz (255) kareler: anahtar -> yurunur mu
+local bad = {} -- unreachable targets: key -> do not pick until this time
+local heat = {} -- area -> { h, at }
+local visited = {} -- area -> last time I was there
+local cells = {} -- areas I have seen (hunt candidates)
+local reach = {} -- monster id -> { ok, at }
+local known, knownCount = {}, 0 -- colorless (255) tiles seen on screen: key -> walkable
 
--- ekrandaki renksiz kareleri "goruldu" say (yoksa sonsuza kadar kesif hedefi olurlar)
+-- count colorless tiles on screen as "seen" (otherwise they stay explore targets forever)
 local function markTile(p)
   if g_map.getMinimapColor(p) == UNSEEN then
     local k = P.posKey(p)
     if known[k] == nil then
       knownCount = knownCount + 1
-      if knownCount > 60000 then -- tasmasin
+      if knownCount > 60000 then -- cap the size
         known, knownCount = {}, 1
       end
     end
@@ -41,7 +41,7 @@ local function markTile(p)
     known[k] = tile ~= nil and tile:isWalkable(true)
   end
 end
--- lp: son isaretledigim konum; 1-2 kare yurunduyse sadece ekrana yeni giren kenar seritleri
+-- lp: last marked position; if 1-2 tiles were walked, only the edge strips that entered the screen
 local function markScreen(my, lp)
   if lp and lp.z == my.z and P.dist(lp, my) <= 2 then
     if my.x ~= lp.x then
@@ -69,7 +69,7 @@ local function markScreen(my, lp)
         local k = P.posKey(p)
         if known[k] == nil then
           knownCount = knownCount + 1
-          if knownCount > 60000 then -- tasmasin
+          if knownCount > 60000 then -- cap the size
             known, knownCount = {}, 1
           end
         end
@@ -80,8 +80,8 @@ local function markScreen(my, lp)
   end
 end
 
--- Ekran disinda isWalkable sadece NotPathable bayragina bakar (map.cpp:1037): duvar da "yurunur"
--- gorunebilir. Ekrandaki karelerden hangi minimap renginin yurunur oldugunu ogren.
+-- Off screen isWalkable only checks the NotPathable flag (map.cpp:1037): a wall can look "walkable".
+-- Learn from on-screen tiles which minimap colors are walkable.
 local colorWalk, colorBlock = {}, {}
 local learnAt = -1e9
 local function learnColors(t, my)
@@ -107,7 +107,7 @@ local function learnColors(t, my)
 end
 R.colorWalk = colorWalk
 
--- col: karenin minimap rengi (cagiran zaten okuduysa; tek sorgu)
+-- col: the tile's minimap color (if the caller already read it; single query)
 local function openCol(p, col)
   local kn = nil
   if col == UNSEEN then
@@ -144,7 +144,7 @@ local function heatOf(k, t)
   return h.h * 0.5 ^ ((t - h.at) / cfg.heatHalfLifeMs)
 end
 
--- her saniye: gorunen canavarlar bolgelerine isi ekler
+-- every second: visible monsters add heat to their areas
 local heatAt = -1e9
 local function updateHeat(t, my)
   if t - heatAt < 1000 then
@@ -159,8 +159,8 @@ local function updateHeat(t, my)
       heat[k] = { h = math.min(50, heatOf(k, t) + 1), at = t }
     end
   end
-  -- ekranda gordugum ama canavarsiz bolge artik sicak degil (olmus/gitmis canavarlarin bolgesine
-  -- tekrar tekrar gidip gelmesin: iki eski sicak bolge arasinda ping-pong)
+  -- an area on screen with no monsters is no longer hot (do not keep going back to areas of dead/gone
+  -- monsters: ping-pong between two old hot areas)
   local cs = cfg.cell
   for k in pairs(heat) do
     if not live[k] then
@@ -184,7 +184,7 @@ local function reachable(t, my, c)
   return ok
 end
 
-local ignore = {} -- saldirisi ilerlemeyen canavar id -> bu zamana kadar secme
+local ignore = {} -- monster id whose attack makes no progress -> do not pick until this time
 local function nearestMonster(t, my)
   local list = {}
   for _, c in ipairs(g_map.getSpectators(my, false)) do
@@ -211,8 +211,8 @@ local function nearestMonster(t, my)
   return nil
 end
 
--- kesif siniri: acik kare; 4 yonden birinde (acik karelerden gecerek) en fazla `reach` karede
--- gorulmemis kare var. Seyrek tarama (adim > 1) ince siniri da kacirmasin diye isin ile bakilir.
+-- explore frontier: open tile with an unseen tile at most `reach` tiles away in one of 4 directions
+-- (through open tiles). Checked with a ray so a sparse scan (step > 1) does not miss thin frontiers.
 local function nearUnseen(p, reachN)
   for d = 0, 3 do
     local q = p
@@ -238,14 +238,59 @@ local function pathLimit(my, p)
   return math.min(cfg.maxRadius * 2, math.max(cfg.maxPath, P.dist(my, p) * 2 + 10))
 end
 
--- ulasilamayan hedef: cevresindeki 3x3 blok 5 dk secilmez (duvar arkasi sinir kumesi tek tek denenmesin)
+-- unreachable target: its 3x3 block is not picked for 5 min (do not try a frontier cluster behind a wall one by one)
 local badBlock = {}
-local stuckN = {} -- blok -> takilma sayisi
+local stuckN = {} -- block -> stuck count
 local function blockKey(p)
   return math.floor(p.x / 3) .. "," .. math.floor(p.y / 3) .. "," .. p.z
 end
+-- Town: the roamer only works in hunting grounds. A place with no monster in view that has an NPC in view, or a
+-- protection zone reached by login/death (temple), counts as town: roaming pauses there, the area is remembered
+-- (never picked as a target, never walked into) and roaming resumes as soon as a monster is in view.
+P.store.townZones = type(P.store.townZones) == "table" and P.store.townZones or {}
+local towns = P.store.townZones
+local function inTown(p)
+  local r = cfg.townRadius or 30
+  for _, z in ipairs(towns) do
+    if z.z == p.z and P.dist(z, p) <= r then
+      return true
+    end
+  end
+  return false
+end
+R.inTown = inTown
+local function addTown(p)
+  if inTown(p) then
+    return
+  end
+  table.insert(towns, { x = p.x, y = p.y, z = p.z })
+  while #towns > 20 do
+    table.remove(towns, 1)
+  end
+  P.log(string.format("Roam: town at %d,%d,%d remembered, no roaming there", p.x, p.y, p.z), "roam:town", 0)
+end
+function R.forgetTowns()
+  for i = #towns, 1, -1 do
+    towns[i] = nil
+  end
+end
+local function seeing(my)
+  local mob, npc = false, false
+  for _, c in ipairs(g_map.getSpectators(my, false)) do
+    local cp = c:getPosition()
+    if cp and cp.z == my.z then
+      if c:isMonster() then
+        mob = true
+      elseif c:isNpc() then
+        npc = true
+      end
+    end
+  end
+  return mob, npc
+end
+
 local function isBad(t, p)
-  return (bad[P.posKey(p)] or 0) >= t or (badBlock[blockKey(p)] or 0) >= t
+  return (bad[P.posKey(p)] or 0) >= t or (badBlock[blockKey(p)] or 0) >= t or inTown(p)
 end
 
 local function tryTargets(t, my, cands)
@@ -269,7 +314,7 @@ local function tryTargets(t, my, cands)
   return nil
 end
 
--- geldigi yone geri donus cezasi (ileri-geri gitmesin)
+-- penalty for turning back the way it came (no back-and-forth)
 local function backPenalty(my, p)
   local h = R.heading
   if not h then
@@ -279,10 +324,10 @@ local function backPenalty(my, p)
   return dot < 0 and cfg.backPenalty or 0
 end
 
--- Sinir kareleri kumesi (artimli): yurudukce ekrana yeni giren kenar seridi kontrol edilir. Hedef secimi
--- once bu kumeden (sadece Lua, mesafe sirasi) en yakin birkacini dogrular; bos ise tam halka taramasi
--- (baslangic / onceki oturumdan minimapte acik alan). Eskiden her secimde binlerce kare minimap'ten
--- yeniden sorgulaniyordu (tur basina binlerce cagri -> "Slow macro", takilarak yuruyus).
+-- Frontier tile set (incremental): while walking, the edge strip entering the screen is checked. Target
+-- selection first verifies the nearest few from this set (Lua only, by distance); if empty, a full ring scan
+-- (start / area already open on the minimap from an earlier session). Previously every pick re-queried
+-- thousands of minimap tiles (thousands of calls per tick -> "Slow macro", stuttering walk).
 local fset, fcount = {}, 0
 local lastSeenPos = nil
 local function fkey(p)
@@ -317,7 +362,7 @@ local function noteFrontier(_, my)
     end
     return
   end
-  -- yeni giren kenar seritleri (yuruyus yonunde)
+  -- newly entered edge strips (in walking direction)
   if my.x ~= lp.x then
     local x = my.x + (my.x > lp.x and 7 or -7)
     for dy = -6, 6 do
@@ -335,7 +380,7 @@ R.frontierSet = function()
   return fset, fcount
 end
 
--- kumeden aday: en yakin (puan sirasi) gecerli 8 sinir; gecersizleri kumeden sil
+-- candidates from the set: nearest (by score) 8 valid frontiers; remove invalid ones from the set
 local function setCandidates(t, my)
   local list = {}
   for k, p in pairs(fset) do
@@ -365,8 +410,8 @@ local function setCandidates(t, my)
   return cands
 end
 
--- once yakin cevre, bulamazsa genisler (baslangic noktasina bagli degil: nereye gittiyse orasi).
--- Tur basina tek halka taranir (buyuk halka agir: "Slow macro" olmasin); "aranıyor" icin true doner.
+-- nearby area first, widens if nothing found (not tied to the start point: wherever it went).
+-- One ring scanned per tick (large ring is heavy: avoid "Slow macro"); returns true for "searching".
 local ringNext = 1
 local function pickFrontier(t, my)
   local rings = {
@@ -374,7 +419,7 @@ local function pickFrontier(t, my)
     { r = math.min(cfg.maxRadius, cfg.radius * 2), st = cfg.step + 1 },
     { r = cfg.maxRadius, st = cfg.step + 3 },
   }
-  -- hizli yol: artimli sinir kumesi
+  -- fast path: incremental frontier set
   if ringNext == 1 then
     local sc = setCandidates(t, my)
     if #sc > 0 then
@@ -385,7 +430,7 @@ local function pickFrontier(t, my)
       end
     end
   end
-  -- son tam taramada hic sinir yoktu (harita acik): bir sure sadece yakin halka, beklemeden ava
+  -- last full scan found no frontier (map explored): only the near ring for a while, go hunt without waiting
   if ringNext > 1 and t < (R.noFrontierUntil or 0) then
     ringNext = 1
     return nil, false
@@ -415,7 +460,7 @@ local function pickFrontier(t, my)
   end
   ringNext = ringNext + 1
   if rings[ringNext] and rings[ringNext].r > ring.r and t >= (R.noFrontierUntil or 0) then
-    return nil, true -- sonraki turda daha genis halka
+    return nil, true -- wider ring next tick
   end
   if ringNext > #rings then
     R.noFrontierUntil = t + 60000
@@ -424,7 +469,7 @@ local function pickFrontier(t, my)
   return nil, false
 end
 
--- av: isi + gidilmeyen sure; bolgenin ortasina en yakin acik kare (gordugum butun bolgeler)
+-- hunt: heat + time unvisited; the open tile closest to the area center (all areas I have seen)
 local function pickHunt(t, my)
   local cands = {}
   local cs = cfg.cell
@@ -448,8 +493,8 @@ local function pickHunt(t, my)
         end
       end
       if best then
-        local idle = (t - (visited[k] or (R.startedAt or 0))) / 60000 -- dakika
-        -- en uzun suredir gidilmeyen bolge once (tur); canavar goruldugu bolge (isi) one gecer
+        local idle = (t - (visited[k] or (R.startedAt or 0))) / 60000 -- minutes
+        -- longest-unvisited area first (round trip); an area where monsters were seen (heat) goes ahead
         local score = heatOf(k, t) * 10 + math.min(idle, 60) - P.dist(best, my) * 0.02
         table.insert(cands, { p = best, s = -score })
       end
@@ -459,9 +504,9 @@ local function pickHunt(t, my)
 end
 
 local notePz, pzExit
--- PZ karelerini istemci bilmez (kare bayragi sadece harita dosyasindan; sunucu yollamaz).
--- Ogrenilir: bastigim karede isInPz() + o karenin minimap rengi (spawn platformu genelde ayri renk).
-local pzKnown = {} -- anahtar -> true (PZ) / false
+-- The client does not know PZ tiles (the tile flag only comes from the map file; the server does not send it).
+-- Learned: isInPz() on the tile I stand on + that tile's minimap color (spawn platform usually has its own color).
+local pzKnown = {} -- key -> true (PZ) / false
 local pzColor, okColor = {}, {}
 notePz = function(p, inPz)
   local k = P.posKey(p)
@@ -476,7 +521,7 @@ notePz = function(p, inPz)
 end
 R.pzKnown = pzKnown
 
--- en yakin bos, yurunur, PZ oldugu bilinmeyen kare; PZ rengindekiler (platform) cezali, canavar yani iyi
+-- nearest free, walkable tile not known to be PZ; PZ-colored ones (platform) penalized, next to a monster is good
 pzExit = function(t, my)
   local best, bestS
   local mons = {}
@@ -523,8 +568,8 @@ pzExit = function(t, my)
   return best
 end
 
--- saldirirken sunucu takibi PZ'ye soktu (canavar PZ'nin obur yaninda): geri cikinca yine takip edip
--- girer (dongu). Onun yerine PZ icinden canavarin PZ olmayan bir komsu karesine gec.
+-- while attacking, server chase led into PZ (monster on the other side of the PZ): stepping out it chases
+-- and enters again (loop). Instead cross the PZ to a non-PZ neighbour tile of the monster.
 local function pzSide(t, my, id)
   local c = g_map.getCreatureById(id)
   local cp = c and not c:isDead() and c:getPosition()
@@ -554,7 +599,7 @@ P.every("roam", 300, function(t)
     if R.z then
       R.z, R.target, R.heading = nil, nil, nil
     end
-    R.status = ctl.roam and "STOP modu" or "kapali"
+    R.status = ctl.roam and "STOP mode" or "off"
     return
   end
   local me = P.me()
@@ -566,7 +611,7 @@ P.every("roam", 300, function(t)
     R.z, R.startedAt, R.target = my.z, t, nil
   end
   updateHeat(t, my)
-  -- ekran isaretleme: yurudukce yeni kenar seridi, 3 sn'de bir tam ekran (yeni gorunen/degisen kareler)
+  -- screen marking: new edge strip while walking, full screen every 3 s (newly visible/changed tiles)
   local lm = R.lastMark
   if not lm or lm.x ~= my.x or lm.y ~= my.y or lm.z ~= my.z or t - (R.lastMarkAt or -1e9) > 3000 then
     local full = t - (R.lastMarkAt or -1e9) > 3000
@@ -581,15 +626,45 @@ P.every("roam", 300, function(t)
   visited[cellOf(my)] = t
 
   if my.z ~= R.z then
-    -- teleport / gecis sonrasi yeni katta devam (merdivene gezgin kendisi girmez: F.isUnsafe)
+    -- after a teleport / transition continue on the new floor (the roamer never enters stairs itself: F.isUnsafe)
     R.z, R.target, R.heading, R.fight = my.z, nil, nil, nil
   end
+
+  -- town check: after a jump (teleport, death, login) look around for townCheckMs
+  local lp = R.lastPos
+  if not lp then
+    R.arriveAt, R.login = t, true -- first tick (login / roam just switched on)
+  elseif lp.z ~= my.z or P.dist(lp, my) > 3 then
+    R.arriveAt, R.login = t, false
+  end
+  R.lastPos = P.copyPos(my)
+  local mobInView, npc = seeing(my)
+  if mobInView then
+    R.arriveAt, R.town = nil, nil
+  elseif R.arriveAt and t - R.arriveAt >= (cfg.townCheckMs or 2000) then
+    if npc or (R.login and isInPz()) then
+      R.town = true
+      addTown(my)
+    end
+    R.arriveAt = nil
+  end
+  if not mobInView and inTown(my) then
+    R.town = true
+  end
+  if R.town then
+    R.status, R.target = "town: waiting (roams again when a monster is in view)", nil
+    return
+  end
+  if R.arriveAt then
+    R.status = "looking around"
+    return
+  end
   if P.hpPercent(me) < cfg.minHp then
-    R.status = "can dusuk, bekliyor"
+    R.status = "low HP, waiting"
     return
   end
   if F.lastKeyAt and t - F.lastKeyAt < cfg.manualPauseMs then
-    R.status, R.target = "elle yuruyorsun, bekliyor", nil
+    R.status, R.target = "you are walking manually, waiting", nil
     return
   end
   if P.Pickup and P.Pickup.target then
@@ -597,11 +672,11 @@ P.every("roam", 300, function(t)
     return
   end
   if P.botOn(CaveBot) then
-    R.status = "CaveBot acik: Gezgin icin kapat"
+    R.status = "CaveBot on: turn it off for Roam"
     return
   end
 
-  -- koruma alani (teleport varisi gibi): saldiri reddedilir -> PZ olmayan bos kareye cik
+  -- protection zone (e.g. teleport arrival): attacks are rejected -> step out to a free non-PZ tile
   local inPz = isInPz()
   notePz(my, inPz)
   if inPz and R.lastAtk and t - R.lastAtk.at < 2000 and not R.pzChase then
@@ -609,13 +684,13 @@ P.every("roam", 300, function(t)
   end
   local pc = R.pzChase
   if pc and t - pc.at > cfg.pzChaseMs then
-    ignore[pc.id] = t + 30000 -- karsiya gecilemedi: bir sure baska canavar
+    ignore[pc.id] = t + 30000 -- could not get across: another monster for a while
     R.pzChase, pc = nil, nil
   end
   if inPz and pc then
     local side = pzSide(t, my, pc.id)
     if side then
-      R.status = string.format("PZ: canavarin obur yanina geciyor -> %d,%d", side.x, side.y)
+      R.status = string.format("PZ: crossing to the monster's other side -> %d,%d", side.x, side.y)
       R.target = nil
       F.goTo(t, side, { precision = 0 })
       return
@@ -623,34 +698,34 @@ P.every("roam", 300, function(t)
     ignore[pc.id] = t + 30000
     R.pzChase = nil
   end
-  -- yururken PZ'den geciyorsam (hedef PZ disinda) geri donme: hedefe devam (yoksa gir-cik dongusu)
+  -- if I am just passing through a PZ (target outside PZ) do not turn back: keep going (else an in-out loop)
   local passing = R.target and pzKnown[P.posKey(R.target)] ~= true
   if inPz and not passing then
     local out = pzExit(t, my)
     if out then
-      R.status = string.format("koruma alani: disari cikiyor -> %d,%d", out.x, out.y)
+      R.status = string.format("protection zone: stepping out -> %d,%d", out.x, out.y)
       R.target = nil
       F.goTo(t, out, { precision = 0 })
       return
     end
   end
 
-  -- savas: hedef varsa ya da yakinda ulasilabilir canavar varsa yurume
+  -- fight: do not walk if there is a target or a reachable monster nearby
   local att = g_game.getAttackingCreature()
   if att and not att:isDead() and not att:isRemoved() then
     R.lastAtk = { id = att:getId(), at = t }
     local cp0 = att:getPosition()
     if R.pzChase and R.pzChase.id == att:getId() and not inPz and cp0 and P.dist(my, cp0) <= 1 then
-      R.pzChase = nil -- karsi taraftan, yanindan vuruyor
+      R.pzChase = nil -- on the far side, hitting it from adjacent
     end
-    -- ilerleme yok (can inmiyor, yaklasamiyoruz, yaninda degiliz) -> ulasilamiyor: birak, gezmeye devam
+    -- no progress (HP not dropping, not getting closer, not adjacent) -> unreachable: drop it, keep roaming
     local f = R.fight
     local ap, ahp = att:getPosition(), att:getHealthPercent()
     local d = ap and P.dist(my, ap) or 99
     if not f or f.id ~= att:getId() then
       f = { id = att:getId(), at = t, hp = ahp, d = d }
       R.fight = f
-    elseif ahp < f.hp or d < f.d or d <= 1 then -- yanindaysa vuruyordur
+    elseif ahp < f.hp or d < f.d or d <= 1 then -- if adjacent it is hitting
       f.at, f.hp, f.d = t, math.min(f.hp, ahp), math.min(f.d, d)
     end
     if t - f.at > cfg.fightStuckMs then
@@ -658,16 +733,16 @@ P.every("roam", 300, function(t)
       R.fight = nil
       pcall(g_game.cancelAttack)
     else
-      R.status = "savas"
+      R.status = "fighting"
       return
     end
   end
   local mob = not isInPz() and nearestMonster(t, my)
   if mob then
-    R.status = "savas"
+    R.status = "fighting"
     if cfg.attack and t - attackAt > 500 then
       attackAt = t
-      -- sunucu saldiriyi hep iptal ediyorsa (gorus yok, ulasilamaz) yerinde sonsuza kadar bekleme
+      -- if the server keeps cancelling the attack (no line of sight, unreachable) do not wait in place forever
       local id = mob:getId()
       local tries = R.tries
       if not tries or tries.id ~= id or t - tries.at > 10000 then
@@ -681,7 +756,7 @@ P.every("roam", 300, function(t)
         return
       end
       if cfg.chase and g_game.getChaseMode() ~= 1 then
-        g_game.setChaseMode(1) -- yakin dovus: hedefe yuru
+        g_game.setChaseMode(1) -- melee: walk to the target
       end
       g_game.attack(mob)
       R.lastAtk = { id = id, at = t }
@@ -689,19 +764,19 @@ P.every("roam", 300, function(t)
     return
   end
 
-  -- hedef: vardiysa / takildiysa yenisini sec
+  -- target: pick a new one when arrived / stuck
   if R.target then
     local d = P.dist(my, R.target)
     if d <= 1 then
       R.target = nil
-    elseif R.kind == "kesif" and t - R.pickedAt > 1000 and not isFrontier(R.target, cfg.step + 2) then
-      R.target = nil -- sinir yolda acildi: beklemeden sonrakine
+    elseif R.kind == "explore" and t - R.pickedAt > 1000 and not isFrontier(R.target, cfg.step + 2) then
+      R.target = nil -- frontier got explored on the way: next one without waiting
     elseif d < (R.bestD or 1e9) then
       R.bestD, R.progressAt = d, t
     elseif t - R.progressAt > cfg.stuckMs then
-      -- ulasilamadi: blogu sec(me), her takilmada sure katlanir (1, 2, 4 ... 30 dk) -> geri donup ayni yerde takilmasin
+      -- unreachable: skip the block, duration doubles per stuck (1, 2, 4 ... 30 min) -> do not come back and get stuck again
       local bk = blockKey(R.target)
-      -- teshis (oyunda takilma bildirimi icin): nerede, nereye, yanimda kim var
+      -- diagnostics (for in-game stuck reports): where, where to, who is next to me
       local near = {}
       for _, c in ipairs(g_map.getSpectators(my, false)) do
         local cp = c:getPosition()
@@ -711,7 +786,7 @@ P.every("roam", 300, function(t)
       end
       P.log(
         string.format(
-          "Gezgin takildi: %s %d,%d -> %d,%d (%d sn ilerleme yok), yanimda: %s, takip: %s",
+          "Roam stuck: %s %d,%d -> %d,%d (no progress for %d s), next to me: %s, follow: %s",
           tostring(R.kind),
           my.x,
           my.y,
@@ -719,7 +794,7 @@ P.every("roam", 300, function(t)
           R.target.y,
           math.floor((t - R.progressAt) / 1000),
           #near > 0 and table.concat(near, ",") or "-",
-          tostring(P.Follow and P.Follow.move and P.Follow.move.dest and "yuruyor" or "-")
+          tostring(P.Follow and P.Follow.move and P.Follow.move.dest and "walking" or "-")
         ),
         "roam:stuck",
         5000
@@ -732,25 +807,25 @@ P.every("roam", 300, function(t)
   end
   if not R.target then
     local p, searching = pickFrontier(t, my)
-    R.kind = "kesif"
+    R.kind = "explore"
     if searching then
-      R.status = "kesif: daha genis alanda sinir araniyor"
+      R.status = "explore: searching for frontier in a wider area"
       return
     end
     if not p then
       p = pickHunt(t, my)
-      R.kind = "av"
+      R.kind = "hunt"
     end
     if not p then
-      R.status = "gidecek yer yok"
+      R.status = "nowhere to go"
       return
     end
     R.target, R.bestD, R.progressAt, R.pickedAt = p, P.dist(my, p), t, t
     R.heading = { x = p.x - my.x, y = p.y - my.y }
   end
   R.status = string.format(
-    "%s -> %d,%d (sinir %d)",
-    R.kind == "kesif" and "kesif" or "av",
+    "%s -> %d,%d (frontier %d)",
+    R.kind == "explore" and "explore" or "hunt",
     R.target.x,
     R.target.y,
     R.frontier or 0

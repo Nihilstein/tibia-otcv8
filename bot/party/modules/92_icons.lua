@@ -1,6 +1,6 @@
--- Oyun ekraninda lider kontrol ikonlari (addIcon: game_bot/functions/icon.lua).
--- Varsayilan yer: harita alaninin alt kenari, ortada. Ctrl + surukle ile tasinir (yer kaydedilir).
--- Kapatmak: config > ui.icons = false
+-- Leader control icons on the game screen (addIcon: game_bot/functions/icon.lua).
+-- Default position: bottom edge of the map area, centered. Move with Ctrl + drag (position is saved).
+-- To disable: config > ui.icons = false
 local P = Party
 if not P.isLeader or not P.Ctl or not (P.cfg.ui and P.cfg.ui.icons) then
   return
@@ -12,7 +12,7 @@ local defs = {
   {
     id = "mode",
     text = function(c)
-      return "MOD\n" .. c.mode:upper()
+      return "MODE\n" .. c.mode:upper()
     end,
     color = function(_)
       return WHITE
@@ -61,13 +61,13 @@ local defs = {
   },
 }
 for _, f in ipairs({
-  { "targetSync", "HEDEF", HK.targetSync },
+  { "targetSync", "TARGET", HK.targetSync },
   { "buffs", "BUFF", HK.buffs },
   { "exeta", "EXETA" },
   { "heal", "HEAL" },
   { "npcSync", "NPC" },
   { "pickup", "LOOT" },
-  { "roam", "GEZ" },
+  { "roam", "ROAM" },
 }) do
   table.insert(defs, {
     id = f[1],
@@ -101,9 +101,9 @@ end
 local n = #defs
 local size = math.max(24, math.min(50, tonumber(P.cfg.ui.iconSize) or 38))
 
--- icon.lua ilk yeri storage._icons[id]'de saklar, sonraki varsayilanlari yok sayar: ikon seti ya da
--- boyutu degisince (yeni surumde ikon eklendi) kayitli yerleri sil -> yeni dizilim. Ayni sette
--- kullanicinin Ctrl+surukle ile tasidigi yerler korunur.
+-- icon.lua stores the first position in storage._icons[id] and ignores later defaults: when the icon set or
+-- size changes (icons added in a new version) delete the saved positions -> new layout. With the same set,
+-- positions the user moved with Ctrl+drag are kept.
 local ids = {}
 for _, d in ipairs(defs) do
   table.insert(ids, d.id)
@@ -117,17 +117,17 @@ if storage.partyIconLayout ~= layout then
   end
   storage.partyIconLayout = layout
 end
-local step = 0.06 * size / 50 -- ikonlar arasi (harita genisligi orani)
+local step = 0.06 * size / 50 -- spacing between icons (fraction of map width)
 for i, d in ipairs(defs) do
-  -- alt kenar boyunca ortalanmis sira (0..1 harita panelinin orani)
+  -- row centered along the bottom edge (0..1 fraction of the map panel)
   local x = 0.5 + (i - (n + 1) / 2) * step
   local w = addIcon("party_" .. d.id, { text = d.id, switchable = false, x = x, y = 0.97 }, function()
     d.click()
     refresh()
   end)
   if w then
-    w:setBackgroundColor("#000000aa") -- harita ustunde okunur olsun
-    -- kucult: boyut degisince icon.lua:150 onGeometryChange yerini yeniden hesaplar
+    w:setBackgroundColor("#000000aa") -- readable over the map
+    -- shrink: on size change icon.lua:150 onGeometryChange recomputes the position
     w:setWidth(size)
     w:setHeight(size)
     if P.cfg.ui.iconFont and P.cfg.ui.iconFont ~= "" then

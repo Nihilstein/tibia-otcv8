@@ -1,4 +1,4 @@
--- Eldervale'e ozel: mana 0-100 normalize (sunucunun vlib.lua yamasi), 16 meslek adi
+-- Eldervale specific: mana normalized to 0-100 (the server's vlib.lua patch), 16 vocation names
 local fake = require("spec.support.fake_otc")
 
 local function saidText(cl, text)
@@ -11,11 +11,11 @@ local function saidText(cl, text)
 end
 
 describe("Eldervale", function()
-  it("mana 0-100 normalize ise druid yine sio ve mass heal atar", function()
+  it("with mana normalized to 0-100 the druid still casts sio and mass heal", function()
     local W = fake.new({ config = fake.PARTY_CONFIG })
     local tank = W:client("Tank", { x = 50, y = 50, z = 7 })
     local druid = W:client("Support", { x = 50, y = 51, z = 7 })
-    druid.player.mana, druid.player.maxMana = 100, 100 -- sunucu yuzde gonderiyor
+    druid.player.mana, druid.player.maxMana = 100, 100 -- the server sends a percentage
     W:bootAll()
     W:run(2000)
     tank.player.hp = 50
@@ -26,7 +26,7 @@ describe("Eldervale", function()
     W:cleanup()
   end)
 
-  it("gercek mana yetmiyorsa (max > 100) sio denemez", function()
+  it("does not try sio if the real mana is not enough (max > 100)", function()
     local W = fake.new({ config = fake.PARTY_CONFIG })
     local tank = W:client("Tank", { x = 50, y = 50, z = 7 })
     local druid = W:client("Support", { x = 50, y = 51, z = 7 })
@@ -40,7 +40,7 @@ describe("Eldervale", function()
     W:cleanup()
   end)
 
-  it("Eldervale meslek adlari rol olarak kabul edilir", function()
+  it("Eldervale vocation names are accepted as roles", function()
     local cfg = {
       leader = "Tank",
       members = {

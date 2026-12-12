@@ -1,227 +1,233 @@
-# Dogrulanmis cozumler (belirti / sebep / cozum / test)
-Yeni hata gelince once burada ara. Her kayit kisa olsun.
+# Verified fixes (symptom / cause / fix / test)
+When a new bug arrives, search here first. Keep each entry short.
 
-### Bot sabitleri nil (MouseLeftButton, KeyboardCtrlModifier, AlignLeft)
-- Belirti: karsilastirma hep false / `attempt to perform arithmetic on a nil value`.
-- Sebep: bot sandbox `context`'inde `_G`'ye metatable yok (`executor.lua`).
-- Cozum: sayisal degerleri yerelde tanimla (`Party.K`, `setTextAlign(5)`).
-- Test: luacheck/LuaLS `undefined global` yakalar (`scripts/check.sh`).
+### Bot constants are nil (MouseLeftButton, KeyboardCtrlModifier, AlignLeft)
+- Symptom: comparison always false / `attempt to perform arithmetic on a nil value`.
+- Cause: the bot sandbox `context` has no metatable to `_G` (`executor.lua`).
+- Fix: define the numeric values locally (`Party.K`, `setTextAlign(5)`).
+- Test: luacheck/LuaLS catch `undefined global` (`scripts/check.sh`).
 
-### Ayni kat degisimi olayi iki kez -> cift gecis kaydi
-- Belirti: takipci ayni merdiven gecisini iki kez dener.
-- Sebep: `onPlayerPositionChange` ayni (old,new) ile tekrar gelebilir.
-- Cozum: son kayit ayni from/to ve <1500 ms ise atla (`bot/party/modules/30_follow.lua`).
-- Test: `spec/core_edge_spec.lua` "ayni kat degisimi olayi iki kez".
+### Same floor-change event twice -> duplicate transition record
+- Symptom: the follower tries the same stairs transition twice.
+- Cause: `onPlayerPositionChange` can arrive again with the same (old,new).
+- Fix: skip if the last record has the same from/to and is <1500 ms old (`bot/party/modules/30_follow.lua`).
+- Test: `spec/core_edge_spec.lua` "same floor-change event twice".
 
-### luarocks.org bulut aginda kapali
-- Belirti: `luarocks install busted` 403.
-- Cozum: busted'i Ubuntu paketinden sabit surumle kur (`lua-busted=2.2.0-1`, `scripts/versions.env`).
-- Test: `scripts/setup-cloud.sh` temiz ortamda.
+### luarocks.org is blocked on the cloud network
+- Symptom: `luarocks install busted` 403.
+- Fix: install busted from the Ubuntu package with a pinned version (`lua-busted=2.2.0-1`, `scripts/versions.env`).
+- Test: `scripts/setup-cloud.sh` in a clean environment.
 
-### Yanlis API adi (g_game.atack) kontrolden geciyordu
-- Belirti: `scripts/check.sh` yesil ama oyunda `attempt to call field 'atack' (a nil value)`.
-- Sebep: tip ureticisi `g_game` sinifini sandbox degeri olarak `---@type any` ile eziyordu; luacheck `g_game`'i serbest global sayiyordu.
-- Cozum: `scripts/gen-types.py` siniflari ezmez + `.luacheckrc` icine `g_*` alan listeleri (read_globals) uretir.
-- Test: gecici `g_game.atack` ornegi -> luacheck W143 + LuaLS undefined-field; duzeltince CHECK OK.
+### A wrong API name (g_game.atack) passed the checks
+- Symptom: `scripts/check.sh` green but in the game `attempt to call field 'atack' (a nil value)`.
+- Cause: the type generator overwrote the `g_game` class with `---@type any` as a sandbox value; luacheck treated `g_game` as a free global.
+- Fix: `scripts/gen-types.py` does not overwrite classes + generates `g_*` field lists (read_globals) in `.luacheckrc`.
+- Test: temporary `g_game.atack` example -> luacheck W143 + LuaLS undefined-field; after fixing, CHECK OK.
 
-### Sandbox'ta error() kodu durdurmaz
-- Belirti: `error("...")` sonrasi kod calismaya devam eder; "bozuk dosya" testi beklenen hatayi vermez.
-- Sebep: `context.error` mesaj yazicidir (`.refs/otclientv8/modules/game_bot/executor.lua:145`), Lua `error` degil.
-- Cozum: akisi `return` ile kes; testte bozuk dosyayi gercek calisma hatasiyla (`local x=nil; x.y=1`) taklit et.
-- Test: `spec/update_spec.lua` "core bozuk olsa bile updater duzeltmeyi indirip yeniden yukler".
+### error() does not stop code in the sandbox
+- Symptom: code keeps running after `error("...")`; the "corrupt file" test does not produce the expected error.
+- Cause: `context.error` is a message printer (`.refs/otclientv8/modules/game_bot/executor.lua:145`), not Lua's `error`.
+- Fix: stop the flow with `return`; in tests simulate the corrupt file with a real runtime error (`local x=nil; x.y=1`).
+- Test: `spec/update_spec.lua` "even if core is broken the updater downloads the fix and reloads".
 
-### Takipci istemeden portala/merdivene giriyor
-- Belirti: takip sirasinda karakter portala ya da merdivene kendiliginden girer (V4.4.10'da da vardi).
-- Sebep: `findPath(..., {ignoreNonPathable=true})` portal/forcefield karelerinden yol cizer (minimapte renkleri yok, sadece "pathable degil"); durma yeri secimi de bunu kontrol etmiyordu. Merdiven: OTCv8 `map.cpp` findEveryPath renk 210-213 + pathable degil -> kod sadece 210'a bakiyordu.
-- Cozum: `ignoreNonPathable` kullanma; `F.isUnsafe` = ogrenilmis gecis + minimap 210-213 + `tile:isPathable()==false`; tek adim ve durma yeri de buna bakar (`bot/party/modules/30_follow.lua`).
-- Test: `spec/follow_safety_spec.lua` (once kirmizi: iki senaryoda da portala girdi).
+### Follower enters a portal/stairs unintentionally
+- Symptom: while following, the character walks into a portal or stairs by itself (also happened in V4.4.10).
+- Cause: `findPath(..., {ignoreNonPathable=true})` draws paths through portal/forcefield squares (they have no minimap colour, only "not pathable"); the stop-position choice did not check this either. Stairs: OTCv8 `map.cpp` findEveryPath colour 210-213 + not pathable -> the code only checked 210.
+- Fix: do not use `ignoreNonPathable`; `F.isUnsafe` = learned transition + minimap 210-213 + `tile:isPathable()==false`; single steps and the stop position check it too (`bot/party/modules/30_follow.lua`).
+- Test: `spec/follow_safety_spec.lua` (red first: it entered the portal in both scenarios).
 
-### Lider capraz geriye yuruyunce takipcilere takiliyor
-- Belirti: lider (kuzeye bakarken) Numpad3 ile guneydogu yurumek ister, arkadaki takipciler yol vermez; ~1,5 sn takilir.
-- Sebep: capraz tusla karakter donmez (onTurn yok); takipciler "on"u liderin baktigi yonden hesapliyordu.
-- Cozum: lider `onKeyDown/onKeyPress` ile yurume tusunun yonunu `state.intent` olarak yayinlar (WASD sadece chat kapaliyken); takipciler 800 ms boyunca bu yonu "on" sayar, durma yeri/yana cekilme buna gore (`bot/party/modules/30_follow.lua`).
-- Test: `spec/formation_spec.lua` "capraz geriye" (tus bilgisi olmadan lider engel 150 -> kirmizi; simdi <=30).
+### Leader walking diagonally backwards gets stuck on followers
+- Symptom: the leader (facing north) wants to walk south-east with Numpad3, the followers behind do not make way; stuck ~1.5 s.
+- Cause: a diagonal key does not turn the character (no onTurn); followers computed "front" from the direction the leader was facing.
+- Fix: the leader broadcasts the walk key's direction as `state.intent` via `onKeyDown/onKeyPress` (WASD only while chat is off); followers treat this direction as "front" for 800 ms, stop position/stepping aside follow it (`bot/party/modules/30_follow.lua`).
+- Test: `spec/formation_spec.lua` "diagonal backwards" (without key info the leader is blocked 150 -> red; now <=30).
 
-### g_clock / next / unpack / select bot icinde nil
-- Belirti: oyunda `[string "party/core.lua"]:210: attempt to index global 'g_clock' (a nil value)`; kontroller yesildi.
-- Sebep: sandbox sadece `executor.lua:80-128`'de `context`'e konan degerleri verir (g_* olarak yalniz g_resources/g_game/g_map/g_ui/g_sounds/g_window/g_mouse/g_keyboard/g_things/g_settings + kismi g_platform; Lua'dan next/unpack/select/rawget YOK). Tip/luacheck listesi ve sahte istemci tum C++ globallerinden uretilmisti.
-- Cozum: zaman icin `now` (executor.lua:149/173); `next` yerine `pairs`+break. `scripts/gen-types.py` artik sadece sandbox'a verilenleri uretir ve `bot/` icin `stds.otcv8_sandbox` yazar; sahte istemci `g_clock/next/unpack/select` vermez.
-- Test: tum busted testleri `g_clock`'suz sahte istemcide (once 42 kirmizi); gecici `next/select/g_clock` ornegi luacheck W113.
+### g_clock / next / unpack / select are nil inside the bot
+- Symptom: in the game `[string "party/core.lua"]:210: attempt to index global 'g_clock' (a nil value)`; the checks were green.
+- Cause: the sandbox only provides the values put into `context` in `executor.lua:80-128` (as g_* only g_resources/g_game/g_map/g_ui/g_sounds/g_window/g_mouse/g_keyboard/g_things/g_settings + partial g_platform; from Lua NO next/unpack/select/rawget). The type/luacheck list and the fake client were generated from all C++ globals.
+- Fix: use `now` for time (executor.lua:149/173); `pairs`+break instead of `next`. `scripts/gen-types.py` now generates only what the sandbox provides and writes `stds.otcv8_sandbox` for `bot/`; the fake client does not provide `g_clock/next/unpack/select`.
+- Test: all busted tests run on the fake client without `g_clock` (42 red before); temporary `next/select/g_clock` example -> luacheck W113.
 
-### Eldervale: mana 0-100 normalize -> druid hic heal atmiyor
-- Belirti: sio/mass heal hic atilmaz (sessiz); `getMaxMana()` 100 doner.
-- Sebep: sunucu yuksek statli, manayi yuzde gonderebilir (sunucunun `vBot/vlib.lua` yamasi); `mana < sioMana(140)` hep dogru.
-- Cozum: `P.hasMana(cost)`: max<=100 ve maliyet>100 ise kontrol etme (sunucu "not enough mana" derse tekrar dener). `50_heal.lua`, `60_spells.lua`.
-- Test: `spec/eldervale_spec.lua` (once kirmizi).
+### Eldervale: mana normalized to 0-100 -> druid never heals
+- Symptom: sio/mass heal is never cast (silently); `getMaxMana()` returns 100.
+- Cause: the server is high-stat and may send mana as a percentage (the server's `vBot/vlib.lua` patch); `mana < sioMana(140)` is always true.
+- Fix: `P.hasMana(cost)`: if max<=100 and cost>100, do not check (if the server says "not enough mana" it tries again). `50_heal.lua`, `60_spells.lua`.
+- Test: `spec/eldervale_spec.lua` (red first).
 
-### Yer tutucu isim gercek karakteri sildi
-- Belirti: (yakalandi, oyunda olmadan) kullanicinin karakteri gercekten "Tank"; baska client "Bu karakteri ekle" deyince Tank listeden silinir, lider degisir.
-- Sebep: kurulum ekrani eski ornek isimleri (Tank/Support/Mage) bos sayiyordu.
-- Cozum: yer tutucu isim mantigi yok; bos = "" (`bot/party/modules/95_setup.lua`). Varsayilan config'te isimler bos.
-- Test: `spec/setup_spec.lua` "gercek karakter adi 'Tank'" (once kirmizi).
+### A placeholder name deleted a real character
+- Symptom: (caught before it happened in the game) the user's character really is called "Tank"; when another client presses "Add this character", Tank is removed from the list and the leader changes.
+- Cause: the setup screen treated the old example names (Tank/Support/Mage) as empty.
+- Fix: no placeholder-name logic; empty = "" (`bot/party/modules/95_setup.lua`). Names are empty in the default config.
+- Test: `spec/setup_spec.lua` "real character name 'Tank'" (red first).
 
-## Takipci liderin girdigi portala girmiyor
-- Belirti: lider portala girer, takipci portalin yaninda durur (oyun: Tank girdi, Nihilstein girmedi).
-- Sebep: gercek portalda once portal karesine adim (A->P), sonra isinlanma (P->D). selfMove `from=P` (portal) ve `enter=P+yon` kaydediyordu; portal karesi pathable olmadigi icin `goTo(from)` yolu portalin onunde kesiyordu. Ayrica hedef ayni katta/gorunur ise (duvar arkasi) gecis hic denenmiyordu.
-- Cozum: 30_follow.lua tek kare adimda `lastStep.portal = not tile:isPathable()`; isinlanmada `from=onceki kare, enter=P`. runTransition `goTo(from, {allowUnsafeLast=true})`. Ayni kat + yol yok (findPath ignoreCreatures) -> liderin gecisi kullanilir.
-- Test: spec/follow_safety_spec.lua (uzak portal, duvar arkasi portal). Sahte istemci portali artik 2 adimda modelliyor (fake_otc.lua W:step + teleportAt).
+## Follower does not enter the portal the leader entered
+- Symptom: the leader enters a portal, the follower stops next to the portal (game: Tank entered, Nihilstein did not).
+- Cause: with a real portal there is first a step onto the portal square (A->P), then the teleport (P->D). selfMove recorded `from=P` (portal) and `enter=P+dir`; since the portal square is not pathable, `goTo(from)` cut the path in front of the portal. Also, if the target was on the same floor/visible (behind a wall) the transition was never tried.
+- Fix: in 30_follow.lua on a single-square step `lastStep.portal = not tile:isPathable()`; on teleport `from=previous square, enter=P`. runTransition `goTo(from, {allowUnsafeLast=true})`. Same floor + no path (findPath ignoreCreatures) -> the leader's transition is used.
+- Test: spec/follow_safety_spec.lua (far portal, portal behind a wall). The fake client now models the portal in 2 steps (fake_otc.lua W:step + teleportAt).
 
-## Portal hedefi ekrandaysa takipci eski izde kalir (LINE/AUTO)
-- Belirti: lider portala girer, hedef yakin/ekranda; takipciler portalin bu tarafinda durur ("AUTO-LINE").
-- Sebep: lineSlot liderin izini (trail) kopuk yeri kontrol etmeden kullaniyordu: isinlanma oncesi kareler (portalin oteki yani) hedef seciliyordu. Ayrica "yol var" diye gecis hic denenmiyordu (yol 60 kare olsa bile).
-- Cozum: lineSlot izde kopuk (kat farki ya da >2 kare) gorunce durur. Ayni katta yuruyus yolu portaldan (dist(from)+1+dist(to,lider)) 4'ten fazla uzunsa liderin gecisi kullanilir.
-- Test: spec/portal_matrix_spec.lua (acik, yakin/nehir). Tam matris: PORTAL_FULL=1 busted spec/portal_matrix_spec.lua (~70 sn, 40 senaryo).
-- Teshis: panelde "Son gecisim: portal ..." (lider) ve takipci durumu "gecise gidiyor (portal x,y)" / "lider uzak, gecis yok (kayit N)".
+## Portal destination on screen: follower stays on the old trail (LINE/AUTO)
+- Symptom: the leader enters a portal, the destination is close/on screen; followers stop on this side of the portal ("AUTO-LINE").
+- Cause: lineSlot used the leader's trail without checking for a break: squares before the teleport (the other side of the portal) were chosen as the target. Also, because "a path exists" the transition was never tried (even if the path was 60 squares).
+- Fix: lineSlot stops when it sees a break in the trail (floor difference or >2 squares). On the same floor, if the walking path is more than 4 longer than going through the portal (dist(from)+1+dist(to,leader)) the leader's transition is used.
+- Test: spec/portal_matrix_spec.lua (open, near/river). Full matrix: PORTAL_FULL=1 busted spec/portal_matrix_spec.lua (~70 s, 40 scenarios).
+- Diagnostics: on the panel "My last transition: portal ..." (leader) and follower status "going to transition (portal x,y)" / "leader far, no transition (record N)".
 
-## Guncelle'ye basiliyor, "guncel" diyor ama surum eski
-- Belirti: panelde eski surum + "Guncelleme: guncel" (yeni surum main'de yayinda iken).
-- Sebep: raw.githubusercontent.com dal adresi CDN'de max-age=300 ile tutuluyor ve `?t=` sorgusunu YOK SAYIYOR (farkli sorgu, ayni source-age). Client 5 dk'ya kadar eski manifest aliyor.
-- Cozum: updater once `api.github.com/repos/<o>/<r>/git/ref/heads/<dal>` ile sha'yi alir (60 sn onbellek), manifest + dosyalari `raw.../<sha>/...` adresinden indirir. API ulasilamazsa dal adresine duser.
-- Test: spec/update_spec.lua "GitHub onbellegi (CDN) eski manifest verse de...", "GitHub API kapaliysa...".
+## "Update" is pressed, it says "up to date" but the version is old
+- Symptom: old version on the panel + "Update: up to date" (while the new version is already released on main).
+- Cause: the raw.githubusercontent.com branch address is cached on the CDN with max-age=300 and IGNORES the `?t=` query (different query, same source-age). The client gets a manifest up to 5 min old.
+- Fix: the updater first gets the sha via `api.github.com/repos/<o>/<r>/git/ref/heads/<branch>` (60 s cache), downloads the manifest + files from `raw.../<sha>/...`. If the API is unreachable it falls back to the branch address.
+- Test: spec/update_spec.lua "even if the GitHub cache (CDN) serves an old manifest...", "if the GitHub API is down...".
 
-## Lider tek kisilik koridorda takipcilere dogru yuruyunce kilitlenir
-- Belirti: lider geri donup koridorda takipcilere yurur, adim atamaz (test: 3000 engel).
-- Sebep: on konideki takipci yana kacamaz; arkasindaki (koni disi) uye hic kipirdamaz. Ayrica LINE hedefi liderin arkasinda (ulasilamaz) kalinca kacis kosulu (hedef konide) saglanmiyordu.
-- Cozum (eski V4.4.10 yield karsiligi): konideki takipci 300 ms ilerleyemiyorsa hedefe bakmadan cekilir; yan yoksa liderden uzaga (one) kacar. Seritteki (ileri <= frontGuard+3, yan <= 1) uye, arkasindaki uyenin yana kacacak yeri yoksa one kacar (zincir). Acik alanda yan tercih edilir (formasyon bozulmasin).
-- Test: spec/stuck_spec.lua (koridor ters sira, koridorda geri donus, kapi araligi, tussuz).
+## Leader locks up walking towards followers in a one-square corridor
+- Symptom: the leader turns back in a corridor and walks towards the followers, cannot step (test: 3000 blocked).
+- Cause: the follower in the front cone cannot step aside; the member behind it (outside the cone) never moves. Also, when the LINE target stayed behind the leader (unreachable), the escape condition (target in cone) was not met.
+- Fix (equivalent of the old V4.4.10 yield): a follower in the cone that cannot make progress for 300 ms steps away without looking at the target; if there is no side, it escapes away from the leader (forward). A member in the lane (forward <= frontGuard+3, side <= 1) escapes forward if the member behind it has no room to step aside (chain). In open areas the side is preferred (so the formation is kept).
+- Test: spec/stuck_spec.lua (corridor reverse order, turning back in a corridor, door gap, no keys).
 
-## Yeni ikon eklenince ekran ikonlari ust uste biniyor
-- Belirti: guncelleme sonrasi alttaki ikonlar (HEDEF/BUFF/EXETA/NPC/LOOT/GEZ) birbirine giriyor, biri gorunmuyor.
-- Sebep: vBot `addIcon` (functions/icon.lua) ilk yeri `storage._icons[id]`'ye yazar ve sonraki x/y varsayilanlarini yok sayar. Eski ikonlar eski dizilimde kalir, yeniler yeni dizilime gore konur.
-- Cozum: 92_icons ikon seti + boyuttan bir imza (`storage.partyIconLayout`) tutar; imza degisince `storage._icons.party_*` silinir, yeni dizilim uygulanir. Ayni sette Ctrl+surukle ile tasinan yer korunur.
-- Test: spec/icons_spec.lua "yeni ikon eklenince eski kayitli yerler sifirlanir...".
+## Screen icons overlap when a new icon is added
+- Symptom: after an update the bottom icons (TARGET/BUFF/EXETA/NPC/LOOT/ROAM) overlap, one is not visible.
+- Cause: vBot `addIcon` (functions/icon.lua) writes the first position to `storage._icons[id]` and ignores later x/y defaults. Old icons stay in the old layout, new ones are placed according to the new layout.
+- Fix: 92_icons keeps a signature of the icon set + size (`storage.partyIconLayout`); when the signature changes `storage._icons.party_*` is deleted and the new layout is applied. Within the same set, a position moved with Ctrl+drag is kept.
+- Test: spec/icons_spec.lua "when a new icon is added old saved positions are reset...".
 
-## Gezgin haritayi acmiyor, kisa mesafede ileri-geri gidiyor
-- Belirti: GEZ acik, minimapte kapali yer var ama lider hep ayni kucuk alanda gidip geliyor.
-- Sebep: `g_map.getMinimapColor` gorulmemis kare icin 0 DEGIL 255 dondurur (minimap.h:46 `MinimapTile() color(255)`; renksiz zemin de 255, tile.cpp:472). "Goruldu" bayragi Lua'ya acik degil. Kod 0'i "gorulmedi" sandigi icin kesif siniri hic bulunmadi; sadece baslangic cevresindeki (radius 50) bolgeler arasinda "av" yapti.
-- Cozum: 255 = bilinmiyor; ekranda gorulen 255'li kareler `known` tablosunda tutulur. Sinir arama baslangica degil bulunulan yere gore (30 -> 60 -> maxRadius 150), seyrek taramada isinla bakilir; geldigi yone donus cezasi (backPenalty). Fake minimap da artik 255 dondurur, `W.nocolor` renksiz zemin.
-- Test: spec/roam_spec.lua "baslangica bagli sinir yok..." (eski kod: en uzak x 59).
+## Roam does not explore the map, goes back and forth over a short distance
+- Symptom: ROAM on, there are unexplored places on the minimap but the leader keeps going back and forth in the same small area.
+- Cause: `g_map.getMinimapColor` returns 255, NOT 0, for an unseen square (minimap.h:46 `MinimapTile() color(255)`; colourless ground is also 255, tile.cpp:472). The "seen" flag is not exposed to Lua. Because the code assumed 0 = "not seen", the exploration frontier was never found; it only "hunted" between areas around the start (radius 50).
+- Fix: 255 = unknown; squares with 255 seen on screen are kept in the `known` table. Frontier search is relative to the current position, not the start (30 -> 60 -> maxRadius 150), sparse scans use rays; penalty for going back the way it came (backPenalty). The fake minimap now returns 255 too, `W.nocolor` = colourless ground.
+- Test: spec/roam_spec.lua "no limit tied to the start..." (old code: farthest x 59).
 
-## Box/Orb'un yanina gelip duruyor, ustune basmiyor
-- Belirti: karakter Orb'un yanindaki karede bekliyor.
-- Sebep (muhtemel, oyunda dogrulanacak): esya karesi "pathable" degil; `F.isUnsafe` bunu portal sanip goTo yolunun son adimini kesiyor (`cutUnsafe`). findEveryPath hedef karenin pathable olmamasina izin verir (map.cpp:1349), yani yol bulunur ama son adim kesilir.
-- Cozum: pickup goTo `allowUnsafeLast = true`; merdiven/ogrenilmis portal karesindeki esyalar `F.isUnsafe(p, true)` ile atlanir.
-- Test: spec/pickup_spec.lua "Orb karesi pathable degilse de ustune basar" (`W.itemNotPathable`).
+## Comes next to the Box/Orb and stops, does not step on it
+- Symptom: the character waits on the square next to the Orb.
+- Cause (probable, to verify in the game): the item square is not "pathable"; `F.isUnsafe` takes it for a portal and cuts the last step of the goTo path (`cutUnsafe`). findEveryPath allows the target square to be non-pathable (map.cpp:1349), so a path is found but the last step is cut.
+- Fix: pickup goTo `allowUnsafeLast = true`; items on stairs/learned portal squares are skipped with `F.isUnsafe(p, true)`.
+- Test: spec/pickup_spec.lua "steps on the Orb even if its square is not pathable" (`W.itemNotPathable`).
 
-## NPC senkronu: takipci "hi" ve ilk satirdan sonrasini tekrar etmiyor
-- Belirti: lider NPC ile konusuyor; takipci hi (ve varsayilan kanalda yazilan satir) diyor, NPC sekmesinden yazilanlari demiyor.
-- Sebep: NPC sekmesine yazilan mesaj (MessageModes.NpcTo) sunucudan GERI GELMEZ (TFS playerSpeakToNpc sadece NPC'ye iletir); console.lua sendMessage istemcide kendisi yazar. onTalk bunu hic gormez. Fake de yansitiyordu, test gormedi.
-- Cozum: lider `modules.game_console.addFilter` ile yazilan her mesaji gonderilmeden gorur; aktif sekme `npcChat` ise kaydeder (filtre false doner, mesaj normal gider). Yeniden yuklemede eski filtre `gc._partyNpcFilter` ile kaldirilir. Fake: mode 11 yansimaz, `cl.type(text, npcTab)` konsol simulasyonu.
-- Test: spec/npc_spec.lua "NPC sekmesine yazilanlar...".
+## NPC sync: follower does not repeat anything after "hi" and the first line
+- Symptom: the leader talks to an NPC; the follower says hi (and the line typed in the default channel), but not what was typed in the NPC tab.
+- Cause: a message typed in the NPC tab (MessageModes.NpcTo) does NOT COME BACK from the server (TFS playerSpeakToNpc only forwards it to the NPC); console.lua sendMessage prints it on the client itself. onTalk never sees it. The fake echoed it too, so the test did not see it.
+- Fix: the leader sees every typed message before it is sent with `modules.game_console.addFilter`; if the active tab is `npcChat` it records it (the filter returns false, the message goes out normally). On reload the old filter is removed via `gc._partyNpcFilter`. Fake: mode 11 is not echoed, `cl.type(text, npcTab)` simulates the console.
+- Test: spec/npc_spec.lua "what is typed in the NPC tab...".
 
-## Buyu sonrasi sunucu bilgisi kaciyordu (bekleme/hata ogrenilmedi)
-- Belirti: buyu atiliyor ama defterde bekleme/grup/hata yok; seviyesi yetmeyen buyu surekli deneniyor.
-- Sebep: once `say()`, sonra kayit (`noteCast`). Sunucu cevabi hemen gelirse kayit yokken islenir. Ayrica yeni buyu 700 ms pencereyi bitmeden ezince onceki degerlendirilmiyordu.
-- Cozum: kayit `say()`'den ONCE; yeni kayit acilirken oncekini `finish`.
-- Test: spec/profile_spec.lua (seviye, etkisiz kelime, custom buyu ogrenme).
+## Server info after a spell was missed (cooldown/error not learned)
+- Symptom: spells are cast but the book has no cooldown/group/error; a spell whose level is too high is tried over and over.
+- Cause: first `say()`, then the record (`noteCast`). If the server reply arrives immediately it is processed while there is no record. Also, when a new spell overwrote the 700 ms window before it ended, the previous one was not evaluated.
+- Fix: record BEFORE `say()`; when a new record is opened, `finish` the previous one.
+- Test: spec/profile_spec.lua (level, noeffect word, learning custom spells).
 
-## Eldervale !spells bicimi ve tek/alan ayrimi
-- Bicim (dogrulandi, kullanici ciktisi): "Spells for Level N" basligi + "kelime - Ad : mana" satirlari; mana "95%" gibi yuzde olabilir (manaPct). Ornekler: spec/fixtures/eldervale_spells_{knight,paladin}.txt.
-- Custom buyu adlari kelime kalibina uymaz ("exori fury" alan, "exori gran mas hur" alan). Yakin dovus vurusunda (exori ico) mermi yok: "mermi yok = alan" YANLIS.
-- Cozum: buyuden sonraki 500 ms'de cani dusen canavar sayisi (onCreatureHealthPercentChange): 2+ -> alan oyu, sadece hedef (yaninda baska canavar varken) -> tek oyu, mermi -> 2 tek oyu; 2 oy fark olunca kesinlesir (diger uyelerin vuruslari karisabilir).
-- Test: spec/profile_spec.lua "Eldervale !spells...", "yakin dovus...".
+## Eldervale !spells format and single/area distinction
+- Format (verified, user output): "Spells for Level N" header + "words - Name : mana" lines; mana may be a percentage like "95%" (manaPct). Examples: spec/fixtures/eldervale_spells_{knight,paladin}.txt.
+- Custom spell names do not fit the word pattern ("exori fury" area, "exori gran mas hur" area). Melee hits (exori ico) have no missile: "no missile = area" is WRONG.
+- Fix: the number of monsters whose health drops in the 500 ms after the spell (onCreatureHealthPercentChange): 2+ -> area vote, only the target (while another monster is next to it) -> single vote, missile -> 2 single votes; it becomes final once there is a 2-vote difference (other members' hits may interfere).
+- Test: spec/profile_spec.lua "Eldervale !spells...", "melee...".
 
-## Takipciler buyu atmiyor (haste dahil) - oto profil
-- Belirti: oyunda takipciler utani hur ve saldiri buyusu atmiyor.
-- Muhtemel sebepler (oyunda log yok, gercekci testle gosterildi):
-  1) Mana 0-100 yuzde geliyor (yuksek statli OTX): `P.hasMana(60)` %40 manada false -> hic atmiyor. Cozum: maxMana <= 100 ise mana kontrolu yok (sunucu "not enough mana" derse needMana ogrenilir).
-  2) Custom buyu bekleme bildirimi yollamiyor -> 2 denemede "etkisiz" -> bir daha atilmiyor. Cozum: !spells listesindekiler hic etkisiz olmaz; basari kaniti mermi/canavar hasari/mana dususu da sayilir.
-  3) Gevsek hata eslesmesi: "advanced to Level 501" buyuyu "seviye" diye kapatiyordu. Cozum: tam cumle parcalari.
-  4) "exhausted" yagmuru: bildirimsiz buyu grup beklemesi bilinmiyordu. Cozum: dogrulanmis buyude standart grup beklemesi (2000/1000/2000), exhausted -> grup 1 sn bekler.
-- Defter surumu (bookVer 2): eski yanlis kapatmalar bir kez temizlenir. Panelde "bekliyor: ..." teshisi.
-- Test: spec/profile_spec.lua "oyundaki kosullar...".
+## Followers do not cast spells (including haste) - auto profile
+- Symptom: in the game the followers do not cast utani hur or attack spells.
+- Probable causes (no in-game log, shown with realistic tests):
+  1) Mana arrives as 0-100 percent (high-stat OTX): `P.hasMana(60)` is false at 40% mana -> never casts. Fix: no mana check if maxMana <= 100 (if the server says "not enough mana", needMana is learned).
+  2) Custom spells send no cooldown notification -> "noeffect" after 2 attempts -> never cast again. Fix: spells in the !spells list never become noeffect; missile/monster damage/mana drop also count as proof of success.
+  3) Loose error matching: "advanced to Level 501" disabled the spell as "level". Fix: full sentence fragments.
+  4) "exhausted" spam: the group cooldown of spells without notifications was unknown. Fix: standard group cooldown for verified spells (2000/1000/2000), exhausted -> the group waits 1 s.
+- Book version (bookVer 2): old wrong disables are cleared once. "waiting: ..." diagnostics on the panel.
+- Test: spec/profile_spec.lua "in-game conditions...".
 
-## Destek buyusu saldiri sanilir (Wild Growth, parti buyuleri) - oto profil
-- Belirti (druid/sorcerer listesi): `exevo grav vita` "exevo" ile basladigi icin alan saldirisi (grup 1), `utori mas sio` " mas " ve "utori" yuzunden alan saldirisi sanildi -> 3+ canavarda yolu kapatan cali / 600 manalik parti buyusu atilirdi.
-- Cozum: `B.notAttack(w)` (icinde "sio", ^exevo grav/pan/con) -> tahminde grup/tur verilmez; 65_auto grup 1 olsa bile (eski defter, sunucu bildirimi) saldiri listesine almaz.
-- Test: spec/profile_spec.lua "Eldervale !spells (druid + sorcerer)...", "sunucu grup 1 dese bile...".
+## Support spell mistaken for an attack (Wild Growth, party spells) - auto profile
+- Symptom (druid/sorcerer list): `exevo grav vita` was taken for an area attack (group 1) because it starts with "exevo", `utori mas sio` was taken for an area attack because of " mas " and "utori" -> with 3+ monsters a path-blocking bush / a 600-mana party spell would have been cast.
+- Fix: `B.notAttack(w)` (contains "sio", ^exevo grav/pan/con) -> no group/kind is guessed; 65_auto does not put it in the attack list even if the group is 1 (old book, server notification).
+- Test: spec/profile_spec.lua "Eldervale !spells (druid + sorcerer)...", "even if the server says group 1...".
 
-## Eldervale istemcisi 8.6: 12.x esya id'leri bulunmaz
-- Belirti: rune/potion hic kullanilmiyor. Kullanicinin config.otml: `client-version: 740`, `things: 860/Tibia.dat`, host `...:860`.
-- Sebep: RUNES tablosu 12.x id'leriydi (SD 3155...). 8.6: SD 2268, GFB 2304, UH 2273, IH 2265, potlar 7618/7588/7591/8473 (can), 7620/7589/7590/8472 (mana).
-- Cozum: 8.6 id'leri once; bilinmeyen esya elle kendine kullanilinca can/mana artisindan ogrenilir (potheal/potmana).
-- 8.6'da buyu bekleme paketi yok (onSpellCooldown gelmez): basari kaniti mermi/hasar/mana; haste/kalkan durum ikonuyla dogrulanir (3 kez gelmezse "durum" kapali, retryMin sonra tekrar).
+## Eldervale client is 8.6: 12.x item ids are not found
+- Symptom: runes/potions are never used. The user's config.otml: `client-version: 740`, `things: 860/Tibia.dat`, host `...:860`.
+- Cause: the RUNES table had 12.x ids (SD 3155...). 8.6: SD 2268, GFB 2304, UH 2273, IH 2265, potions 7618/7588/7591/8473 (health), 7620/7589/7590/8472 (mana).
+- Fix: 8.6 ids first; an unknown item used on yourself by hand is learned from the health/mana gain (potheal/potmana).
+- 8.6 has no spell cooldown packet (onSpellCooldown never arrives): proof of success is missile/damage/mana; haste/shield are verified via the condition icon (if it does not appear 3 times, "condition" is disabled, retried after retryMin).
 - Test: spec/rotation_spec.lua.
 
-## Gezgin: PZ'de takilma, uzak hedefte bekleme
-- Belirti: teleport varisi PZ platformunda "You may not attack a person while you are in a protection zone", tank cikmiyor; gezgin yavas, arada bekliyor.
-- Sebep 1: yakinda canavar -> "savas" -> g_game.attack reddedilir -> her 500 ms tekrar, hic yurumez.
-- Cozum 1: isInPz() iken saldirma, en yakin ulasilabilir canavara yuru (canavar PZ'ye giremez -> disari cikar). Hedefin cani inmiyor, yaklasamiyor ve yaninda degilse 8 sn (roam.fightStuckMs) sonra birak (cancelAttack, 30 sn yoksay).
-- Sebep 2: kesif hedefi 150 kareye kadar ama F.goTo follow.maxPath (60) ile yol ariyordu -> yol yok -> stuckMs (6 sn) bekle -> "kotu" say -> yenisi. Ayrica duvar arkasi ulasilamayan sinirlar tek tek (4'er) deneniyordu.
-- Cozum 2: goTo opts.maxPath (gezgin pathLimit verir); ulasilamayan hedefin 3x3 blogu 5 dk elenir.
-- Test: spec/roam_spec.lua "teleport varisi...", "uzak sinir...", "ulasilamayan hedefte...".
+## Roam: stuck in a PZ, waiting on a far target
+- Symptom: on a teleport arrival PZ platform "You may not attack a person while you are in a protection zone", the tank does not leave; roam is slow and waits now and then.
+- Cause 1: a monster nearby -> "combat" -> g_game.attack is rejected -> retried every 500 ms, never walks.
+- Fix 1: while isInPz() do not attack, walk to the nearest reachable monster (monsters cannot enter a PZ -> it walks out). If the target's health does not drop, it cannot get closer and it is not adjacent, drop it after 8 s (roam.fightStuckMs) (cancelAttack, ignore for 30 s).
+- Cause 2: the exploration target was up to 150 squares away but F.goTo searched with follow.maxPath (60) -> no path -> wait stuckMs (6 s) -> mark as "bad" -> new one. Also, unreachable frontiers behind a wall were tried one by one (4 each).
+- Fix 2: goTo opts.maxPath (roam passes pathLimit); the 3x3 block of an unreachable target is excluded for 5 min.
+- Test: spec/roam_spec.lua "teleport arrival...", "far frontier...", "on an unreachable target...".
 
-## Takipci lideri kaybediyor / olunce donmuyor
-- Belirti: lider ekran disinda uzaktayken "lider uzak, gecis yok"; olen takipci tapinakta kaliyor.
-- Sebep: F.goTo findPath(maxPath 60): uzun yol yok -> hic yurumuyordu. Gecis kaydi sadece son 6; olen takipcinin F.done'u eski gecisleri atliyordu.
-- Cozum: yol yoksa ve hedef >7 kare: LocalPlayer:autoWalk(dest) (istemci async findPath, 50000 karmasiklik, 127 adimda kendisi devam eder; localplayer.cpp:257). Gecis kaydi 20. Olum: 25_revive game_playerdeath.reset + client_entergame.CharacterList.doLogin (istemcinin "Ok" dugmesi), F.done sifir. DOGRULANMADI: Eldervale olumde baglantiyi kesiyor mu.
+## Follower loses the leader / does not return after dying
+- Symptom: with the leader far off screen "leader far, no transition"; a dead follower stays in the temple.
+- Cause: F.goTo findPath(maxPath 60): no long path -> it never walked. The transition log only kept the last 6; the dead follower's F.done skipped old transitions.
+- Fix: if there is no path and the target is >7 squares away: LocalPlayer:autoWalk(dest) (client async findPath, 50000 complexity, continues by itself after 127 steps; localplayer.cpp:257). Transition log 20. Death: 25_revive game_playerdeath.reset + client_entergame.CharacterList.doLogin (the client's "Ok" button), F.done reset. UNVERIFIED: whether Eldervale drops the connection on death.
 - Test: spec/lost_spec.lua.
 
-## Oyunda: "buyu listesi yok (meslek?)" + gezgin PZ'de takili (config.lua:230)
-- Belirti (ekran): panelde herkes "Oto: bekliyor, buyu listesi yok (meslek?)"; konsolda "roam: /modules/game_bot/functions/config.lua:230: attempt to index field 'switch' (a nil value)"; "Slow macro (209ms)".
-- Sebep 1: Eldervale 8.6 protokolu vocation gondermiyor (parsePlayerInfo yok) -> getVocation() = 0 -> gomulu liste yuklenmedi.
-- Cozum 1: B.loadBuiltin meslek 0 ise config rolunu (P.role) kullanir; yuklemede konsola "Oto profil: <rol> (vocation N), X buyu, seviye L".
-- Sebep 2: sunucunun vBot CaveBot'unda isOn() hata atiyor -> roam turu her seferinde kiriliyordu (PZ cikisina hic gelmedi).
-- Cozum 2: P.botOn(bot) pcall; CaveBot/TargetBot her yerde bununla.
-- Sebep 3: PZ'de "canavarin yanina git" hedefi platform kenarinda kaliyordu (canavar PZ'ye girmez). Istemci PZ karesini bilmez (kare bayragi sunucudan gelmez).
-- Cozum 3: bastigi karede isInPz() + minimap rengi ogrenilir; PZ olmayan/farkli renkli bos kareye gider. Teleportla kat degisince gezgin durmaz, yeni katta devam.
-- Yavaslik: kesif halkalari tur basina bir halka; PZ cikisinda spectators bir kez.
-- Test: roam_spec "teleport varisi koruma alaninda...", "teleportla baska kata...", profile_spec "8.6 istemci meslek gondermez...".
+## In the game: "no spell list (vocation?)" + roam stuck in a PZ (config.lua:230)
+- Symptom (screen): on the panel everyone shows "Auto: waiting, no spell list (vocation?)"; in the console "roam: /modules/game_bot/functions/config.lua:230: attempt to index field 'switch' (a nil value)"; "Slow macro (209ms)".
+- Cause 1: the Eldervale 8.6 protocol does not send the vocation (no parsePlayerInfo) -> getVocation() = 0 -> the built-in list was not loaded.
+- Fix 1: B.loadBuiltin uses the config role (P.role) if the vocation is 0; on load the console shows "Auto profile: <role> (vocation N), X spells, level L".
+- Cause 2: the server's vBot CaveBot throws in isOn() -> the roam turn broke every time (it never reached the PZ exit).
+- Fix 2: P.botOn(bot) with pcall; CaveBot/TargetBot use it everywhere.
+- Cause 3: in a PZ the "go next to the monster" target stayed at the platform edge (monsters do not enter a PZ). The client does not know PZ squares (the tile flag is not sent by the server).
+- Fix 3: isInPz() + minimap colour are learned on the square it stands on; it goes to a free square that is not PZ / has a different colour. When the floor changes via teleport, roam does not stop and continues on the new floor.
+- Slowness: one exploration ring per turn; spectators queried once on PZ exit.
+- Test: roam_spec "teleport arrival in a protection zone...", "to another floor via teleport...", profile_spec "the 8.6 client does not send the vocation...".
 
-## Gezgin ileri-geri / sabit yerde takilma (harita acildiktan sonra)
-- Belirti: tank otomatik gezerken iki yer arasinda gidip geliyor, bazen yerinde bekliyor.
-- Sebep 1 (simulasyonda 52 secimin 35'i A-B-A): av puani isi*10; olmus canavarlarin bolgesinin isisi 10 dk yari omurle kaliyordu -> iki eski sicak bolge arasinda ping-pong.
-- Cozum 1: ekranda gorulen canavarsiz bolgenin isisi silinir; av en uzun suredir gidilmeyen bolgeye (60 dk tavan) -> tur.
-- Sebep 2: takilinan hedef 60 sn sonra yine secilebiliyordu. Cozum: blok bazli, her takilmada katlanan sure (1..30 dk).
-- Sebep 3: sunucu saldiriyi hemen iptal ediyorsa "savas"ta sonsuz bekleme. Cozum: ayni canavara 6 deneme / 2.5 sn sonra 30 sn yoksay.
-- Sebep 4: harita acikken her hedef seciminde 2 tur sinir aramasi. Cozum: tam taramada sinir yoksa 60 sn sadece yakin halka.
-- Test: roam_spec "ping-pong yapmaz...", "saldiriyi hep iptal ederse...".
+## Roam going back and forth / stuck in a fixed place (after the map is explored)
+- Symptom: while roaming automatically the tank goes back and forth between two places, sometimes waits in place.
+- Cause 1 (in simulation 35 of 52 choices were A-B-A): hunt score heat*10; the heat of areas with dead monsters stayed with a 10 min half-life -> ping-pong between two old hot areas.
+- Fix 1: the heat of an area seen on screen without monsters is cleared; hunt goes to the area not visited for the longest time (60 min cap) -> a tour.
+- Cause 2: a target it got stuck on could be chosen again after 60 s. Fix: per block, a duration that doubles on each stuck (1..30 min).
+- Cause 3: if the server cancels the attack immediately, endless waiting in "combat". Fix: after 6 attempts / 2.5 s on the same monster, ignore it for 30 s.
+- Cause 4: with the map explored, 2 rounds of frontier search on every target choice. Fix: if a full scan finds no frontier, only the near ring for 60 s.
+- Test: roam_spec "no ping-pong...", "if it always cancels the attack...".
 
-## Mana rune basmiyor / tank spawn PZ'sine girince takiliyor
-- Belirti 1: takipcilerin cantasinda mana rune var, mana bitiyor, kullanmiyorlar.
-- Sebep 1: Eldervale'in mana rune'u sunucuya ozel (id RUNES listesinde yok); sadece elle bir kez kullaninca ogreniliyordu. 8.6 dat'ta esya adi yok.
-- Cozum 1: 56_identify: cantadaki bilinmeyen multi-use esyaya bir kez g_game.look; "You see 12 mana runes." -> potmana / heal rune -> heal / health potion -> potheal. Sonuc P.store.looked (yeniden look yok), B.RUNES'a eklenir.
-- Belirti 2: tank spawn PZ'sine girince yerinde gir-cik yapiyor (simulasyonda 40 sn'de 38 PZ girisi).
-- Sebep 2: canavar PZ'nin obur yaninda; saldiri -> sunucu takibi (chase) PZ'den gecirir -> PZ'de saldiri iptal -> pzExit geri cikarir -> yine saldiri. Ayrica yururken PZ'den gecen hedefte pzExit geri donduruyordu.
-- Cozum 2: saldiri sonrasi 2 sn icinde PZ'ye girildiyse (R.pzChase) PZ icinden canavarin PZ olmayan komsu karesine gec (15 sn, olmazsa 30 sn yoksay). Hedef PZ disindaysa PZ'den gecerken pzExit yok.
-- Test: rotation_spec "cantadaki bilinmeyen mana/heal rune'u look ile tanir...", roam_spec "canavar PZ seridinin arkasinda..." (fake W.serverChase).
+## Mana rune not used / tank stuck when entering the spawn PZ
+- Symptom 1: the followers have mana runes in the backpack, mana runs out, they do not use them.
+- Cause 1: Eldervale's mana rune is server-specific (id not in the RUNES list); it was only learned after using it once by hand. The 8.6 dat has no item names.
+- Fix 1: 56_identify: one g_game.look on an unknown multi-use item in the backpack; "You see 12 mana runes." -> potmana / heal rune -> heal / health potion -> potheal. Result in P.store.looked (no repeated look), added to B.RUNES.
+- Symptom 2: when the tank enters the spawn PZ it goes in and out on the spot (in simulation 38 PZ entries in 40 s).
+- Cause 2: the monster is on the far side of the PZ; attack -> server chase leads through the PZ -> attack cancelled in the PZ -> pzExit takes it back out -> attack again. Also, while walking, pzExit turned it back on a target across a PZ.
+- Fix 2: if it entered a PZ within 2 s after attacking (R.pzChase), cross the PZ to a non-PZ square next to the monster (15 s, otherwise ignore for 30 s). If the target is outside the PZ, no pzExit while passing through the PZ.
+- Test: rotation_spec "identifies an unknown mana/heal rune in the backpack with look...", roam_spec "monster behind a PZ strip..." (fake W.serverChase).
 
-## Dusuk seviye buyu / AoE atmiyor / rune kullanmiyor (canta)
-- Belirti: takipciler strike atiyor, UE atmiyor; cantada MR ve UH var, kullanmiyorlar.
-- Sebep 1: alan karari "benim 3 karemde 2+ canavar"; takipci formasyonda liderin 3-5 kare arkasinda -> UE hic.
-- Cozum 1: alan buyusu kendi yaricapiyla (sureKind: exevo gran mas 5, exori/exori gran 1, exori mas/exevo mas san 3).
-- Sebep 2: tek/alan oylamasi parti uyelerinin vuruslariyla bozuluyor (Lightning "alan" sanildi).
-- Cozum 2: standart Tibia kelimeleri kesin tur (kindSure, oylama yok); BOOK_VER 4.
-- Kullanici istegi: hep en guclu (seviye) buyu; ayni seviye tek kademe; en guclu <= waitBestMs (2.5 sn) icinde hazirsa bekle. 8.6'da bekleme bildirimi yok: grup bosken "exhausted" -> e.cd = son basaridan gecen sure (+0.5 sn). Sessizce calismayan saldiri buyusu 5 denemede "etkisiz" (retryMin sonra yeniden) -> en gucluyu beklerken takilmaz.
-- Sebep 3: findItem sadece ACIK cantada arar; canta kapali -> esya "yok".
-- Cozum 3: 57_bags oyun basinda sirt cantasini + alt cantalari acar, id'leri P.store.seenItems'a yazar, look (56_identify hizli), acilanlari kapatir. Gorulen esya kapali cantada g_game.useInventoryItemWith (0xFFFF, sunucunun vBot healer'i da boyle); "Sorry, not possible" -> 2 dk yok.
-- Test: profile_spec "takipci arkada (4-5 kare)...", rotation_spec "canta kapali...", "en guclu tek hedef: uzun beklemesini...".
+## Low-level spells / no AoE / runes not used (backpack)
+- Symptom: followers cast strike but not UE; MR and UH are in the backpack but they do not use them.
+- Cause 1: area decision "2+ monsters within my 3 squares"; in formation the follower is 3-5 squares behind the leader -> never UE.
+- Fix 1: area spells use their own radius (sureKind: exevo gran mas 5, exori/exori gran 1, exori mas/exevo mas san 3).
+- Cause 2: the single/area vote is disturbed by party members' hits (Lightning taken for "area").
+- Fix 2: standard Tibia words have a fixed kind (kindSure, no vote); BOOK_VER 4.
+- User request: always the strongest (level) spell; same level = one tier; if the strongest is ready within <= waitBestMs (2.5 s), wait. 8.6 has no cooldown notification: "exhausted" while the group is free -> e.cd = time since the last success (+0.5 s). An attack spell that silently does nothing becomes "noeffect" after 5 attempts (retried after retryMin) -> it does not get stuck waiting for the strongest.
+- Cause 3: findItem only searches OPEN containers; backpack closed -> item "missing".
+- Fix 3: 57_bags opens the backpack + sub-bags at login, writes the ids to P.store.seenItems, looks (56_identify fast), closes what it opened. A seen item in a closed backpack is used with g_game.useInventoryItemWith (0xFFFF, the server's vBot healer does the same); "Sorry, not possible" -> missing for 2 min.
+- Test: profile_spec "follower behind (4-5 squares)...", rotation_spec "backpack closed...", "strongest single target: long cooldown...".
 
-## Olunce yeniden girmiyor / tapinaktan donmuyor / gezgin yavas
-- Belirti 1: takipci olunce olum penceresinde kaliyor, partiye donmuyor.
-- Sebep 1: 8.6'da olumde baglanti kapanir; game_bot onGameEnd -> clear() -> tum macro/schedule silinir, bot kodu olumden sonra hic calismaz.
-- Cozum 1: olum aninda (creatureHp <= 0) modules.game_bot.scheduleEvent (sandbox __index = _G -> global dispatcher, bot temizligine dayanir) ile reviveMs sonra game_playerdeath.reset + CharacterList.doLogin.
-- Belirti 2: tapinaktan lidere giden yol yok (ayri bolge, portal gerekli); takipci tapinakta duruyor.
-- Cozum 2: gecis kayitlari kalici rota grafigi (P.store.routes, uyeler arasi paylasilir); uzak/ilerlemeyen takipte Dijkstra ile ilk gecis secilir; ulasilamayan gecis 5 dk dislanir.
-- Belirti 3: gezgin uzak sinira hic yurumuyor. Sebep: g_game.autoWalk 8.6'da 127 adimdan uzun yolu reddeder ("Auto walk path too great"). Cozum: goTo yolu 100 adima keser.
-- Belirti 4: gezgin yavas/takiliyor. Sebep: her turda tum ekran + halka minimap sorgulari (~11k/sn). Cozum: sinir kumesi (sadece yeni gorunen seritler), tek renk sorgusu.
-- Test: lost_spec (olum baglanti kopar + yeniden giris, kasaba portali), roam_spec "tek sinir 143 adim uzakta", formation_spec "sunucu gecikmesiyle...".
+## Does not relog after dying / does not return from the temple / roam slow
+- Symptom 1: the follower stays in the death window after dying and does not return to the party.
+- Cause 1: in 8.6 the connection closes on death; game_bot onGameEnd -> clear() -> all macros/schedules are deleted, the bot code never runs after death.
+- Fix 1: at the moment of death (creatureHp <= 0) use modules.game_bot.scheduleEvent (sandbox __index = _G -> global dispatcher, survives the bot cleanup) to run game_playerdeath.reset + CharacterList.doLogin after reviveMs.
+- Symptom 2: no path from the temple to the leader (separate area, portal needed); the follower stays in the temple.
+- Fix 2: transition records form a persistent route graph (P.store.routes, shared between members); on a far/non-progressing follow the first transition is chosen with Dijkstra; an unreachable transition is excluded for 5 min.
+- Symptom 3: roam never walks to a far frontier. Cause: g_game.autoWalk in 8.6 rejects paths longer than 127 steps ("Auto walk path too great"). Fix: goTo cuts the path to 100 steps.
+- Symptom 4: roam slow/stuttering. Cause: every turn the whole screen + ring minimap queries (~11k/s). Fix: frontier set (only newly visible strips), a single colour query.
+- Test: lost_spec (death drops the connection + relog, town portal), roam_spec "single frontier 143 steps away", formation_spec "with server latency...".
 
-## Takipciler cikmaz koridorda merdivenin onunde dizilip lideri kilitliyor
-- Belirti (oyun ekrani): tek kare koridor, ucunda merdiven; 3 takipci sirada, Tank geri donup inemiyor.
-- Sebep 1: lider takipcilere dogru yuruyunce onlar one kacar (yol ac); merdiven "tehlikeli kare" sayildigi icin basmazlar -> kacacak yer yok, lider gecemez.
-- Sebep 2: CHAIN'de yol verme liderin degil capanin (ondeki uye) yon/niyetine bakiyordu -> hic kacmiyorlardi.
-- Cozum: kacacak kare yoksa ve onumdeki kare merdiven (minimap kat rengi ya da kayitli kat gecisi; portal degil) -> ona bas; inince lider gelene kadar 6 sn geri cikma (escapeHoldMs), varis karesinden cekil. Yol verme her modda liderle.
-- Test: formation_spec "AUTO/CHAIN: cikmaz koridor + merdiven...".
+## Followers line up in front of the stairs in a dead-end corridor and lock the leader
+- Symptom (game screen): one-square corridor, stairs at the end; 3 followers in a row, Tank cannot turn back and go down.
+- Cause 1: when the leader walks towards the followers they escape forward (make way); because the stairs count as an "unsafe square" they do not step on them -> nowhere to escape, the leader cannot pass.
+- Cause 2: in CHAIN making way looked at the direction/intent of the anchor (the member in front), not the leader -> they never escaped.
+- Fix: if there is no square to escape to and the square in front is stairs (minimap floor colour or a recorded floor transition; not a portal) -> step on it; after going down, do not go back up for 6 s until the leader comes (escapeHoldMs), step away from the arrival square. Making way is relative to the leader in every mode.
+- Test: formation_spec "AUTO/CHAIN: dead-end corridor + stairs...".
 
-## Gezgin acikken tank takipcilerin arasinda takiliyor
-- Belirti (oyun ekrani): GEZ acik, harita kenarinda (ustu kara bosluk) tank iki takipci arasinda, ilerlemiyor.
-- Sebep: takipcilerin yol vermesi sadece liderin YON TUSU niyetiyle calisiyordu; gezgin (bot) yururken niyet yok -> takipci onde kalir. Lider de uyeyi dolanan uzun yola sapar (koridorda etrafindan ~28 sn) ya da takilir.
-- Cozum: liderin F.goTo'su yurume emrinde niyeti yayinlar (F.setIntent, tus gibi); onu sadece parti uyesi kapatiyorsa dolambac (> duz + 4) yerine duz yol. Gezgin takilinca konsola "Gezgin takildi: ... yanimda: ..." teshis satiri.
-- Test: formation_spec "gezgin (bot yuruyusu) koridorda geri donunce...".
+## Tank gets stuck between followers while roaming
+- Symptom (game screen): ROAM on, at the map edge (black void above) the tank is between two followers, not moving.
+- Cause: followers only made way based on the leader's ARROW KEY intent; while roam (the bot) walks there is no intent -> the follower stays in front. The leader also diverts to a long path around the member (~28 s around in a corridor) or gets stuck.
+- Fix: the leader's F.goTo broadcasts the intent on the walk command (F.setIntent, like a key); if only a party member blocks it, take the straight path instead of a detour (> straight + 4). When roam gets stuck, a diagnostic line "Roam stuck: ... next to me: ..." in the console.
+- Test: formation_spec "roam (bot walking) turning back in a corridor...".
 
-## Takipciler liderin yanina degil baska spawnlara gidiyor
-- Belirti: lider gezerken takipciler baska spawn'a (portalla) gidiyor.
-- Sebep: 5.0.0-07e2f685'te "uzak" = 8 kareden fazla oldu ve uzakken kayitli rota plani (Dijkstra) kullaniliyordu. Yurume maliyeti duz mesafe (duvar bilmez): yakindaki bir portalin varisi lidere kus ucusu yakinsa (ama kapali baska spawn) portal secildi.
-- Cozum: ayni katta rota plani sadece dogrudan yurume 15 sn ilerlemediyse; liderin kendi gecisi bile lidere yurumekten uzaksa once yuru.
-- Test: lost_spec "ayni katta uzak lider: yakindaki baska spawn portalina girmez...".
+## Followers go to other spawns instead of next to the leader
+- Symptom: while the leader roams, the followers go to another spawn (via a portal).
+- Cause: in 5.0.0-07e2f685 "far" became more than 8 squares and when far the recorded route plan (Dijkstra) was used. Walking cost is straight-line distance (unaware of walls): if a nearby portal's destination was close to the leader as the crow flies (but a closed-off other spawn), the portal was chosen.
+- Fix: on the same floor the route plan is only used if direct walking made no progress for 15 s; if even the leader's own transition is farther than walking to the leader, walk first.
+- Test: lost_spec "same floor, far leader: does not enter a nearby portal to another spawn...".
+
+## Characters stop casting attack spells after a while (Eldervale)
+- Symptom: they cast at first, then no attack spell at all.
+- Cause: the "silent failure" rule (no trace in 5 tries -> off for 30 min) also applied to server-list spells. Eldervale sends no cooldown packets, mana arrives as a percent (0-100) and monster HP is very high -> even a real strike leaves no trace (hp percent / mana unchanged) -> every attack spell was turned off as "noeffect".
+- Fix: the rule only applies to words not in the list (client table / guess). Old "noeffect" entries of listed spells are re-enabled when the list loads (addSpell).
+- Test: profile_spec "a server-list spell is not turned off even if it leaves no trace...". The fake server no longer sends an event when the hp percent does not change.

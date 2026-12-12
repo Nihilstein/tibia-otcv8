@@ -1,5 +1,5 @@
--- Parti kurulumu (JSON yazmadan): her clientta "Bu karakteri ekle", liderde "Lider yap", elle duzeltme + Kaydet.
--- Kaydedince config.json degisir -> core'daki config.watch 4 clienti yeniler.
+-- Party setup (without writing JSON): "Add this character" on each client, "Make leader" on the leader,
+-- manual edit + Save. Saving changes config.json -> config.watch in core reloads all 4 clients.
 local P = Party
 local S = {}
 P.Setup = S
@@ -8,7 +8,7 @@ local ROLES = { "knight", "druid", "paladin", "sorcerer" }
 local ROLE_TR = { knight = "Knight", druid = "Druid", paladin = "Paladin", sorcerer = "Sorcerer" }
 S.SLOTS = 4
 
--- meslek id -> rol. Eldervale: 1/5/9/13 MS, 2/6/10/14 ED, 3/7/11/15 RP, 4/8/12/16 EK (sunucu vBot/extras.lua)
+-- vocation id -> role. Eldervale: 1/5/9/13 MS, 2/6/10/14 ED, 3/7/11/15 RP, 4/8/12/16 EK (server vBot/extras.lua)
 function S.vocRole(v)
   if type(v) ~= "number" or v <= 0 then
     return nil
@@ -16,12 +16,12 @@ function S.vocRole(v)
   return ({ "sorcerer", "druid", "paladin", "knight" })[((v - 1) % 4) + 1]
 end
 
--- yer tutucu isim yok: "Tank" gibi gercek karakter adlari olabilir (bos = "")
+-- no placeholder names: real character names like "Tank" are possible (empty = "")
 local function isEmpty(name)
   return name == nil or name == ""
 end
 
--- dosyadaki guncel config (baska client az once kaydetmis olabilir)
+-- current config from the file (another client may have just saved it)
 local function fileCfg()
   if g_resources.fileExists(P.configPath) then
     local ok, res = pcall(function()
@@ -34,7 +34,7 @@ local function fileCfg()
   return P.copy(P.baseCfg or P.DEFAULT_CONFIG)
 end
 
--- cfg -> 4 slot (1. slot lider)
+-- cfg -> 4 slots (slot 1 = leader)
 function S.slotsFrom(cfg)
   local slots = {}
   local leaderKey = P.key(cfg.leader or "")
@@ -67,32 +67,32 @@ local function next_named(slots)
   return nil
 end
 
--- slot listesi gecerli mi? (isimler tekrar etmesin, en az bir isim)
+-- is the slot list valid? (no duplicate names, at least one name)
 function S.validate(slots)
   local seen = {}
   for i, s in ipairs(slots) do
     if s.name ~= "" then
       local k = P.key(s.name)
       if seen[k] then
-        return false, "ayni isim iki kez: " .. s.name
+        return false, "same name twice: " .. s.name
       end
       seen[k] = true
     end
   end
   if not next_named(slots) then
-    return false, "hic isim yok"
+    return false, "no names"
   end
   return true
 end
 
--- slotlari config.json'a yaz (diger ayarlar korunur)
+-- write the slots to config.json (other settings are kept)
 function S.save(slots)
   local ok, err = S.validate(slots)
   if not ok then
-    P.warn("Kaydedilmedi: " .. err, "setup", 0)
+    P.warn("Not saved: " .. err, "setup", 0)
     return false
   end
-  -- lider satiri bossa ilk dolu satir lider olur ("Bu karakteri lider yap" ile degisir)
+  -- if the leader row is empty the first filled row becomes leader (change it with "Make this character leader")
   if slots[1].name == "" then
     local i = next_named(slots)
     slots[1], slots[i] = slots[i], slots[1]
@@ -104,11 +104,11 @@ function S.save(slots)
   end
   cfg.leader = slots[1].name
   g_resources.writeFileContents(P.configPath, json.encode(cfg, 2))
-  P.log("Parti kaydedildi, 2 sn icinde 4 client yenilenir.", "setupok", 0)
+  P.log("Party saved, all 4 clients reload within 2 s.", "setupok", 0)
   return true
 end
 
--- bu karakteri listeye ekle/guncelle (meslek otomatik) ve kaydet
+-- add/update this character in the list (vocation automatic) and save
 function S.addMe()
   local me = P.me()
   local slots = S.slotsFrom(fileCfg())
@@ -119,7 +119,7 @@ function S.addMe()
       return S.save(slots)
     end
   end
-  -- once ayni roldeki bos uye slotu, sonra ilk bos uye slotu, en son bos lider slotu
+  -- first an empty member slot with the same role, then the first empty member slot, last the empty leader slot
   local pick
   for i = 2, S.SLOTS do
     if not pick and slots[i].name == "" and slots[i].role == role then
@@ -135,14 +135,14 @@ function S.addMe()
     pick = 1
   end
   if not pick then
-    P.warn("Parti dolu (4 kisi). Once bir ismi sil.", "setup", 0)
+    P.warn("Party is full (4 characters). Remove a name first.", "setup", 0)
     return false
   end
   slots[pick].name, slots[pick].role = P.myName, role or slots[pick].role
   return S.save(slots)
 end
 
--- bu karakteri lider yap (1. slota al) ve kaydet
+-- make this character leader (move it to slot 1) and save
 function S.makeMeLeader()
   local slots = S.slotsFrom(fileCfg())
   local idx
@@ -153,7 +153,7 @@ function S.makeMeLeader()
   end
   if not idx then
     local role = S.vocRole(P.me():getVocation())
-    -- listede yoksa: bos slota ekle
+    -- not in the list: add it to an empty slot
     for i = 2, #slots do
       if not idx and slots[i].name == "" then
         idx = i
@@ -161,7 +161,7 @@ function S.makeMeLeader()
       end
     end
     if not idx then
-      P.warn("Parti dolu (4 kisi). Once bir ismi sil.", "setup", 0)
+      P.warn("Party is full (4 characters). Remove a name first.", "setup", 0)
       return false
     end
   end
@@ -183,11 +183,11 @@ end
 UI.Separator()
 local work = S.slotsFrom(fileCfg())
 local rows = {}
-local open = members() < 2 -- kurulum yapilmamissa acik gelsin
+local open = members() < 2 -- open by default if setup isn't done yet
 local toggle = UI.Button("")
 local function setOpen(v)
   open = v
-  toggle:setText((open and "[-] " or "[+] ") .. "Parti kurulumu")
+  toggle:setText((open and "[-] " or "[+] ") .. "Party setup")
   for _, w in ipairs(rows) do
     w:setVisible(open)
   end
@@ -198,20 +198,20 @@ local function add(w)
   return w
 end
 
-add(UI.Button("Bu karakteri ekle (meslek otomatik)", function()
+add(UI.Button("Add this character (vocation automatic)", function()
   S.addMe()
 end))
-add(UI.Button("Bu karakteri lider yap", function()
+add(UI.Button("Make this character leader", function()
   S.makeMeLeader()
 end))
-add(UI.Label("Elle duzelt (1. satir lider):"))
+add(UI.Label("Edit manually (row 1 = leader):"))
 for i = 1, S.SLOTS do
-  local params = { left = i == 1 and "Lider" or (i .. ". uye"), right = work[i].name }
+  local params = { left = i == 1 and "Leader" or ("Member " .. i), right = work[i].name }
   add(UI.LabelAndTextEdit(params, function(_, p)
     work[i].name = p.right or ""
   end))
   local roleBtn
-  roleBtn = add(UI.Button("Rol: " .. ROLE_TR[work[i].role], function()
+  roleBtn = add(UI.Button("Role: " .. ROLE_TR[work[i].role], function()
     local cur = 1
     for k, r in ipairs(ROLES) do
       if r == work[i].role then
@@ -219,10 +219,10 @@ for i = 1, S.SLOTS do
       end
     end
     work[i].role = ROLES[(cur % #ROLES) + 1]
-    roleBtn:setText("Rol: " .. ROLE_TR[work[i].role])
+    roleBtn:setText("Role: " .. ROLE_TR[work[i].role])
   end))
 end
-add(UI.Button("Kaydet (4 client yenilenir)", function()
+add(UI.Button("Save (reloads all 4 clients)", function()
   S.save(work)
 end))
 

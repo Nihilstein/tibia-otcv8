@@ -1,5 +1,5 @@
--- Hedef senkronu: hedef cagirici (varsayilan lider) neye saldiriyorsa digerleri de ona.
--- Creature ID ile eslesir (tum clientlarda ayni). Takipciler chase=stand (takibi bozmasin).
+-- Target sync: whatever the target caller (default: leader) attacks, the others attack too.
+-- Matched by creature ID (same on all clients). Followers use chase=stand (so following isn't broken).
 local P = Party
 local cfg = P.cfg.target
 if not P.isMember then
@@ -9,7 +9,7 @@ end
 local lastAttack, lastBotCheck = 0, 0
 
 P.every("target", cfg.interval, function(t)
-  -- cagirici: hedefini yayinla
+  -- caller: publish its target
   if P.myKey == P.callerKey then
     local c = g_game.getAttackingCreature()
     P.state.tgt = c and c:getId() or nil
@@ -21,16 +21,16 @@ P.every("target", cfg.interval, function(t)
     return
   end
 
-  -- takipcide CaveBot / TargetBot kendi hareketiyle takibi bozar
+  -- on followers CaveBot / TargetBot break following with their own movement
   if not P.isLeader and t - lastBotCheck > 3000 then
     lastBotCheck = t
     if cfg.disableCaveBotOnFollowers and P.botOn(CaveBot) then
       pcall(CaveBot.setOff)
-      P.log("Takipci: CaveBot kapatildi (takip ile cakisir)")
+      P.log("Follower: CaveBot turned off (conflicts with following)")
     end
     if cfg.disableTargetBotOnFollowers and P.botOn(TargetBot) then
       pcall(TargetBot.setOff)
-      P.log("Takipci: TargetBot kapatildi (hedef senkronu aktif)")
+      P.log("Follower: TargetBot turned off (target sync active)")
     end
     if cfg.setChaseStand and g_game.getChaseMode() ~= 0 then
       g_game.setChaseMode(0)

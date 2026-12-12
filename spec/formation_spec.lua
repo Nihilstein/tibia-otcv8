@@ -1,4 +1,4 @@
--- Takip modlari (STACK / LINE / CHAIN / SPREAD) ayni rotada olculur + liderin yurume niyeti
+-- Follow modes (STACK / LINE / CHAIN / SPREAD) measured on the same route + the leader's walk intent
 local fake = require("spec.support.fake_otc")
 local dist = fake.dist
 
@@ -10,7 +10,7 @@ local function inCone(a, adir, p)
   return dist(a, p) <= 2 and (p.x - a.x) * v[1] + (p.y - a.y) * v[2] > 0
 end
 
--- 4 client kur, modu sec; corridor: y=49/51 duvarlari x=52..80
+-- set up 4 clients, pick the mode; corridor: walls at y=49/51 for x=52..80
 local function world(mode, corridor)
   local W = fake.new({ config = fake.PARTY_CONFIG })
   local tank = W:client("Tank", { x = 50, y = 50, z = 7 })
@@ -32,7 +32,7 @@ local function world(mode, corridor)
   return W, tank, fs
 end
 
--- lider insan gibi: tusa basar (keys=true), engellenirse bekler (en fazla 30 deneme/adim)
+-- the leader acts like a human: presses keys (keys=true), waits if blocked (at most 30 tries/step)
 local function walkRoute(W, tank, fs, route, keys)
   local s = { maxD = 0, cone = 0, blocked = 0, pairMin = 99 }
   local function sample()
@@ -75,19 +75,19 @@ end
 
 local OPEN = { { 1, 10 }, { 2, 8 }, { 3, 10 }, { 0, 8 }, { 5, 5 } }
 
-describe("takip modlari", function()
+describe("follow modes", function()
   for _, c in ipairs({
     { mode = "stack", settle = 1 },
     { mode = "line", settle = 3 },
     { mode = "chain", settle = 3 },
   }) do
-    it(c.mode:upper() .. ": acik alanda yakin takip, lideri engellemez, durunca toplanir", function()
+    it(c.mode:upper() .. ": follows closely in the open, does not block the leader, gathers when stopped", function()
       local W, tank, fs = world(c.mode)
       local s = walkRoute(W, tank, fs, OPEN, true)
       assert.is_true(s.maxD <= 4, "maxD " .. s.maxD)
       assert.is_true(s.settle <= c.settle, "settle " .. s.settle)
-      assert.is_true(s.blocked <= 30, "lider engel " .. s.blocked)
-      assert.is_true(s.cone <= 20, "on koni " .. s.cone)
+      assert.is_true(s.blocked <= 30, "leader blocked " .. s.blocked)
+      assert.is_true(s.cone <= 20, "front cone " .. s.cone)
       assert.is_truthy(fs[1].ctx.Party.Follow.status:find(c.mode:upper(), 1, true))
       assert.are.same({}, W.failures)
       W:cleanup()
@@ -95,7 +95,7 @@ describe("takip modlari", function()
   end
 
   for _, mode in ipairs({ "line", "chain" }) do
-    it(mode:upper() .. ": tek kare koridorda sira olur", function()
+    it(mode:upper() .. ": forms a queue in a one-tile corridor", function()
       local W, tank, fs = world(mode, true)
       local s = walkRoute(W, tank, fs, { { 1, 25 } }, true)
       assert.is_true(s.maxD <= 4, "maxD " .. s.maxD)
@@ -106,10 +106,10 @@ describe("takip modlari", function()
     end)
   end
 
-  it("SPREAD: uyeler birbirinden ve liderden uzak durur", function()
+  it("SPREAD: members keep away from each other and from the leader", function()
     local W, tank, fs = world("spread")
     local s = walkRoute(W, tank, fs, { { 1, 6 } }, true)
-    assert.is_true(s.pairMin >= 3, "uyeler arasi " .. s.pairMin)
+    assert.is_true(s.pairMin >= 3, "between members " .. s.pairMin)
     for _, f in ipairs(fs) do
       assert.is_true(dist(f.player.pos, tank.player.pos) >= 3)
     end
@@ -117,19 +117,19 @@ describe("takip modlari", function()
     W:cleanup()
   end)
 
-  it("lider capraz geriye yurumek isteyince (tusla) takipciler yol acar", function()
+  it("when the leader wants to walk diagonally backwards (by key) followers clear the way", function()
     local W, tank, fs = world("auto")
-    walkRoute(W, tank, fs, { { 0, 6 } }, true) -- kuzey: takipciler guneyde
-    local s = walkRoute(W, tank, fs, { { 5, 5 } }, true) -- guneydogu (capraz tusla donulmez)
-    assert.is_true(s.blocked <= 30, "lider engel " .. s.blocked) -- tus bilgisi olmadan ~150
+    walkRoute(W, tank, fs, { { 0, 6 } }, true) -- north: followers are to the south
+    local s = walkRoute(W, tank, fs, { { 5, 5 } }, true) -- southeast (a diagonal key does not turn)
+    assert.is_true(s.blocked <= 30, "leader blocked " .. s.blocked) -- ~150 without key info
     assert.are.same({}, W.failures)
     W:cleanup()
   end)
 
-  it("WASD sadece chat kapaliyken yon sayilir", function()
+  it("WASD counts as a direction only while chat is off", function()
     local W, tank = world("auto")
     local P = tank.ctx.Party
-    W:fire(tank, "onKeyDown", "C") -- chat durumu bilinmiyor -> yazi sayilir
+    W:fire(tank, "onKeyDown", "C") -- chat state unknown -> counts as typing
     assert.is_nil(P.state.intent)
     tank.ctx.modules.game_console = {
       isChatEnabled = function()
@@ -140,8 +140,8 @@ describe("takip modlari", function()
     assert.equal(5, P.state.intent.d)
     W:cleanup()
   end)
-  -- 8.6 autoWalk sunucu cevabini bekler (ping): takipci her yeniden yolda bu kadar durur
-  it("sunucu gecikmesiyle (150 ms) duz yuruyuste takipci geride kalmaz", function()
+  -- 8.6 autoWalk waits for the server reply (ping): the follower pauses this long on every new path
+  it("with server latency (150 ms) the follower does not fall behind on a straight walk", function()
     local W, tank, fs = world("auto")
     W.autoWalkLatency = 150
     local far = 0
@@ -155,17 +155,17 @@ describe("takip modlari", function()
         end
       end
     end
-    assert.is_true(far <= 3, "en fazla uzak " .. far)
+    assert.is_true(far <= 3, "max distance " .. far)
     W:run(1000)
     for _, f in ipairs(fs) do
-      assert.is_true(dist(f.player.pos, tank.player.pos) <= 2, f.player.name .. " toplanmadi")
+      assert.is_true(dist(f.player.pos, tank.player.pos) <= 2, f.player.name .. " did not gather")
     end
     assert.are.same({}, W.failures)
     W:cleanup()
   end)
-  -- oyunda: tek kare koridorun ucu merdiven; lider geri donunce takipciler merdivenin onunde dizilip onu kilitliyordu
+  -- in game: stairs at the end of a one-tile corridor; when the leader turned back the followers lined up in front of the stairs and locked it
   for _, mode in ipairs({ "auto", "chain" }) do
-    it(mode:upper() .. ": cikmaz koridor + merdiven: lider geri donup inerken kilitlenmez", function()
+    it(mode:upper() .. ": dead-end corridor + stairs: no lock-up when the leader turns back and goes down", function()
       local W = fake.new({ config = fake.PARTY_CONFIG })
       for y = 36, 51 do
         W.blocked[fake.pk({ x = 49, y = y, z = 6 })] = true
@@ -202,7 +202,7 @@ describe("takip modlari", function()
         stepTank(0)
       end
       W:run(8000)
-      assert.equal(6, fs[3].player.pos.z) -- takipciler koridorda, liderin guneyinde
+      assert.equal(6, fs[3].player.pos.z) -- followers in the corridor, south of the leader
       for _ = 1, 15 do
         if tank.player.pos.z == 7 then
           break
@@ -211,7 +211,7 @@ describe("takip modlari", function()
       end
       W:run(10000)
       assert.equal(7, tank.player.pos.z)
-      assert.is_true(blocked <= 400, "lider engel " .. blocked)
+      assert.is_true(blocked <= 400, "leader blocked " .. blocked)
       for _, f in ipairs(fs) do
         assert.equal(7, f.player.pos.z)
         assert.is_true(dist(f.player.pos, tank.player.pos) <= 3)
@@ -220,8 +220,8 @@ describe("takip modlari", function()
       W:cleanup()
     end)
   end
-  -- oyunda: gezgin acikken tank takipcilerin arasinda takiliyordu; yol verme sadece tus niyetiyle calisiyordu
-  it("gezgin (bot yuruyusu) koridorda geri donunce takipciler yol acar, dolambaca sapmaz", function()
+  -- in game: with roam on the tank got stuck between the followers; giving way only worked with key intent
+  it("when roam (bot walking) turns back in a corridor followers clear the way, no detour", function()
     local W = fake.new({ config = fake.PARTY_CONFIG })
     for x = 20, 100 do
       W.blocked[fake.pk({ x = x, y = 49, z = 7 })] = true
@@ -244,7 +244,7 @@ describe("takip modlari", function()
       end)
       table.insert(took, arrived or -1)
     end
-    assert.is_true(took[2] > 0 and took[2] < 13000, "geri donus " .. took[2]) -- eskiden koridorun etrafindan ~28 sn
+    assert.is_true(took[2] > 0 and took[2] < 13000, "way back " .. took[2]) -- used to take ~28 s around the corridor
     assert.are.same({}, W.failures)
     W:cleanup()
   end)

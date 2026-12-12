@@ -1,25 +1,25 @@
 --[[
   Party Controller 5 (OTCv8 / vBot) - loader
-  Kurulum: bu dosya + "party" klasoru, bot config klasorunun icine (vBot_4.8 yanina).
-  Guncelleme: party/updater.lua (online; panelde "Guncelle" / "Geri al").
-  Ayarlar: party/config.json (ilk calismada olusur, oyun icinden "Config duzenle").
-  Yeni ozellik: party/modules/ icine NN_isim.lua ekle (alfabetik yuklenir).
+  Install: this file + the "party" folder into the bot config folder (next to vBot_4.8).
+  Updates: party/updater.lua (online; "Update" / "Roll back" in the panel).
+  Settings: party/config.json (created on first run, edit in game with "Edit config").
+  New feature: add NN_name.lua to party/modules/ (loaded alphabetically).
 ]]
 
 setDefaultTab("Party")
 
 Party = { dir = configDir .. "/party" }
 
--- once guncelleyici: core/moduller bozuk gelse bile duzeltme indirilebilsin
+-- updater first: so a fix can be downloaded even if core/modules are broken
 local okU, errU = pcall(dofile, "party/updater.lua")
 if not okU then
-  warn("[Party] updater yuklenemedi: " .. tostring(errU))
+  warn("[Party] updater failed to load: " .. tostring(errU))
 end
 
 local okC, errC = pcall(dofile, "party/core.lua")
 if not okC then
   Party.ready = false
-  warn("[Party] core yuklenemedi: " .. tostring(errC) .. " (Guncelle ile duzeltmeyi indir)")
+  warn("[Party] core failed to load: " .. tostring(errC) .. " (use Update to download the fix)")
 end
 
 if Party.ready then
@@ -31,7 +31,7 @@ if Party.ready then
       if ok then
         table.insert(Party.loaded, f)
       else
-        warn("[Party] modul hatasi " .. f .. ": " .. tostring(err))
+        warn("[Party] module error " .. f .. ": " .. tostring(err))
       end
     end
   end
@@ -43,8 +43,8 @@ if Party.ready then
       .. Party.myName
       .. " ("
       .. tostring(Party.role)
-      .. (Party.isLeader and ", LIDER" or "")
-      .. ") moduller: "
+      .. (Party.isLeader and ", LEADER" or "")
+      .. ") modules: "
       .. #Party.loaded
   )
 end

@@ -13,9 +13,9 @@ jobs:
         with:
           path: ~/.cache/otc-tools
           key: otc-tools-${{ hashFiles('scripts/versions.env') }}
-      - name: Kurulum
+      - name: Setup
         run: scripts/setup-cloud.sh
-      - name: Kontrol (StyLua + luacheck + LuaLS + busted)
+      - name: Check (StyLua + luacheck + LuaLS + busted)
         run: scripts/check.sh
-      - name: API dogrulama (sabit OTCv8 kaynaklari)
+      - name: API verification (pinned OTCv8 sources)
         run: scripts/fetch-refs.sh && python3 scripts/verify-api.py
