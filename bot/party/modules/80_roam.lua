@@ -701,6 +701,29 @@ P.every("roam", 300, function(t)
     elseif t - R.progressAt > cfg.stuckMs then
       -- ulasilamadi: blogu sec(me), her takilmada sure katlanir (1, 2, 4 ... 30 dk) -> geri donup ayni yerde takilmasin
       local bk = blockKey(R.target)
+      -- teshis (oyunda takilma bildirimi icin): nerede, nereye, yanimda kim var
+      local near = {}
+      for _, c in ipairs(g_map.getSpectators(my, false)) do
+        local cp = c:getPosition()
+        if cp and cp.z == my.z and P.dist(cp, my) <= 1 and c ~= P.me() then
+          table.insert(near, c:getName())
+        end
+      end
+      P.log(
+        string.format(
+          "Gezgin takildi: %s %d,%d -> %d,%d (%d sn ilerleme yok), yanimda: %s, takip: %s",
+          tostring(R.kind),
+          my.x,
+          my.y,
+          R.target.x,
+          R.target.y,
+          math.floor((t - R.progressAt) / 1000),
+          #near > 0 and table.concat(near, ",") or "-",
+          tostring(P.Follow and P.Follow.move and P.Follow.move.dest and "yuruyor" or "-")
+        ),
+        "roam:stuck",
+        5000
+      )
       stuckN[bk] = (stuckN[bk] or 0) + 1
       badBlock[bk] = t + math.min(1800000, 60000 * 2 ^ (stuckN[bk] - 1))
       bad[P.posKey(R.target)] = t + 60000

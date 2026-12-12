@@ -220,4 +220,32 @@ describe("takip modlari", function()
       W:cleanup()
     end)
   end
+  -- oyunda: gezgin acikken tank takipcilerin arasinda takiliyordu; yol verme sadece tus niyetiyle calisiyordu
+  it("gezgin (bot yuruyusu) koridorda geri donunce takipciler yol acar, dolambaca sapmaz", function()
+    local W = fake.new({ config = fake.PARTY_CONFIG })
+    for x = 20, 100 do
+      W.blocked[fake.pk({ x = x, y = 49, z = 7 })] = true
+      W.blocked[fake.pk({ x = x, y = 51, z = 7 })] = true
+    end
+    local tank = W:client("Tank", { x = 50, y = 50, z = 7 })
+    W:client("Support", { x = 49, y = 50, z = 7 })
+    W:client("Pala", { x = 48, y = 50, z = 7 })
+    W:client("Mage", { x = 47, y = 50, z = 7 })
+    W:bootAll()
+    W:run(3000)
+    local P = tank.ctx.Party
+    local took = {}
+    for _, dest in ipairs({ { x = 58, y = 50, z = 7 }, { x = 40, y = 50, z = 7 } }) do
+      local t0, arrived = W.now, nil
+      W:run(25000, function()
+        if not arrived and P.Follow.goTo(P.now(), dest, { precision = 0 }) then
+          arrived = W.now - t0
+        end
+      end)
+      table.insert(took, arrived or -1)
+    end
+    assert.is_true(took[2] > 0 and took[2] < 13000, "geri donus " .. took[2]) -- eskiden koridorun etrafindan ~28 sn
+    assert.are.same({}, W.failures)
+    W:cleanup()
+  end)
 end)
