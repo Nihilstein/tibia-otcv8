@@ -178,107 +178,119 @@ describe("Roam", function()
     W:cleanup()
   end)
 
-  it("teleport arrival in a protection zone (PZ) surrounded by monsters: leaves via the free side and attacks", function()
-    -- screenshot: stone platform (PZ) 46..52 x 47..53, left/top/bottom edges full of rotworms, right side free
-    local W = fake.new({ config = config() })
-    W.serverChase = true
-    for x = 46, 52 do
-      for y = 47, 53 do
-        W.pzTiles[fake.pk({ x = x, y = y, z = 7 })] = true
-      end
-    end
-    local mobs = {}
-    local function mob(x, y)
-      local m = W:creature("Rotworm", { x = x, y = y, z = 7 }, "monster")
-      m.hp = 1e9
-      table.insert(mobs, m)
-    end
-    for y = 46, 54 do
-      mob(45, y)
-    end
-    for x = 46, 52 do
-      mob(x, 46)
-      mob(x, 54)
-    end
-    local tank = W:client("Tank", { x = 49, y = 50, z = 7 })
-    W:client("Support", { x = 48, y = 50, z = 7 })
-    -- Eldervale vBot: CaveBot.isOn throws (config.lua:230 "attempt to index field 'switch'")
-    tank.ctx.CaveBot = {
-      isOn = function()
-        error("config.lua:230: attempt to index field 'switch' (a nil value)")
-      end,
-    }
-    W:bootAll()
-    W:run(1000)
-    tank.ctx.Party.setCtl("roam", true)
-    W:run(15000)
-    assert.is_nil(W.pzTiles[fake.pk(tank.player.pos)], "stayed in PZ: " .. tank.ctx.Party.Roam.status)
-    assert.is_truthy(tank.attacked, tank.ctx.Party.Roam.status)
-    assert.are.same({}, W.failures)
-    W:cleanup()
-  end)
-
-  it("monster behind a PZ strip: when server chase pulls it into the PZ it does not step back and loop, it crosses and hits", function()
-    -- west area | x=45 wall (gap y47..53) | PZ strip x46..49 | x=50 wall (gap) | east, monster at 51,50
-    local W = fake.new({ config = config() })
-    for x = 29, 71 do
-      for y = 40, 60 do
-        local edge = x == 29 or x == 71 or y == 40 or y == 60
-        local wall = (x == 45 or x == 50) and (y < 47 or y > 53)
-        if edge or wall then
-          W.blocked[fake.pk({ x = x, y = y, z = 7 })] = true
-        elseif x >= 46 and x <= 49 then
+  it(
+    "teleport arrival in a protection zone (PZ) surrounded by monsters: leaves via the free side and attacks",
+    function()
+      -- screenshot: stone platform (PZ) 46..52 x 47..53, left/top/bottom edges full of rotworms, right side free
+      local W = fake.new({ config = config() })
+      W.serverChase = true
+      for x = 46, 52 do
+        for y = 47, 53 do
           W.pzTiles[fake.pk({ x = x, y = y, z = 7 })] = true
         end
       end
-    end
-    W.serverChase, W.killMs = true, 3000
-    local m = W:creature("Rotworm", { x = 51, y = 50, z = 7 }, "monster")
-    local tank = W:client("Tank", { x = 40, y = 50, z = 7 })
-    W:client("Support", { x = 38, y = 50, z = 7 })
-    W:bootAll()
-    W:run(1000)
-    tank.ctx.Party.setCtl("roam", true)
-    local entries, wasPz = 0, false
-    W:run(40000, function()
-      local inPz = W.pzTiles[fake.pk(tank.player.pos)] == true
-      if inPz and not wasPz then
-        entries = entries + 1
+      local mobs = {}
+      local function mob(x, y)
+        local m = W:creature("Rotworm", { x = x, y = y, z = 7 }, "monster")
+        m.hp = 1e9
+        table.insert(mobs, m)
       end
-      wasPz = inPz
-    end)
-    assert.is_true(m.dead == true, "monster did not die, PZ entries " .. entries .. ": " .. tank.ctx.Party.Roam.status)
-    assert.is_true(entries <= 4, "PZ enter/leave loop: " .. entries)
-    assert.are.same({}, W.failures)
-    W:cleanup()
-  end)
+      for y = 46, 54 do
+        mob(45, y)
+      end
+      for x = 46, 52 do
+        mob(x, 46)
+        mob(x, 54)
+      end
+      local tank = W:client("Tank", { x = 49, y = 50, z = 7 })
+      W:client("Support", { x = 48, y = 50, z = 7 })
+      -- Eldervale vBot: CaveBot.isOn throws (config.lua:230 "attempt to index field 'switch'")
+      tank.ctx.CaveBot = {
+        isOn = function()
+          error("config.lua:230: attempt to index field 'switch' (a nil value)")
+        end,
+      }
+      W:bootAll()
+      W:run(1000)
+      tank.ctx.Party.setCtl("roam", true)
+      W:run(15000)
+      assert.is_nil(W.pzTiles[fake.pk(tank.player.pos)], "stayed in PZ: " .. tank.ctx.Party.Roam.status)
+      assert.is_truthy(tank.attacked, tank.ctx.Party.Roam.status)
+      assert.are.same({}, W.failures)
+      W:cleanup()
+    end
+  )
 
-  it("only frontier is 143 steps away (8.6: paths longer than 127 steps are rejected): walks in chunks, gets there", function()
-    local W = fake.new({ config = config() })
-    for x = 10, 210 do
-      for y = 47, 53 do
-        local k = fake.pk({ x = x, y = y, z = 7 })
-        if x == 10 or x == 210 or y ~= 50 then
-          W.blocked[k] = true
-        end
-        if x < 165 then
-          W.seen[k] = true -- most of the corridor is already on the minimap (previous session)
+  it(
+    "monster behind a PZ strip: when server chase pulls it into the PZ it does not step back and loop, it crosses and hits",
+    function()
+      -- west area | x=45 wall (gap y47..53) | PZ strip x46..49 | x=50 wall (gap) | east, monster at 51,50
+      local W = fake.new({ config = config() })
+      for x = 29, 71 do
+        for y = 40, 60 do
+          local edge = x == 29 or x == 71 or y == 40 or y == 60
+          local wall = (x == 45 or x == 50) and (y < 47 or y > 53)
+          if edge or wall then
+            W.blocked[fake.pk({ x = x, y = y, z = 7 })] = true
+          elseif x >= 46 and x <= 49 then
+            W.pzTiles[fake.pk({ x = x, y = y, z = 7 })] = true
+          end
         end
       end
+      W.serverChase, W.killMs = true, 3000
+      local m = W:creature("Rotworm", { x = 51, y = 50, z = 7 }, "monster")
+      local tank = W:client("Tank", { x = 40, y = 50, z = 7 })
+      W:client("Support", { x = 38, y = 50, z = 7 })
+      W:bootAll()
+      W:run(1000)
+      tank.ctx.Party.setCtl("roam", true)
+      local entries, wasPz = 0, false
+      W:run(40000, function()
+        local inPz = W.pzTiles[fake.pk(tank.player.pos)] == true
+        if inPz and not wasPz then
+          entries = entries + 1
+        end
+        wasPz = inPz
+      end)
+      assert.is_true(
+        m.dead == true,
+        "monster did not die, PZ entries " .. entries .. ": " .. tank.ctx.Party.Roam.status
+      )
+      assert.is_true(entries <= 4, "PZ enter/leave loop: " .. entries)
+      assert.are.same({}, W.failures)
+      W:cleanup()
     end
-    local tank = W:client("Tank", { x = 22, y = 50, z = 7 })
-    W:bootAll()
-    W:run(1000)
-    tank.ctx.Party.setCtl("roam", true)
-    local maxX = 0
-    W:run(60000, function()
-      maxX = math.max(maxX, tank.player.pos.x)
-    end)
-    assert.is_true(maxX >= 160, "max x " .. maxX .. " " .. tank.ctx.Party.Roam.status)
-    assert.is_nil(tank.tooLong, "a 127+ step path was given")
-    assert.are.same({}, W.failures)
-    W:cleanup()
-  end)
+  )
+
+  it(
+    "only frontier is 143 steps away (8.6: paths longer than 127 steps are rejected): walks in chunks, gets there",
+    function()
+      local W = fake.new({ config = config() })
+      for x = 10, 210 do
+        for y = 47, 53 do
+          local k = fake.pk({ x = x, y = y, z = 7 })
+          if x == 10 or x == 210 or y ~= 50 then
+            W.blocked[k] = true
+          end
+          if x < 165 then
+            W.seen[k] = true -- most of the corridor is already on the minimap (previous session)
+          end
+        end
+      end
+      local tank = W:client("Tank", { x = 22, y = 50, z = 7 })
+      W:bootAll()
+      W:run(1000)
+      tank.ctx.Party.setCtl("roam", true)
+      local maxX = 0
+      W:run(60000, function()
+        maxX = math.max(maxX, tank.player.pos.x)
+      end)
+      assert.is_true(maxX >= 160, "max x " .. maxX .. " " .. tank.ctx.Party.Roam.status)
+      assert.is_nil(tank.tooLong, "a 127+ step path was given")
+      assert.are.same({}, W.failures)
+      W:cleanup()
+    end
+  )
 
   it("keeps roaming after a teleport to another floor", function()
     local W, tank = world()

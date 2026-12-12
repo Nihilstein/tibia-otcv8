@@ -118,38 +118,42 @@ describe("Auto rotation", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("bag closed: opens it at game start to check the ids, identifies the mana rune, closes it; then uses it like a hotkey", function()
-    world()
-    W.runeDb[2273] = { kind = "heal", heal = 50 }
-    W.runeDb[8888] = { kind = "mana", gain = 60 }
-    W.itemNames[8888] = "a mana rune"
-    druid.inv[2273], druid.inv[8888] = 5, 5
-    druid.bagClosed = true -- bag closed at login
-    W:run(12000)
-    assert.equal(1, druid.bagOpens or 0, "bag not opened")
-    assert.is_true(druid.bagClosed, "bag not closed")
-    assert.equal("potmana", druid.ctx.Party.Book.book["#8888"].kind)
-    druid.player.hp = 30
-    W:run(2000)
-    assert.is_true(castsBy(W, "Support", "#2273") >= 1, "UH (bag closed)")
-    druid.player.mana = 20
-    W:run(2000)
-    assert.is_true(castsBy(W, "Support", "#8888") >= 1, "mana rune (bag closed)")
-    -- ran out: server says "Sorry, not possible." -> does not retry every second
-    druid.inv[8888] = 0
-    druid.player.mana = 20
-    local before = druid.hotkeyUses or 0
-    W:run(10000)
-    assert.is_true((druid.hotkeyUses or 0) - before <= 2, "wasted tries " .. ((druid.hotkeyUses or 0) - before))
-    assert.are.same({}, W.failures)
-  end)
+  it(
+    "bag closed: opens it at game start to check the ids, identifies the mana rune, closes it; then uses it like a hotkey",
+    function()
+      world()
+      W.runeDb[2273] = { kind = "heal", heal = 50 }
+      W.runeDb[8888] = { kind = "mana", gain = 60 }
+      W.itemNames[8888] = "a mana rune"
+      druid.inv[2273], druid.inv[8888] = 5, 5
+      druid.bagClosed = true -- bag closed at login
+      W:run(12000)
+      assert.equal(1, druid.bagOpens or 0, "bag not opened")
+      assert.is_true(druid.bagClosed, "bag not closed")
+      assert.equal("potmana", druid.ctx.Party.Book.book["#8888"].kind)
+      druid.player.hp = 30
+      W:run(2000)
+      assert.is_true(castsBy(W, "Support", "#2273") >= 1, "UH (bag closed)")
+      druid.player.mana = 20
+      W:run(2000)
+      assert.is_true(castsBy(W, "Support", "#8888") >= 1, "mana rune (bag closed)")
+      -- ran out: server says "Sorry, not possible." -> does not retry every second
+      druid.inv[8888] = 0
+      druid.player.mana = 20
+      local before = druid.hotkeyUses or 0
+      W:run(10000)
+      assert.is_true((druid.hotkeyUses or 0) - before <= 2, "wasted tries " .. ((druid.hotkeyUses or 0) - before))
+      assert.are.same({}, W.failures)
+    end
+  )
 
   it(
     "strongest single target: learns its long cooldown from 'exhausted', casts the next tier in between, no strike",
     function()
       world()
       W.spellDb["exori vis holy"] = { id = 500, grp = 1, cd = 20000, gcd = 2000, kind = "single", dmg = 1 }
-      W.spellDb["exori amp vis"] = { id = 149, grp = 1, cd = 2000, gcd = 2000, kind = "single", dmg = 1, missile = false }
+      W.spellDb["exori amp vis"] =
+        { id = 149, grp = 1, cd = 2000, gcd = 2000, kind = "single", dmg = 1, missile = false }
       W.spellDb["exori vis"] = { id = 88, grp = 1, cd = 2000, gcd = 2000, kind = "single", dmg = 1 }
       local m = W:creature("Rat", { x = 52, y = 50, z = 7 }, "monster")
       m.hp = 1e9

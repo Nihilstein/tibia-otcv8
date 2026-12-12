@@ -57,54 +57,57 @@ describe("lost follower", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("respawns in town after death, hunt area only reachable by portal: walks to the portal via the saved route and returns to the leader", function()
-    -- hunt area x 10..60, town x 100..140 (same floor, wall in between); portal in town 135,50 -> 20,50
-    W = fake.new({ config = fake.PARTY_CONFIG })
-    for x = 9, 141 do
-      for y = 39, 61 do
-        if x == 9 or x == 141 or y == 39 or y == 61 or (x >= 61 and x <= 99) then
-          W.blocked[fake.pk({ x = x, y = y, z = 7 })] = true
+  it(
+    "respawns in town after death, hunt area only reachable by portal: walks to the portal via the saved route and returns to the leader",
+    function()
+      -- hunt area x 10..60, town x 100..140 (same floor, wall in between); portal in town 135,50 -> 20,50
+      W = fake.new({ config = fake.PARTY_CONFIG })
+      for x = 9, 141 do
+        for y = 39, 61 do
+          if x == 9 or x == 141 or y == 39 or y == 61 or (x >= 61 and x <= 99) then
+            W.blocked[fake.pk({ x = x, y = y, z = 7 })] = true
+          end
         end
       end
-    end
-    W.portals[fake.pk({ x = 135, y = 50, z = 7 })] = { x = 20, y = 50, z = 7 }
-    W.temple = { x = 105, y = 50, z = 7 }
-    W.deathDisconnect = true
-    local tank = W:client("Tank", { x = 130, y = 50, z = 7 })
-    local sup = W:client("Support", { x = 128, y = 50, z = 7 })
-    W:bootAll()
-    W:run(3000)
-    local function walkTank(dir, n)
-      for _ = 1, n do
-        local tries = 0
-        while tries < 40 and not W:step(tank.player, dir) do
-          W:run(50)
-          tries = tries + 1
+      W.portals[fake.pk({ x = 135, y = 50, z = 7 })] = { x = 20, y = 50, z = 7 }
+      W.temple = { x = 105, y = 50, z = 7 }
+      W.deathDisconnect = true
+      local tank = W:client("Tank", { x = 130, y = 50, z = 7 })
+      local sup = W:client("Support", { x = 128, y = 50, z = 7 })
+      W:bootAll()
+      W:run(3000)
+      local function walkTank(dir, n)
+        for _ = 1, n do
+          local tries = 0
+          while tries < 40 and not W:step(tank.player, dir) do
+            W:run(50)
+            tries = tries + 1
+          end
+          W:run(260)
         end
-        W:run(260)
       end
+      walkTank(1, 5) -- enter the portal
+      assert.equal(20, tank.player.pos.x)
+      W:run(15000)
+      assert.is_true(sup.player.pos.x < 61, "follower did not pass the portal " .. fake.pk(sup.player.pos))
+      walkTank(1, 15) -- move on in the hunt area
+      W:run(5000)
+      -- the leader's recent transition records no longer contain this portal (leader relogged / records full)
+      tank.ctx.Party.state.tr = {}
+      W:run(2000)
+      sup.player.hp = 0
+      W:fireAll("onCreatureHealthPercentChange", sup.player, 0)
+      W:run(5000)
+      assert.equal(1, sup.relogs)
+      assert.is_true(sup.player.pos.x >= 100, "not in the temple")
+      W:run(90000)
+      assert.is_true(
+        dist(sup.player.pos, tank.player.pos) <= 4,
+        "did not return to the leader: " .. fake.pk(sup.player.pos) .. " " .. tostring(sup.ctx.Party.Follow.status)
+      )
+      assert.are.same({}, W.failures)
     end
-    walkTank(1, 5) -- enter the portal
-    assert.equal(20, tank.player.pos.x)
-    W:run(15000)
-    assert.is_true(sup.player.pos.x < 61, "follower did not pass the portal " .. fake.pk(sup.player.pos))
-    walkTank(1, 15) -- move on in the hunt area
-    W:run(5000)
-    -- the leader's recent transition records no longer contain this portal (leader relogged / records full)
-    tank.ctx.Party.state.tr = {}
-    W:run(2000)
-    sup.player.hp = 0
-    W:fireAll("onCreatureHealthPercentChange", sup.player, 0)
-    W:run(5000)
-    assert.equal(1, sup.relogs)
-    assert.is_true(sup.player.pos.x >= 100, "not in the temple")
-    W:run(90000)
-    assert.is_true(
-      dist(sup.player.pos, tank.player.pos) <= 4,
-      "did not return to the leader: " .. fake.pk(sup.player.pos) .. " " .. tostring(sup.ctx.Party.Follow.status)
-    )
-    assert.are.same({}, W.failures)
-  end)
+  )
   -- in game: followers went to other spawns instead of the leader (a nearby portal in the route memory)
   it("far leader on the same floor: does not enter a nearby portal to another spawn, walks there", function()
     W = fake.new({ config = fake.PARTY_CONFIG })

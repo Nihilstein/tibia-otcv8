@@ -68,32 +68,35 @@ describe("Box/Orb pickup", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("if the leader cannot reach it (behind a wall) the nearest follower that can picks it up, only one goes", function()
-    -- the leader is enclosed in the x<=51 area: wall at x=52 along y=40..60, followers outside
-    for y = 30, 70 do
-      W.blocked[fake.pk({ x = 47, y = y, z = 7 })] = true
-    end
-    for x = 1, 199 do
-      if x ~= 47 then
-        W.blocked[fake.pk({ x = x, y = 30, z = 7 })] = true
-        W.blocked[fake.pk({ x = x, y = 70, z = 7 })] = true
+  it(
+    "if the leader cannot reach it (behind a wall) the nearest follower that can picks it up, only one goes",
+    function()
+      -- the leader is enclosed in the x<=51 area: wall at x=52 along y=40..60, followers outside
+      for y = 30, 70 do
+        W.blocked[fake.pk({ x = 47, y = y, z = 7 })] = true
       end
-    end
-    setup({ x = 45, y = 50, z = 7 }) -- left of the wall, cannot get around within 30 steps
-    local box = { x = 52, y = 49, z = 7 }
-    drop(box, BOX)
-    local chasers = {}
-    W:run(6000, function()
-      for _, cl in ipairs({ sup, pala }) do
-        if cl.ctx.Party.Pickup.busy then
-          chasers[cl.name] = true
+      for x = 1, 199 do
+        if x ~= 47 then
+          W.blocked[fake.pk({ x = x, y = 30, z = 7 })] = true
+          W.blocked[fake.pk({ x = x, y = 70, z = 7 })] = true
         end
       end
-    end)
-    assert.equal("Pala", pickedBy(box))
-    assert.is_nil(chasers.Support)
-    assert.are.same({}, W.failures)
-  end)
+      setup({ x = 45, y = 50, z = 7 }) -- left of the wall, cannot get around within 30 steps
+      local box = { x = 52, y = 49, z = 7 }
+      drop(box, BOX)
+      local chasers = {}
+      W:run(6000, function()
+        for _, cl in ipairs({ sup, pala }) do
+          if cl.ctx.Party.Pickup.busy then
+            chasers[cl.name] = true
+          end
+        end
+      end)
+      assert.equal("Pala", pickedBy(box))
+      assert.is_nil(chasers.Support)
+      assert.are.same({}, W.failures)
+    end
+  )
 
   it("two items: both are picked up, the follower then returns to following", function()
     setup()

@@ -130,39 +130,42 @@ describe("Auto profile", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("words in the client table but unknown to the server become 'noeffect' after 2-3 tries; listed ones never turn off", function()
-    world()
-    -- not in the list, from the client table (assumed a standard spell), unknown to the server
-    mage.ctx.Party.Book.importClient(
-      "    ['Fake'] = {id = 999, words = 'exori fake', exhaustion = 2000, premium = true, type = 'Instant', "
-        .. "icon = 'x', mana = 10, level = 20, soul = 0, group = {[1] = 2000}, vocations = {1, 5}},"
-    )
-    local m = monster(0, -3)
-    tank.ctx.g_game.attack(m)
-    W:run(30000)
-    -- the first try can happen before we know the server sends cooldown notices (not counted)
-    local n = said(mage, "exori fake")
-    local ye = book()["exori fake"]
-    assert.is_true(
-      n >= 2 and n <= 5, -- without cooldown notices: gives up after 5 silent tries
-      "tries "
-        .. n
-        .. " src "
-        .. tostring(ye.src)
-        .. " miss "
-        .. tostring(ye.miss)
-        .. " ok "
-        .. tostring(ye.ok)
-        .. " cd "
-        .. tostring(ye.cd)
-        .. " grp "
-        .. tostring(ye.grp)
-    )
-    W:run(10000)
-    assert.equal(n, said(mage, "exori fake"))
-    assert.equal("noeffect", book()["exori fake"].off)
-    assert.are.same({}, W.failures)
-  end)
+  it(
+    "words in the client table but unknown to the server become 'noeffect' after 2-3 tries; listed ones never turn off",
+    function()
+      world()
+      -- not in the list, from the client table (assumed a standard spell), unknown to the server
+      mage.ctx.Party.Book.importClient(
+        "    ['Fake'] = {id = 999, words = 'exori fake', exhaustion = 2000, premium = true, type = 'Instant', "
+          .. "icon = 'x', mana = 10, level = 20, soul = 0, group = {[1] = 2000}, vocations = {1, 5}},"
+      )
+      local m = monster(0, -3)
+      tank.ctx.g_game.attack(m)
+      W:run(30000)
+      -- the first try can happen before we know the server sends cooldown notices (not counted)
+      local n = said(mage, "exori fake")
+      local ye = book()["exori fake"]
+      assert.is_true(
+        n >= 2 and n <= 5, -- without cooldown notices: gives up after 5 silent tries
+        "tries "
+          .. n
+          .. " src "
+          .. tostring(ye.src)
+          .. " miss "
+          .. tostring(ye.miss)
+          .. " ok "
+          .. tostring(ye.ok)
+          .. " cd "
+          .. tostring(ye.cd)
+          .. " grp "
+          .. tostring(ye.grp)
+      )
+      W:run(10000)
+      assert.equal(n, said(mage, "exori fake"))
+      assert.equal("noeffect", book()["exori fake"].off)
+      assert.are.same({}, W.failures)
+    end
+  )
 
   it("own hp: strongest heal when low, cheapest when medium", function()
     world()
@@ -290,29 +293,41 @@ describe("Auto profile", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("melee: a missile-less single target hit is learned as 'single', an area spell guessed single from its words as 'area'", function()
-    world({
-      spells = {
-        ["exori ico"] = { id = 61, grp = 1, cd = 6000, gcd = 2000, mana = 24, kind = "single", dmg = 1, missile = false },
-        ["exori fury"] = { id = 400, grp = 1, cd = 8000, gcd = 2000, mana = 81, kind = "area", dmg = 1, radius = 3 },
-      },
-      prep = function()
-        W.spellList = "Spells for Level 16\nexori ico - Brutal Strike : 24\n\n"
-          .. "Spells for Level 100\nexori fury - Ultimate Groundshaker : 81"
-      end,
-    })
-    assert.equal("single", book()["exori fury"].kind) -- guessed from the words (wrong)
-    local m = monster(0, -1)
-    monster(-1, -1)
-    monster(1, -1)
-    tank.ctx.g_game.attack(m)
-    W:run(40000)
-    assert.equal("area", book()["exori fury"].kind)
-    assert.is_true(book()["exori fury"].kindLearned)
-    assert.equal("single", book()["exori ico"].kind)
-    assert.is_true(book()["exori ico"].kindLearned)
-    assert.are.same({}, W.failures)
-  end)
+  it(
+    "melee: a missile-less single target hit is learned as 'single', an area spell guessed single from its words as 'area'",
+    function()
+      world({
+        spells = {
+          ["exori ico"] = {
+            id = 61,
+            grp = 1,
+            cd = 6000,
+            gcd = 2000,
+            mana = 24,
+            kind = "single",
+            dmg = 1,
+            missile = false,
+          },
+          ["exori fury"] = { id = 400, grp = 1, cd = 8000, gcd = 2000, mana = 81, kind = "area", dmg = 1, radius = 3 },
+        },
+        prep = function()
+          W.spellList = "Spells for Level 16\nexori ico - Brutal Strike : 24\n\n"
+            .. "Spells for Level 100\nexori fury - Ultimate Groundshaker : 81"
+        end,
+      })
+      assert.equal("single", book()["exori fury"].kind) -- guessed from the words (wrong)
+      local m = monster(0, -1)
+      monster(-1, -1)
+      monster(1, -1)
+      tank.ctx.g_game.attack(m)
+      W:run(40000)
+      assert.equal("area", book()["exori fury"].kind)
+      assert.is_true(book()["exori fury"].kindLearned)
+      assert.equal("single", book()["exori ico"].kind)
+      assert.is_true(book()["exori ico"].kindLearned)
+      assert.are.same({}, W.failures)
+    end
+  )
 
   it("takes the spells matching its vocation from the client spell table", function()
     world()
@@ -429,44 +444,47 @@ describe("Auto profile", function()
     assert.are.same({}, W.failures)
   end)
 
-  it("follower behind (4-5 tiles): casts UE on the cluster around the leader; party hits do not turn single target into 'area'", function()
-    world({
-      profile = {},
-      spells = {
-        ["exori vis"] = { id = 88, grp = 1, cd = 2000, gcd = 2000, mana = 20, kind = "single", dmg = 1 },
-        ["exori amp vis"] = { id = 149, grp = 1, cd = 8000, gcd = 2000, kind = "single", dmg = 1, missile = false },
-        ["exevo gran mas vis"] = { id = 24, grp = 1, cd = 4000, gcd = 2000, kind = "area", dmg = 1, radius = 5 },
-        ["exevo gran mas flam"] = { id = 150, grp = 1, cd = 4000, gcd = 2000, kind = "area", dmg = 1, radius = 5 },
-      },
-      prep = function()
-        W.spellList = nil
-        mage.player.voc, mage.player.level = 0, 100 -- config: Mage = sorcerer
-      end,
-    })
-    -- a single monster first: other members hit another monster too (hp drops get mixed)
-    local other = monster(-6, -4)
-    local m = monster(2, -4)
-    tank.ctx.g_game.attack(m)
-    local tick = 0
-    W:run(20000, function()
-      tick = tick + 1
-      if tick % 50 == 0 then
-        other.hp = other.hp - 1
-        W:fireAll("onCreatureHealthPercentChange", other, other.hp)
-      end
-    end)
-    assert.equal("single", book()["exori amp vis"].kind)
-    assert.is_true(castsBy(W, "Mage", "exori amp vis") >= 2)
-    -- cluster: all 4-5 tiles from the follower (outside the 3-tile "near" count), UE radius 5
-    monster(1, -4)
-    monster(3, -4)
-    monster(2, -5)
-    local before = castsBy(W, "Mage", "exevo gran mas vis") + castsBy(W, "Mage", "exevo gran mas flam")
-    W:run(10000)
-    local after = castsBy(W, "Mage", "exevo gran mas vis") + castsBy(W, "Mage", "exevo gran mas flam")
-    assert.is_true(after - before >= 2, "UE not cast: " .. (after - before))
-    assert.are.same({}, W.failures)
-  end)
+  it(
+    "follower behind (4-5 tiles): casts UE on the cluster around the leader; party hits do not turn single target into 'area'",
+    function()
+      world({
+        profile = {},
+        spells = {
+          ["exori vis"] = { id = 88, grp = 1, cd = 2000, gcd = 2000, mana = 20, kind = "single", dmg = 1 },
+          ["exori amp vis"] = { id = 149, grp = 1, cd = 8000, gcd = 2000, kind = "single", dmg = 1, missile = false },
+          ["exevo gran mas vis"] = { id = 24, grp = 1, cd = 4000, gcd = 2000, kind = "area", dmg = 1, radius = 5 },
+          ["exevo gran mas flam"] = { id = 150, grp = 1, cd = 4000, gcd = 2000, kind = "area", dmg = 1, radius = 5 },
+        },
+        prep = function()
+          W.spellList = nil
+          mage.player.voc, mage.player.level = 0, 100 -- config: Mage = sorcerer
+        end,
+      })
+      -- a single monster first: other members hit another monster too (hp drops get mixed)
+      local other = monster(-6, -4)
+      local m = monster(2, -4)
+      tank.ctx.g_game.attack(m)
+      local tick = 0
+      W:run(20000, function()
+        tick = tick + 1
+        if tick % 50 == 0 then
+          other.hp = other.hp - 1
+          W:fireAll("onCreatureHealthPercentChange", other, other.hp)
+        end
+      end)
+      assert.equal("single", book()["exori amp vis"].kind)
+      assert.is_true(castsBy(W, "Mage", "exori amp vis") >= 2)
+      -- cluster: all 4-5 tiles from the follower (outside the 3-tile "near" count), UE radius 5
+      monster(1, -4)
+      monster(3, -4)
+      monster(2, -5)
+      local before = castsBy(W, "Mage", "exevo gran mas vis") + castsBy(W, "Mage", "exevo gran mas flam")
+      W:run(10000)
+      local after = castsBy(W, "Mage", "exevo gran mas vis") + castsBy(W, "Mage", "exevo gran mas flam")
+      assert.is_true(after - before >= 2, "UE not cast: " .. (after - before))
+      assert.are.same({}, W.failures)
+    end
+  )
 
   it("the 8.6 client sends no vocation (vocation 0): the list is loaded from the config role", function()
     world({

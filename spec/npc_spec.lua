@@ -46,37 +46,46 @@ describe("NPC sync", function()
     end
   end
 
-  it("followers come to the NPC, say the same lines in the same order and channel, the reply shows on the leader", function()
-    setup()
-    leaderTalks({ "hi", "mission", "yes" })
-    W:run(15000)
-    local want = { "1:hi", "11:mission", "11:yes" }
-    assert.are.same(want, npcLines(sup))
-    assert.are.same(want, npcLines(pala))
-    for _, cl in ipairs({ sup, pala }) do
-      assert.is_true(fake.dist(cl.player.pos, NPC) <= 3, cl.name .. " did not come to the NPC " .. fake.pk(cl.player.pos))
+  it(
+    "followers come to the NPC, say the same lines in the same order and channel, the reply shows on the leader",
+    function()
+      setup()
+      leaderTalks({ "hi", "mission", "yes" })
+      W:run(15000)
+      local want = { "1:hi", "11:mission", "11:yes" }
+      assert.are.same(want, npcLines(sup))
+      assert.are.same(want, npcLines(pala))
+      for _, cl in ipairs({ sup, pala }) do
+        assert.is_true(
+          fake.dist(cl.player.pos, NPC) <= 3,
+          cl.name .. " did not come to the NPC " .. fake.pk(cl.player.pos)
+        )
+      end
+      -- in turn: Pala does not start before Support is done
+      assert.is_true(first(pala, "hi") > first(sup, "hi"))
+      -- every line after the NPC reply
+      assert.is_true(first(sup, "mission") - first(sup, "hi") >= 300)
+      W:run(500)
+      assert.equal("Re: yes", tank.ctx.Party.peers.support.s.npcr)
+      assert.is_false(sup.ctx.Party.Npc.busy) -- back to following
+      assert.are.same({}, W.failures)
     end
-    -- in turn: Pala does not start before Support is done
-    assert.is_true(first(pala, "hi") > first(sup, "hi"))
-    -- every line after the NPC reply
-    assert.is_true(first(sup, "mission") - first(sup, "hi") >= 300)
-    W:run(500)
-    assert.equal("Re: yes", tank.ctx.Party.peers.support.s.npcr)
-    assert.is_false(sup.ctx.Party.Npc.busy) -- back to following
-    assert.are.same({}, W.failures)
-  end)
+  )
 
-  it("lines typed in the NPC tab (not echoed by the server) are captured; the filter does not multiply on reload", function()
-    setup()
-    assert.equal(1, #tank.consoleFilters)
-    tank.ctx.reload()
-    W:run(2000)
-    assert.equal(1, #tank.consoleFilters)
-    leaderTalks({ "hi", "mission", "yes", "trade" })
-    W:run(20000)
-    assert.are.same({ "1:hi", "11:mission", "11:yes", "11:trade" }, npcLines(sup))
-    assert.are.same({}, W.failures)
-  end)
+  it(
+    "lines typed in the NPC tab (not echoed by the server) are captured; the filter does not multiply on reload",
+    function()
+      setup()
+      assert.equal(1, #tank.consoleFilters)
+      tank.ctx.reload()
+      W:run(2000)
+      assert.equal(1, #tank.consoleFilters)
+      leaderTalks({ "hi", "mission", "yes", "trade" })
+      W:run(20000)
+      assert.are.same({ "1:hi", "11:mission", "11:yes", "11:trade" }, npcLines(sup))
+      assert.are.same({}, W.failures)
+    end
+  )
 
   it("a greeting without an NPC, a spell next to the NPC and chat are not copied", function()
     setup()
