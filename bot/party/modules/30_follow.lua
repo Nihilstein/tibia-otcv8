@@ -1,15 +1,15 @@
--- Takip: formasyon (AUTO/STACK/LINE), CHAIN, SPREAD, STOP + kat/teleport gecisi + kapi
--- Tek hareket yoneticisi: her turda TEK hedef, sadece hedef degisince / takilinca yeniden yol.
+-- Follow: formation (AUTO/STACK/LINE), CHAIN, SPREAD, STOP + floor/teleport transitions + doors
+-- Single movement manager: ONE target per tick, repath only when the target changes / when stuck.
 local P = Party
 local cfg = P.cfg.follow
 local F = { status = "-", formation = "stack", formationAt = 0 }
 P.Follow = F
 
 --------------------------------------------------------------------------
--- Iz (trail), gecis (transition), tehlikeli kare kaydi - herkes kaydeder
+-- Trail, transition and unsafe tile records - everyone records
 --------------------------------------------------------------------------
 local TRAIL_MAX = 15
-F.trails = {} -- trails[key] = {pos1(en yeni), pos2, ...}
+F.trails = {} -- trails[key] = {pos1(newest), pos2, ...}
 
 local function pushTrail(key, pos)
   if not pos then
@@ -43,8 +43,8 @@ function F.markUnsafe(pos)
   if unsafe[k] then
     return
   end
-  if unsafeCount > 600 then -- tasmasin
-    -- `next` sandbox'ta yok (executor.lua:80-100): ilk anahtari pairs ile al
+  if unsafeCount > 600 then -- cap the size
+    -- `next` is not in the sandbox (executor.lua:80-100): take the first key with pairs
     for kk in pairs(unsafe) do -- luacheck: ignore 512
       unsafe[kk] = nil
       break
@@ -55,8 +55,8 @@ function F.markUnsafe(pos)
   unsafe[k] = true
 end
 
--- minimap rengi elde olan cagiran icin (gezgin: ayni kareye ikinci minimap sorgusu olmasin):
--- isaretli tehlikeli kare ya da merdiven rengi -> true. Kare (pathable) kontrolu cagirana kalir.
+-- for callers that already have the minimap color (roamer: no second minimap query for the same tile):
+-- marked unsafe tile or stair color -> true. The tile (pathable) check is left to the caller.
 function F.unsafeByColor(pos, color)
   if unsafe[P.posKey(pos)] then
     return true
@@ -64,12 +64,12 @@ function F.unsafeByColor(pos, color)
   return type(color) == "number" and color >= cfg.floorChangeMinimapColor and color <= cfg.floorChangeMinimapColor + 3
 end
 
--- itemOk: "pathable degil" kontrolunu atla (Box/Orb karesi pathable degil ama ustune basilir)
+-- itemOk: skip the "not pathable" check (a Box/Orb tile is not pathable but can be stepped on)
 function F.isUnsafe(pos, itemOk)
   if unsafe[P.posKey(pos)] then
     return true
   end
-  -- merdiven/delik/rampa: minimap 210-213 (OTCv8 map.cpp findEveryPath ile ayni aralik)
+  -- stairs/hole/ramp: minimap 210-213 (same range as OTCv8 map.cpp findEveryPath)
   local ok, color = pcall(g_map.getMinimapColor, pos)
   if
     ok
@@ -82,7 +82,7 @@ function F.isUnsafe(pos, itemOk)
   if itemOk then
     return false
   end
-  -- portal/forcefield/alan: minimapte renk yok ama "pathable" degil
+  -- portal/forcefield/field: no minimap color but not "pathable"
   local tile = g_map.getTile(pos)
   return tile ~= nil and not tile:isPathable()
 end
@@ -101,12 +101,13 @@ P.on("useWith", function(pos, itemId, target)
 end)
 
 local trSeq = 0
-local lastStep = nil -- son tek kare adim: portal tespiti icin
-local activeTr = nil -- su an uyguladigim gecis
-F.done = {} -- uyguladigim gecis id'leri
+local lastStep = nil -- last single-tile step: for portal detection
+local activeTr = nil -- transition I am currently executing
+F.done = {} -- ids of transitions I have executed
 
--- Kalici rota grafi: gordugum her gecis (kendi + diger uyelerin), karakter hafizasinda (P.store.routes).
--- Olunce kasabada dogan takipci liderin son 20 gecisinde olmayan yolu (kasaba -> portal -> av) buradan bulur.
+-- Persistent route graph: every transition I have seen (mine + other members'), in character storage (P.store.routes).
+-- A follower that respawns in town after dying finds the way (town -> portal -> hunt) that is not in the
+-- leader's last 20 transitions here.
 P.store.routes = type(P.store.routes) == "table" and P.store.routes or {}
 local routes = P.store.routes
 local routeIdx = {}
@@ -167,13 +168,13 @@ P.on("selfMove", function(newPos, oldPos)
     return
   end
   if newPos.z == oldPos.z and P.dist(newPos, oldPos) <= 1 then
-    -- portal karesi pathable degil: basildigi an kaydet (isinlaninca kare haritadan gidebilir)
+    -- portal tile is not pathable: record it the moment it is stepped on (after teleport it may leave the map)
     local tile = g_map.getTile(newPos)
     lastStep =
       { from = P.copyPos(oldPos), to = P.copyPos(newPos), at = P.now(), portal = tile ~= nil and not tile:isPathable() }
     return
   end
-  -- kat degisimi / teleport (olum -> tapinak isinlanmasi gecis degil)
+  -- floor change / teleport (death -> temple teleport is not a transition)
   if P.Revive and P.Revive.armed then
     return
   end
@@ -182,7 +183,7 @@ P.on("selfMove", function(newPos, oldPos)
   end
   F.escapePending = nil
   local t = P.now()
-  -- ayni olay iki kez gelirse (istemci tekrar bildirimi) ikinci kaydi atla
+  -- if the same event arrives twice (client re-notification) skip the second record
   local last = P.state.tr[1]
   if last and P.samePos(last.from, oldPos) and P.samePos(last.to, newPos) and t - (last.at or 0) < 1500 then
     return
@@ -191,17 +192,17 @@ P.on("selfMove", function(newPos, oldPos)
   local x = { id = os.time() * 100 + (trSeq % 100), at = t, from = P.copyPos(oldPos), to = P.copyPos(newPos) }
   if lastUse and t - lastUse.t < 2500 and P.dist(lastUse.pos, oldPos) <= 1 and lastUse.pos.z == oldPos.z then
     x.use = { pos = lastUse.pos, itemId = lastUse.itemId }
-    x.kind = "kullan"
+    x.kind = "use"
   elseif lastUseWith and t - lastUseWith.t < 2500 and P.dist(lastUseWith.pos, oldPos) <= 1 then
     x.useWith = { pos = lastUseWith.pos, itemId = lastUseWith.itemId }
-    x.kind = "esya"
+    x.kind = "item"
   elseif lastStep and lastStep.portal and P.samePos(lastStep.to, oldPos) and t - lastStep.at < 1500 then
-    -- portal: once portal karesine adim (from->P), sonra isinlanma (P->to). Gecis = onceki kareden P'ye adim
+    -- portal: first a step onto the portal tile (from->P), then the teleport (P->to). Transition = step from the previous tile to P
     x.from, x.enter, x.kind = lastStep.from, P.copyPos(oldPos), "portal"
     F.markUnsafe(x.enter)
   else
-    -- merdiven: sunucu dogrudan hedef kata tasir; girilen kare = from + son yon
-    x.kind = "kat/isinlanma"
+    -- stairs: the server moves us straight to the target floor; entered tile = from + last direction
+    x.kind = "floor/teleport"
     local d = g_game.getLastWalkDir()
     if d and P.DIRS[d] then
       x.enter = P.offset(oldPos, d)
@@ -212,14 +213,14 @@ P.on("selfMove", function(newPos, oldPos)
   lastUse, lastUseWith = nil, nil
   table.insert(P.state.tr, 1, x)
   addRoute(x)
-  while #P.state.tr > 20 do -- olup tapinaktan donen takipci uzun gecis zincirini izleyebilsin
+  while #P.state.tr > 20 do -- so a follower returning from the temple after death can follow a long transition chain
     table.remove(P.state.tr)
   end
   if activeTr then
     F.done[activeTr.id] = true
     activeTr = nil
   end
-  F.plan = nil -- yeni konumdan yeniden planla
+  F.plan = nil -- replan from the new position
 end)
 
 P.on("creatureMove", function(c, newPos)
@@ -232,7 +233,7 @@ P.on("creatureMove", function(c, newPos)
   end
 end)
 
--- Diger uyelerin gecis girislerini ogren (kendi yollarimizda kacinmak icin)
+-- Learn other members' transition entries (to avoid them in our own paths)
 P.on("peerState", function(_, s)
   if type(s.tr) ~= "table" then
     return
@@ -254,13 +255,13 @@ P.on("beforeWrite", function(st)
 end)
 
 --------------------------------------------------------------------------
--- Kare kontrolleri
+-- Tile checks
 --------------------------------------------------------------------------
 local function memberCreature(c)
   return c:isPlayer() and P.byKey[P.key(c:getName())] ~= nil
 end
 
--- yurunebilir + gecis karesi degil + parti disi creature yok
+-- walkable + not a transition tile + no non-party creature
 local function freeTile(pos)
   local tile = g_map.getTile(pos)
   if not tile or not tile:isWalkable(true) then
@@ -286,7 +287,7 @@ local function inFrontCone(apos, adir, pos)
   return P.dist(apos, pos) <= cfg.frontGuard and (dx * v.x + dy * v.y) > 0
 end
 
--- liderin onundeki serit (koridor): ileri 1..frontGuard+3, yan <= 1
+-- lane in front of the leader (corridor): forward 1..frontGuard+3, side <= 1
 local function inLane(apos, adir, pos)
   local v = P.DIRS[adir]
   if not v then
@@ -297,7 +298,7 @@ local function inLane(apos, adir, pos)
   return fwd > 0 and fwd <= cfg.frontGuard + 3 and math.abs(dx * v.y - dy * v.x) <= 1
 end
 
--- liderden uzaga (one) bos kare: duz, sonra capraz-on (koridorda zincirleme geri cekilme)
+-- free tile away from the leader (ahead): straight, then diagonal-forward (chained retreat in a corridor)
 local function aheadTile(my, adir)
   local v = P.DIRS[adir]
   if not v then
@@ -317,7 +318,7 @@ local function aheadTile(my, adir)
   return nil
 end
 
--- seritten yana cik (acik alan); yoksa nil
+-- step sideways out of the lane (open area); nil if none
 local function laneSide(apos, adir, my)
   local best, bestD
   for d = 0, 7 do
@@ -340,8 +341,8 @@ local function laneSide(apos, adir, my)
   return best
 end
 
--- arkamda (lider tarafinda) parti uyesi var ve yana kacacak yeri yok (koridor):
--- cekilmek icin benim kareme muhtac
+-- there is a party member behind me (leader side) with no room to dodge sideways (corridor):
+-- it needs my tile to get out of the way
 local function blockedBehind(apos, adir, my)
   local v = P.DIRS[adir]
   local bp = v and { x = my.x - v.x, y = my.y - v.y, z = my.z }
@@ -368,16 +369,16 @@ local function blockedBehind(apos, adir, my)
       and not inLane(apos, adir, p)
       and not P.samePos(p, apos)
     then
-      return false -- yana kacabilir, beni beklemesin
+      return false -- it can dodge sideways, no need to wait for me
     end
   end
   return true
 end
 
 --------------------------------------------------------------------------
--- Liderin niyeti: yurume tusuna basinca yonu yayinlar (capraz tusla donulmez,
--- takipciler aksi halde liderin geri/capraz gitmek istedigini bilemez)
--- Tuslar: game_walking/walking.lua:48-118 (ok, Numpad, chat kapaliyken WASD+QEZC)
+-- Leader intent: broadcasts the direction when a walk key is pressed (a diagonal key does not turn,
+-- otherwise followers cannot know the leader wants to go back/diagonally)
+-- Keys: game_walking/walking.lua:48-118 (arrows, Numpad, WASD+QEZC when chat is off)
 --------------------------------------------------------------------------
 local WALK_KEYS = {
   Up = 0,
@@ -412,7 +413,7 @@ if P.isLeader then
       return
     end
     local t = P.now()
-    F.lastKeyAt = t -- 75_pickup: lider elle yuruyor mu
+    F.lastKeyAt = t -- 75_pickup: is the leader walking manually
     local cur = P.state.intent
     if cur and cur.d == d and t - lastAt < 150 then
       return
@@ -420,7 +421,7 @@ if P.isLeader then
     n, lastAt = n + 1, t
     P.state.intent = { d = d, n = n }
   end
-  -- bot yuruyusu (gezgin / Box-Orb / donus): tus yok ama takipciler ayni sekilde yol versin
+  -- bot walking (roamer / Box-Orb / return): no key, but followers should give way the same way
   function F.setIntent(d)
     if not P.DIRS[d] then
       return
@@ -436,14 +437,14 @@ if P.isLeader then
   local function safe(keys)
     local ok, err = pcall(onWalkKey, keys)
     if not ok then
-      P.warn("tus hatasi: " .. tostring(err), "intent")
+      P.warn("key error: " .. tostring(err), "intent")
     end
   end
   onKeyDown(safe)
   onKeyPress(safe)
 end
 
--- takipci: liderin taze niyeti varsa onun yonu, yoksa baktigi yon
+-- follower: the leader's fresh intent direction if any, otherwise the direction it faces
 local seen = { n = nil, at = -100000, d = nil }
 local function frontDir(akey, a)
   if akey == P.leaderKey then
@@ -462,7 +463,7 @@ local function frontDir(akey, a)
 end
 F.frontDir = frontDir
 
--- liderin onundeysem: on koni disinda, lidere en yakin bos komsu kare
+-- if I am in front of the leader: the free neighbour tile outside the front cone closest to the leader
 local function dodgeTile(apos, adir, my)
   local best, bestD
   for d = 0, 7 do
@@ -477,8 +478,8 @@ local function dodgeTile(apos, adir, my)
   return best
 end
 
--- cikmaz koridor: one kacacak yer yok, onumdeki kare merdiven (kat degisimi, portal degil) -> ona bas.
--- Lider geri donup inerken takipciler merdivenin onunde dizilip onu kilitlemesin (oyunda goruldu).
+-- dead-end corridor: nowhere to dodge ahead, the tile in front is a stair (floor change, not portal) -> step on it.
+-- Followers must not line up in front of the stairs and block the leader turning back to descend (seen in game).
 local function isStair(p)
   local ok, color = pcall(g_map.getMinimapColor, p)
   if
@@ -516,7 +517,7 @@ local function stairAhead(my, adir)
 end
 
 --------------------------------------------------------------------------
--- Hareket yoneticisi
+-- Movement manager
 --------------------------------------------------------------------------
 local M = { dest = nil, issuedAt = 0, progPos = nil, progAt = 0, doorAt = 0, longDest = nil, longAt = -1e9 }
 F.move = M
@@ -531,7 +532,7 @@ local function stopWalking()
 end
 F.stop = stopWalking
 
--- yoldaki tehlikeli kareden (hedef haric) once kes
+-- cut the path before an unsafe tile (except the target)
 local function cutUnsafe(from, path, allowLast)
   local p = from
   for i, d in ipairs(path) do
@@ -548,7 +549,7 @@ local function cutUnsafe(from, path, allowLast)
   return path
 end
 
--- kapali kapiyi ac: hedef yonundeki komsu, yurunemeyen ve kullanilabilir esya
+-- open a closed door: neighbour toward the target, unwalkable, with a usable item
 local function tryDoor(t, my, dest)
   if t - M.doorAt < cfg.doorRetry then
     return false
@@ -557,7 +558,7 @@ local function tryDoor(t, my, dest)
   if not d then
     return false
   end
-  local ring = { 0, 4, 1, 5, 2, 6, 3, 7 } -- pusula sirasi
+  local ring = { 0, 4, 1, 5, 2, 6, 3, 7 } -- compass order
   local idx = 1
   for i, v in ipairs(ring) do
     if v == d then
@@ -580,7 +581,7 @@ local function tryDoor(t, my, dest)
   return false
 end
 
--- yol uzerindeki creature'lar sadece parti uyesi mi (canavar/yabanci oyuncu varsa dolanmak dogru)
+-- are the creatures on the path only party members (with monsters/strangers going around is right)
 local function memberOnly(from, path)
   local p = from
   for i = 1, math.min(#path, 12) do
@@ -617,7 +618,7 @@ function F.goTo(t, dest, opts)
   local stuck = t - M.progAt > cfg.stuckMs
   local walking = me:isWalking() or me:isAutoWalking()
 
-  -- ayni hedefe zaten gidiyorsak dokunma
+  -- already heading to the same target: leave it
   if walking and M.dest and P.dist(M.dest, dest) < cfg.repathMove and not stuck then
     return false
   end
@@ -625,7 +626,7 @@ function F.goTo(t, dest, opts)
     return false
   end
 
-  -- komsu kare: tek adim (anlik tepki)
+  -- neighbour tile: single step (instant reaction)
   if P.dist(my, dest) == 1 and prec == 0 then
     if not walking then
       local tile = g_map.getTile(dest)
@@ -640,10 +641,10 @@ function F.goTo(t, dest, opts)
     end
   end
 
-  -- ignoreNonPathable YOK: yol portal/alan uzerinden gecmesin (hedef karenin kendisi serbest)
-  local maxPath = opts.maxPath or cfg.maxPath -- gezgin uzak hedef: kendi siniri
+  -- NO ignoreNonPathable: the path must not cross a portal/field (the target tile itself is allowed)
+  local maxPath = opts.maxPath or cfg.maxPath -- roamer far target: its own limit
   local path = findPath(my, dest, maxPath, { precision = prec })
-  -- lider (bot yuruyusu): onumu sadece takipci kapatiyorsa uzun dolambac yerine duz yol + niyet (takipciler cekilir)
+  -- leader (bot walking): if only followers block the way, direct path + intent instead of a long detour (they move aside)
   if F.setIntent and (not path or #path > 4) then
     local direct = findPath(my, dest, maxPath, { ignoreCreatures = true, precision = prec })
     if direct and (not path or #path > #direct + 4) and memberOnly(my, direct) then
@@ -657,8 +658,8 @@ function F.goTo(t, dest, opts)
     if tryDoor(t, my, dest) then
       return false
     end
-    -- uzak hedef (lider kayboldu / oldukten sonra donus): istemcinin uzun yol aramasi
-    -- (LocalPlayer:autoWalk: minimap uzerinden, 127 adimlik parcalarla kendisi devam eder)
+    -- far target (leader lost / return after death): the client's long path search
+    -- (LocalPlayer:autoWalk: over the minimap, continues by itself in 127-step chunks)
     if P.dist(my, dest) > 7 and opts.longWalk ~= false then
       local same = M.longDest and P.dist(M.longDest, dest) < 3
       if not same or (not walking and t - M.longAt > 2000) then
@@ -676,8 +677,8 @@ function F.goTo(t, dest, opts)
   if #path == 0 then
     return false
   end
-  -- game.cpp Game::autoWalk: 8.6'da (GameNewWalking yok) 127 adimdan uzun yol reddedilir ("Auto walk path
-  -- too great"), karakter hic yurumez. Ilk parcayi yuru; bitince yeniden yol (ayni hedef).
+  -- game.cpp Game::autoWalk: on 8.6 (no GameNewWalking) a path longer than 127 steps is rejected ("Auto walk path
+  -- too great") and the character does not walk at all. Walk the first chunk; then repath (same target).
   local maxSteps = cfg.maxWalkSteps or 100
   if #path > maxSteps then
     local cut = {}
@@ -695,9 +696,9 @@ function F.goTo(t, dest, opts)
 end
 
 --------------------------------------------------------------------------
--- Hedef kare hesabi
+-- Target tile calculation
 --------------------------------------------------------------------------
--- Cevrimici + ayni kattaki takipciler (config sirasi)
+-- Online followers on the same floor (config order)
 local function activeFollowers(z)
   local list = {}
   for _, m in ipairs(P.followers) do
@@ -709,7 +710,7 @@ local function activeFollowers(z)
   return list
 end
 
--- Liderin arka/yan kareleri (on koni haric), rank: 0 tam arka, 1 arka capraz, 2 yan
+-- Leader's rear/side tiles (front cone excluded), rank: 0 straight behind, 1 rear diagonal, 2 side
 local function rearSlots(apos, adir)
   local v = P.DIRS[adir] or P.DIRS[2]
   local slots = {}
@@ -729,7 +730,7 @@ local function rearSlots(apos, adir)
   return slots
 end
 
--- Deterministik dagitim: her client ayni sonucu bulur
+-- Deterministic assignment: every client gets the same result
 local function assignSlot(slots, followers, my)
   local taken = {}
   for _, f in ipairs(followers) do
@@ -768,13 +769,13 @@ local function trailOf(key, a)
   return tr or {}
 end
 
--- LINE: liderin izinde k. kare
+-- LINE: k-th tile on the leader's trail
 local function lineSlot(akey, a, idx)
   local tr = trailOf(akey, a)
   local n = 0
   local prev = a.pos
   for _, p in ipairs(tr) do
-    -- iz kopugu (portal/kat): oncesi diger tarafta kalir, oraya donme
+    -- trail break (portal/floor): what came before is on the other side, do not go back there
     if p.z ~= prev.z or P.dist(p, prev) > 2 then
       return nil
     end
@@ -810,7 +811,7 @@ local function spreadSlot(a, idx)
 end
 
 local function chainAnchor()
-  -- lider, sonra config sirasindaki takipciler: ben kendimden onceki cevrimici olani izlerim
+  -- leader, then followers in config order: I follow the online one right before me
   local prev = P.leaderKey
   for _, m in ipairs(P.followers) do
     if m.key == P.myKey then
@@ -824,7 +825,7 @@ local function chainAnchor()
 end
 
 --------------------------------------------------------------------------
--- Gecis (kat / teleport) takibi
+-- Transition (floor / teleport) following
 --------------------------------------------------------------------------
 local function transitionsOf(key)
   local p = P.peers[key]
@@ -854,9 +855,10 @@ local function pickTransition(akey, my, apos)
   return best
 end
 
--- Rota plani (Dijkstra, gecisler dugum): benden lidere en kisa "yuru + gecis + yuru ..." zinciri; ilk gecisi doner.
--- Yurume maliyeti kare mesafesi (duvarlari bilmez); dogrudan yurumede ilerleme yoksa (ayni katta ama ayri
--- bolge: kasaba / av alani) dogrudan yol bir sure gecersiz sayilir. Ulasilamayan gecis 5 dk dislanir.
+-- Route plan (Dijkstra, transitions are nodes): shortest "walk + transition + walk ..." chain from me to the
+-- leader; returns the first transition. Walk cost is tile distance (ignores walls); if direct walking makes no
+-- progress (same floor but separate area: town / hunting ground) the direct path is invalid for a while.
+-- An unreachable transition is excluded for 5 min.
 local function planRoute(t, my, apos)
   local walkMax = cfg.routeWalkMax or 250
   local bestCost, best = math.huge, nil
@@ -918,9 +920,9 @@ local function runTransition(t, my, x)
   local near = (x.enter and P.samePos(my, x.from)) or (not x.enter and P.dist(my, target) <= 1 and my.z == target.z)
   if not near then
     trArriveAt = 0
-    F.status = string.format("gecise gidiyor (%s %d,%d)", tostring(x.kind or "?"), target.x, target.y)
+    F.status = string.format("going to transition (%s %d,%d)", tostring(x.kind or "?"), target.x, target.y)
     if x.enter then
-      -- from portalin kendisiyse (eski kayit/portal pathable degil) uzerine basmaya izin ver
+      -- if from is the portal itself (old record / portal not pathable) allow stepping on it
       return F.goTo(t, x.from, { allowUnsafeLast = true })
     end
     return F.goTo(t, target, { precision = 1 })
@@ -930,14 +932,14 @@ local function runTransition(t, my, x)
     trArriveAt = t
   end
   if t - trArriveAt < cfg.transitionStagger * math.max(0, P.followerIndex - 1) then
-    F.status = "gecis sirasi bekleniyor"
+    F.status = "waiting for transition turn"
     return
   end
   if t - (F.trAt or 0) < cfg.transitionRetry then
     return
   end
   F.trAt = t
-  F.status = "gecis: " .. tostring(x.kind or "?")
+  F.status = "transition: " .. tostring(x.kind or "?")
   if x.enter then
     walk(P.dirTo(my, x.enter))
   elseif x.use then
@@ -957,7 +959,7 @@ local function runTransition(t, my, x)
 end
 
 --------------------------------------------------------------------------
--- Ana takip turu
+-- Main follow tick
 --------------------------------------------------------------------------
 local lostAt = 0
 local stoppedOnce = false
@@ -983,7 +985,7 @@ P.every("follow", cfg.interval, function(t)
   end
   stoppedOnce = false
 
-  -- NPC ile konusuyor (70_npc) / Box-Orb aliyor (75_pickup): hareketi o yonetir
+  -- talking to an NPC (70_npc) / picking up Box-Orb (75_pickup): that module drives movement
   if P.Npc and P.Npc.busy then
     F.status = P.Npc.status
     return
@@ -999,7 +1001,7 @@ P.every("follow", cfg.interval, function(t)
     if lostAt == 0 then
       lostAt = t
     end
-    F.status = "lider kayip"
+    F.status = "leader lost"
     if t - lostAt > cfg.lostHoldMs then
       stopWalking()
     end
@@ -1007,9 +1009,9 @@ P.every("follow", cfg.interval, function(t)
   end
   lostAt = 0
 
-  -- merdivenden yol verdim: lider de gelir; hemen geri cikip yine onu kilitleme
+  -- I gave way via the stairs: the leader comes too; do not go straight back and block it again
   if F.escape and a.pos.z ~= my.z and t - F.escape.at < (cfg.escapeHoldMs or 6000) then
-    F.status = "merdivenden yol verdi, lider bekleniyor"
+    F.status = "gave way via stairs, waiting for leader"
     if P.samePos(my, F.escape.to) then
       local off = dodgeTile(my, nil, my)
       if off then
@@ -1018,22 +1020,22 @@ P.every("follow", cfg.interval, function(t)
     end
     return
   end
-  -- farkli kat / ekran disi uzak / ayni katta ama yol yok (duvar arkasina portal) -> liderin gecisini kullan
+  -- other floor / far off screen / same floor but no path (portal behind a wall) -> use the leader's transition
   local x = pickTransition(akey, my, a.pos)
   local far = a.pos.z ~= my.z or P.dist(a.pos, my) > 8 or (not a.visible and P.dist(a.pos, my) > 7)
-  -- uzaktayken lidere yaklasamiyorsam (ayri bolge) dogrudan yolu bir sure birak -> kayitli rota
+  -- far away and not getting closer to the leader (separate area): drop the direct path for a while -> saved route
   local ad = P.dist(a.pos, my) + (a.pos.z ~= my.z and 100 or 0)
   if not far or not F.farBest or ad < F.farBest - 2 then
     F.farBest, F.farAt = ad, t
   elseif t - F.farAt > (cfg.directStuckMs or 15000) then
     F.directBadUntil, F.farBest, F.farAt = t + 120000, ad, t
   end
-  -- ayni katta lider sadece uzaksa YURU: kayitli rota (duvar bilmez) yakindaki baska spawn portalini secebilir.
-  -- Rota plani: farkli kat ya da dogrudan yurume 15 sn ilerlemedi (ayri bolge).
+  -- same floor and the leader is merely far: WALK. The saved route (ignores walls) could pick another nearby spawn portal.
+  -- Route plan: other floor, or direct walking made no progress for 15 s (separate area).
   local sameZ = a.pos.z == my.z
   local directBad = (F.directBadUntil or 0) >= t
   if x and sameZ and not directBad and P.dist(my, x.from) >= P.dist(my, a.pos) then
-    x = nil -- liderin gecisi lidere yurumekten uzak: once yuru
+    x = nil -- leader's transition is farther than walking to the leader: walk first
   end
   if far and (not sameZ or directBad) then
     if not F.plan or t - F.plan.at > 2000 then
@@ -1043,7 +1045,7 @@ P.every("follow", cfg.interval, function(t)
     if px and (not x or px.id ~= x.id) then
       x = px
     end
-    -- gecise gidemiyorum (yol yok): o gecisi 5 dk disla
+    -- cannot reach the transition (no path): exclude it for 5 min
     if x and activeTr and activeTr.id == x.id and t - (F.trStartAt or t) > (cfg.routeTryMs or 60000) then
       local r = routeIdx[x.k or ""]
       if r then
@@ -1053,7 +1055,7 @@ P.every("follow", cfg.interval, function(t)
     end
   end
   if x and not far and not (activeTr and activeTr.id == x.id) then
-    -- yuruyerek yol portaldan cok uzun degilse yuru; degilse liderin yaptigini yap (portal)
+    -- walk if the walking path is not much longer than via the portal; otherwise do what the leader did (portal)
     local path = findPath(my, a.pos, cfg.maxPath, { ignoreCreatures = true, precision = 1 })
     local via = P.dist(my, x.from) + 1 + P.dist(x.to, a.pos)
     if path and #path <= via + 4 then
@@ -1064,7 +1066,7 @@ P.every("follow", cfg.interval, function(t)
     return runTransition(t, my, x)
   end
   if a.pos.z ~= my.z then
-    F.status = "kat farkli, gecis yok (kayit " .. #transitionsOf(akey) .. ")"
+    F.status = "different floor, no transition (records " .. #transitionsOf(akey) .. ")"
     return
   end
   activeTr = nil
@@ -1113,9 +1115,9 @@ P.every("follow", cfg.interval, function(t)
     F.status = (ctl.mode == "auto" and "AUTO-" or "") .. want:upper()
   end
 
-  -- lider bana dogru yurumek istiyor (LINE/CHAIN hedefi de onunde kalabilir): yana cekil
-  -- (eski V4.4.10 "yield": yana yer yoksa koridorda zincirleme one kac; ondeki uye de kacar)
-  -- CHAIN'de capa onumdeki uye: yol verme her modda liderin konumu ve niyetiyle
+  -- the leader wants to walk toward me (a LINE/CHAIN target may also be in front of it): step aside
+  -- (old V4.4.10 "yield": with no room sideways, chain-retreat ahead in a corridor; the member ahead moves too)
+  -- In CHAIN the anchor is the member ahead of me: giving way always uses the leader's position and intent
   local ya, ydir, yint = a, adir, intent
   if akey ~= P.leaderKey then
     local la = P.memberInfo(P.leaderKey)
@@ -1136,22 +1138,22 @@ P.every("follow", cfg.interval, function(t)
         or P.samePos(dest, my)
         or inFrontCone(ap, ydir, dest)
         or inLane(ap, ydir, dest)
-        or t - M.progAt > 300 -- hedefe gidemiyor (koridor): yine de cekil
+        or t - M.progAt > 300 -- cannot reach the target (corridor): move aside anyway
       )
     then
       local side = dodgeTile(ap, ydir, my) or aheadTile(my, ydir)
       if side then
         dest, prec = side, 0
-        F.status = F.status .. " (yol ver)"
+        F.status = F.status .. " (give way)"
       end
     elseif inLane(ap, ydir, my) and blockedBehind(ap, ydir, my) then
       local ahead = laneSide(ap, ydir, my) or aheadTile(my, ydir)
       if ahead then
         dest, prec = ahead, 0
-        F.status = F.status .. " (yol ac)"
+        F.status = F.status .. " (clear way)"
       end
     end
-    -- cikmaz koridorun ucu merdiven: kacacak kare yok -> merdivenden in/cik, lider gelene kadar orada bekle
+    -- dead-end corridor ends in stairs: no tile to dodge to -> take the stairs, wait there until the leader comes
     if
       (inFrontCone(ap, ydir, my) or inLane(ap, ydir, my))
       and not dodgeTile(ap, ydir, my)
@@ -1161,18 +1163,18 @@ P.every("follow", cfg.interval, function(t)
       if st then
         dest, prec, unsafeOk = st, 0, true
         F.escapePending = t
-        F.status = F.status .. " (merdivenden yol ver)"
+        F.status = F.status .. " (give way via stairs)"
       end
     end
   end
 
-  -- on koniye asla girme: oradaysam hedefe hemen git (hedef koni disinda)
+  -- never enter the front cone: if I am there go to the target at once (target is outside the cone)
   if dest and P.samePos(dest, my) and not inFrontCone(a.pos, adir, my) then
     M.dest = nil
     return
   end
   if far then
-    F.status = "lider uzak, gecis yok (kayit " .. #transitionsOf(akey) .. ")"
+    F.status = "leader far, no transition (records " .. #transitionsOf(akey) .. ")"
   end
   F.goTo(t, dest, { precision = prec or 0, allowUnsafeLast = unsafeOk })
 end)
