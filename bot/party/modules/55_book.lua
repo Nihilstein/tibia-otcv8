@@ -550,6 +550,9 @@ P.on("text", function(_, text)
         e.needMana = me:getMana() + 1
       elseif f[2] == "none" and c.key:find("^#") then
         e.noneUntil, e.have = P.now() + 120000, false
+        -- the server may refuse hotkey use (closed bag): 57_bags opens the bag again and keeps it open;
+        -- if the item is found there it is used from the bag, otherwise it really ran out
+        B.reopenAt = P.now()
       elseif f[2] == "target" and not e.kindSure then
         e.kind, e.kindLearned = "single", true
       elseif f[2] == "exhausted" and e.grp then

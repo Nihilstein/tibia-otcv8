@@ -56,4 +56,5 @@
 - Roam town detection: after a teleport/login, NPC in view (or login in PZ) with no monster -> town, remembered in `P.store.townZones` (radius 30); roam waits there, resumes when a monster is in view. Waiting for in-game test.
 - Return from town: route plan uses known walk links + leader arrival transition (state.ent); no other-spawn portal from the temple. Waiting for in-game test.
 - Left-behind follower: follows the leader's footprints (state.crumbs) when the long path search fails. Waiting for in-game test.
+- Strongest spell fix (range 7, guessed-area spells cast on a target in range), UH/MR take turns, party led by someone else -> leave (20_party), AOL: empty neck -> "!aol" (58_aol, UNVERIFIED that it goes on the neck), "Follow: separated Ns" console line after 30 s. Rune bags stay open, reopened when hotkey use is refused. Stress sim (spec/stress_spec.lua, STRESS=1): 5 maps x 8 min, followers always back within 25 s. Waiting for in-game test.
 - Open: Farm Mode (monster death -> return; PK death -> whole party waits in the temple; design agreed, not implemented). "Problem on the way back" reported by the user: details not yet known.

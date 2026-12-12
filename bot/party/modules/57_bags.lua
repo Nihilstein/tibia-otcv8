@@ -35,8 +35,26 @@ local function noteSeen()
   B.runeScanAt = nil -- book scan right away
 end
 
+-- a bag holding a rune/potion stays open (some servers refuse hotkey use from a closed bag)
+local function usable(c)
+  for _, item in ipairs(call(c, "getItems") or {}) do
+    local id = call(item, "getId")
+    local e = id and B.book["#" .. id]
+    if id and (B.RUNES[id] or (e and e.rune)) then
+      return true
+    end
+  end
+  return false
+end
+
 P.every("bags", 300, function(t)
   if S.phase == "done" then
+    -- a closed-bag use was refused ("Sorry, not possible."): open the bags again (at most once a minute)
+    if B.reopenAt and t - (S.reopenedAt or -1e9) >= (cfg.bagReopenMs or 60000) then
+      B.reopenAt, S.reopenedAt = nil, t
+      S.phase, S.at = "wait", t - (cfg.bagDelayMs or 3000)
+      P.log("Bags: a rune/potion could not be used from a closed bag, opening it again", "bags:reopen", 0)
+    end
     return
   end
   local me = P.me()
@@ -99,11 +117,11 @@ P.every("bags", 300, function(t)
       I.fast = false
     end
     for id, c in pairs(containers()) do
-      if not S.before[id] then
+      if not S.before[id] and not (cfg.keepRuneBags ~= false and usable(c)) then
         pcall(g_game.close, c)
       end
     end
     S.phase = "done"
-    P.log("Bags scanned: items remembered, usable even with the bag closed", "bags", 0)
+    P.log("Bags scanned: items remembered (bags with runes/potions stay open)", "bags", 0)
   end
 end)

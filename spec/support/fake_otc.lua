@@ -126,6 +126,14 @@ function M.new(opts)
   -- backpack (slot 3): the owning client's bag
   function Creature:getInventoryItem(slot)
     local cl = self.cl
+    if slot == 2 and cl then
+      local id = cl.neckId
+      return id and {
+        getId = function()
+          return id
+        end,
+      } or nil
+    end
     if slot ~= 3 or not cl or cl.noBag then
       return nil
     end
@@ -283,6 +291,7 @@ function M.new(opts)
     local cl = { name = name, cb = {}, macros = {}, said = {}, attacked = nil, chase = 1, autowalks = 0 }
     cl.player = self:creature(name, pos, "player")
     cl.player.cl = cl
+    cl.neckId = 2173 -- wears an amulet of loss (58_aol: no "!aol")
     cl.bagItem = {
       isBag = true,
       getId = function()
@@ -526,6 +535,11 @@ function M.new(opts)
           l.shield = 4
         end
       end,
+      partyLeave = function()
+        cl.player.shield = 0
+        cl.player.invitedBy = nil
+        cl.partyLeaves = (cl.partyLeaves or 0) + 1
+      end,
       partyShareExperience = function()
         cl.player.shield = 6
       end,
@@ -665,6 +679,7 @@ function M.new(opts)
       return bfs(a, b, m, prm)
     end
     ctx.InventorySlotBack = 3
+    ctx.InventorySlotNeck = 2
     local function mkItem(id)
       return {
         runeId = id,
@@ -729,7 +744,8 @@ function M.new(opts)
     -- hotkey use (position 0xFFFF): the server finds it even with the bag closed; otherwise "Sorry, not possible."
     ctx.g_game.useInventoryItemWith = function(id, target)
       cl.hotkeyUses = (cl.hotkeyUses or 0) + 1
-      if (cl.inv[id] or 0) > 0 and W.runeDb[id] then
+      -- W.noHotkey: the server refuses hotkey use (TFS "aimbot hotkey" off)
+      if not W.noHotkey and (cl.inv[id] or 0) > 0 and W.runeDb[id] then
         cl.castRune(id, target)
       else
         W:fire(cl, "onTextMessage", 17, "Sorry, not possible.")
@@ -912,6 +928,15 @@ function M.new(opts)
     end
     ctx.say = function(t)
       talk(t, 1)
+      -- W.aolGive: the server's "!aol" puts an amulet of loss on the neck
+      if t == "!aol" and W.aolGive then
+        table.insert(W.later, {
+          at = W.now + 300,
+          fn = function()
+            cl.neckId = 2173
+          end,
+        })
+      end
     end
     ctx.NPC = {
       say = function(t)

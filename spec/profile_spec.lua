@@ -235,6 +235,84 @@ describe("Auto profile", function()
     assert.are.same({}, W.failures)
   end)
 
+  -- in game: the tank never used UH. Its mana is always below 99% (spells) and lower than its hp -> MR always won.
+  it("UH and MR both needed for long (mana stays low): they alternate, UH is not starved", function()
+    world({
+      spells = { ["exura"] = SPELLS["exura"] },
+      prep = function()
+        W.runeDb[3160] = { grp = 2, gcd = 1000, kind = "heal", heal = 1 }
+        W.runeDb[2001] = { grp = 2, gcd = 1000, kind = "potmana", mana = 1 }
+        mage.inv[3160], mage.inv[2001] = 50, 50
+      end,
+    })
+    mage.ctx.Party.Book.RUNES[2001] = { n = "mana rune", k = "potmana", p = 1 }
+    mage.ctx.Party.Book.runeScanAt = nil
+    W:run(10000, function()
+      mage.player.hp = 90
+      mage.player.mana = 2000 -- 40%, below hp
+    end)
+    local uh, mr = 0, 0
+    for _, c in ipairs(W.casts) do
+      if c.by == "Mage" and c.w == "#3160" then
+        uh = uh + 1
+      elseif c.by == "Mage" and c.w == "#2001" then
+        mr = mr + 1
+      end
+    end
+    assert.is_true(uh >= 3, "UH " .. uh .. " MR " .. mr)
+    assert.is_true(mr >= 3, "UH " .. uh .. " MR " .. mr)
+    assert.are.same({}, W.failures)
+  end)
+
+  -- in game: the paladin cast exevo mas san (level 50) instead of its strongest exevo judgement (level 100)
+  for _, kind in ipairs({ "single", "area" }) do
+    it("strongest listed spell is spammed even when its words look like another kind (" .. kind .. ")", function()
+      local list = table.concat({
+        "Spells for Level 50",
+        "  exevo mas san - Divine Caldera : 300",
+        "",
+        "Spells for Level 100",
+        "  exevo judgement - Exevo Judgement : 150",
+      }, "\n")
+      world({
+        spells = {
+          ["exevo mas san"] = {
+            id = 124,
+            grp = 1,
+            cd = 2000,
+            gcd = 2000,
+            mana = 300,
+            kind = "area",
+            dmg = 1,
+            radius = 3,
+          },
+          ["exevo judgement"] = {
+            id = 501,
+            grp = 1,
+            cd = 2000,
+            gcd = 2000,
+            mana = 150,
+            kind = kind,
+            dmg = 1,
+            radius = 3,
+          },
+        },
+        prep = function()
+          W.spellList = list
+          mage.player.realMana = 1e6
+        end,
+      })
+      local m = monster(0, -5) -- in front of the leader, 5 tiles from the follower
+      monster(1, -2) -- one close to the follower too
+      tank.ctx.g_game.attack(m)
+      W:run(30000)
+      local j, s = castsBy(W, "Mage", "exevo judgement"), castsBy(W, "Mage", "exevo mas san")
+      assert.is_true(j >= 8, "judgement " .. j .. " mas san " .. s)
+      assert.is_true(j > s * 3, "judgement " .. j .. " mas san " .. s)
+      assert.are.same({}, W.failures)
+    end)
+  end
+
   it("rune: single target rune when the target is out of spell range, area rune on a cluster", function()
     world({
       spells = { ["exura"] = SPELLS["exura"] },
@@ -536,10 +614,17 @@ describe("Auto profile", function()
       monster(1, -4)
       monster(3, -4)
       monster(2, -5)
-      local before = castsBy(W, "Mage", "exevo gran mas vis") + castsBy(W, "Mage", "exevo gran mas flam")
+      -- built-in list: "exevo surge" (level 100, area guessed from the words) is the strongest at level 100 and the
+      -- target is in range -> it is spammed too (the fake server does not know it: counted by the words said)
+      local function aoe()
+        return castsBy(W, "Mage", "exevo gran mas vis")
+          + castsBy(W, "Mage", "exevo gran mas flam")
+          + said(mage, "exevo surge")
+      end
+      local before = aoe()
       W:run(10000)
-      local after = castsBy(W, "Mage", "exevo gran mas vis") + castsBy(W, "Mage", "exevo gran mas flam")
-      assert.is_true(after - before >= 2, "UE not cast: " .. (after - before))
+      local after = aoe()
+      assert.is_true(after - before >= 2, "area not cast: " .. (after - before))
       assert.are.same({}, W.failures)
     end
   )
