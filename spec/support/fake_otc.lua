@@ -1,6 +1,6 @@
--- Sahte OTCv8 bot sandbox'i + basit dunya + SAHTE SAAT.
--- Gercek bot dosyalarini (bot/) gecici bir /bot/<cfg>/ klasorune kopyalar, her client icin ayri
--- sandbox (context) kurar; dosya senkronu gercek dosya sistemiyle calisir.
+-- Fake OTCv8 bot sandbox + simple world + FAKE CLOCK.
+-- Copies the real bot files (bot/) into a temporary /bot/<cfg>/ folder, sets up a separate
+-- sandbox (context) per client; file sync works with the real file system.
 --   local W = require("spec.support.fake_otc").new()
 --   local tank = W:client("Tank", {x=50,y=50,z=7}); W:bootAll(); W:run(2000)
 local dkjson = require("dkjson")
@@ -26,32 +26,32 @@ function M.new(opts)
   local W = {
     now = opts.start or 100000,
     blocked = {},
-    stairs = {}, -- merdiven/delik: minimap 210 + pathable degil
-    portals = {}, -- portal/forcefield: minimap rengi YOK + pathable degil
+    stairs = {}, -- stairs/hole: minimap 210 + not pathable
+    portals = {}, -- portal/forcefield: NO minimap color + not pathable
     creatures = {},
     nextId = 1000,
     clients = {},
     failures = {},
     logs = {},
-    http = {}, -- bekleyen HTTP.get istekleri
-    httpLog = {}, -- istenen url'ler (sorgu haric)
+    http = {}, -- pending HTTP.get requests
+    httpLog = {}, -- requested urls (without query)
     httpDelay = 100,
     later = {},
-    seen = {}, -- minimapte gorulmus kareler
-    items = {}, -- items[pk] = { id, ... } yerdeki esyalar
+    seen = {}, -- tiles seen on the minimap
+    items = {}, -- items[pk] = { id, ... } items on the ground
     picked = {},
     nocolor = {},
-    -- sahte sunucu buyuleri: spellDb[kelime] = { id, grp, cd, gcd, mana, lvl, kind = "tek"|"alan"|"heal",
-    --   dmg, heal, learn = true (ogrenilmesi gerek; cl.learned[kelime]) }; runeDb[itemId] = { grp, gcd, kind, dmg, heal }
+    -- fake server spells: spellDb[words] = { id, grp, cd, gcd, mana, lvl, kind = "single"|"area"|"heal",
+    --   dmg, heal, learn = true (must be learned; cl.learned[words]) }; runeDb[itemId] = { grp, gcd, kind, dmg, heal }
     spellDb = nil,
     runeDb = {},
-    refuseAttack = {}, -- creature -> true: saldiri hemen iptal
-    itemNames = {}, -- esya id -> look adi ("a mana rune")
-    multiUse = {}, -- esya id -> true (runeDb disinda "kullan ... ile" esyalari)
-    pzTiles = {}, -- koruma alani kareleri (pk -> true): saldiri reddedilir, isInPz
-    spellList = nil, -- "!spells" metin penceresi
+    refuseAttack = {}, -- creature -> true: attack cancelled immediately
+    itemNames = {}, -- item id -> look name ("a mana rune")
+    multiUse = {}, -- item id -> true ("use ... with" items outside runeDb)
+    pzTiles = {}, -- protection zone tiles (pk -> true): attack is refused, isInPz
+    spellList = nil, -- "!spells" text window
     casts = {}, -- { by, w, at }
-    cdPackets = true, -- sunucu bekleme bildirimi gonderir
+    cdPackets = true, -- server sends cooldown notifications
     remoteUrl = "https://raw.githubusercontent.com/Nihilstein/tibia-otcv8/main/bot/",
   }
   W.tmp = os.tmpname()
@@ -65,7 +65,7 @@ function M.new(opts)
     f:close()
   end
 
-  ------------------------------------------------------------ dunya
+  ------------------------------------------------------------ world
   local function creatureAt(p)
     for _, c in pairs(W.creatures) do
       if not c.dead and c.pos.x == p.x and c.pos.y == p.y and c.pos.z == p.z then
@@ -123,7 +123,7 @@ function M.new(opts)
   function Creature:isMonster()
     return self.kind == "monster"
   end
-  -- sirt cantasi (slot 3): sahibi client'in cantasi
+  -- backpack (slot 3): the owning client's bag
   function Creature:getInventoryItem(slot)
     local cl = self.cl
     if slot ~= 3 or not cl or cl.noBag then
@@ -188,25 +188,25 @@ function M.new(opts)
     end
   end
 
-  -- adim at; herkese bildir (merdiven: hedef kata isinlar)
+  -- take a step; notify everyone (stairs: teleports to the target floor)
   function W:step(c, d)
     local np = off(c.pos, d)
     if d <= 3 then
-      c.dir = d -- engellense de doner
+      c.dir = d -- turns even if blocked
     end
     if not walkable(np) or creatureAt(np) then
       return false
     end
-    c.dir = d -- OTC creature.cpp:336 setDirection(m_lastStepDirection): capraz adimda da
+    c.dir = d -- OTC creature.cpp:336 setDirection(m_lastStepDirection): also on diagonal steps
     local old = c.pos
-    -- merdiven: kat degisimi dogrudan komsu kareden (TFS floorChange); portal: once karesine adim, sonra isinlanma
+    -- stairs: floor change directly from the neighbouring tile (TFS floorChange); portal: first step onto it, then teleport
     local st = self.stairs[pk(np)]
     if st then
       np = { x = st.x, y = st.y, z = st.z }
     end
     c.pos, c.lastWalkDir, c.stepEnd = np, d, self.now + 200
     if c.kind == "player" and self.items[pk(np)] then
-      self.items[pk(np)] = nil -- Eldervale Box/Orb: ustune basinca alinir
+      self.items[pk(np)] = nil -- Eldervale Box/Orb: picked up when stepped on
       table.insert(self.picked, { by = c.name, at = pk(np) })
     end
     self:moved(c, old)
@@ -235,7 +235,7 @@ function M.new(opts)
     end
   end
 
-  -- BFS yol bulma (8 yon), findPath parametrelerinin bir kismi
+  -- BFS pathfinding (8 directions), a subset of the findPath parameters
   local function bfs(from, to, maxDist, params)
     params = params or {}
     local prec = params.precision or 0
@@ -261,8 +261,8 @@ function M.new(opts)
           prev[k] == nil
           and dist(np, from) <= maxDist
           and walkable(np)
-          -- map.cpp findEveryPath: merdiven (renk 210-213) ignoreStairs yoksa, pathable olmayan
-          -- ignoreNonPathable yoksa yasak; hedef karenin kendisi haric
+          -- map.cpp findEveryPath: stairs (color 210-213) without ignoreStairs, non-pathable
+          -- without ignoreNonPathable are forbidden; except the target tile itself
           and not (W.stairs[k] and not params.ignoreStairs and k ~= pk(to))
           and not ((W.stairs[k] or W.portals[k] or (W.itemNotPathable and W.items[k])) and not params.ignoreNonPathable and k ~= pk(
             to
@@ -293,7 +293,7 @@ function M.new(opts)
       end,
     }
     self:reveal(pos)
-    -- LocalPlayer:autoWalk(hedef): istemcinin uzun yol aramasi (gercekte minimap, 127 adimlik parcalar)
+    -- LocalPlayer:autoWalk(dest): the client's long path search (really minimap, 127-step chunks)
     cl.longWalks = 0
     cl.player.autoWalk = function(c, dest)
       local dirs = bfs(c.pos, dest, 400, { ignoreCreatures = true, precision = 1 })
@@ -319,7 +319,7 @@ function M.new(opts)
       "pcall",
       "setmetatable",
       "assert",
-      "error", -- asagida logger ile ezilir (context.error)
+      "error", -- overridden below with the logger (context.error)
     }) do
       ctx[k] = _G[k]
     end
@@ -405,9 +405,9 @@ function M.new(opts)
         return r
       end,
     }
-    -- g_clock sandbox'ta YOK (executor.lua:115-128); zaman icin `now` kullanilir
+    -- g_clock is NOT in the sandbox (executor.lua:115-128); `now` is used for time
     cl.groupCd = {}
-    -- konsol: kullanici yazar (cl.type): filtreler (console.lua:859 sendMessage), sonra sekmeye gore gonder
+    -- console: the user types (cl.type): filters (console.lua:859 sendMessage), then sends per tab
     cl.consoleFilters, cl.tab = {}, { npcChat = false }
     cl.type = function(text, npcTab)
       cl.tab = { npcChat = npcTab == true }
@@ -428,13 +428,13 @@ function M.new(opts)
           cl.deathWindowClosed = (cl.deathWindowClosed or 0) + 1
         end,
       },
-      -- olum penceresi "Ok": ayni karakterle yeniden gir -> W.temple'da dogar
+      -- death window "Ok": log back in with the same character -> respawns at W.temple
       client_entergame = {
         CharacterList = {
           doLogin = function()
             cl.relogs = (cl.relogs or 0) + 1
             if not cl.loggedIn then
-              -- cevrimdisiydi: yeniden giris -> onGameStart -> bot yeniden yuklenir
+              -- was offline: relog -> onGameStart -> the bot is reloaded
               cl.loggedIn = true
               table.insert(W.later, {
                 at = W.now + 200,
@@ -468,7 +468,7 @@ function M.new(opts)
           return cl.tab
         end,
       },
-      -- modul ortami global ortama acilir: scheduleEvent bot temizlense de calisir
+      -- the module environment falls through to the global one: scheduleEvent runs even after the bot is cleaned up
       game_bot = {
         scheduleEvent = function(fn, ms)
           cl.globalEvents = (cl.globalEvents or 0) + 1
@@ -493,7 +493,7 @@ function M.new(opts)
       end,
       attack = function(c)
         if c and W.refuseAttack[c] then
-          cl.attacked = nil -- sunucu hedefi hemen iptal eder (gorus yok vb.)
+          cl.attacked = nil -- the server cancels the target immediately (no line of sight etc.)
           return
         end
         if c and W.pzTiles[pk(cl.player.pos)] then
@@ -532,7 +532,7 @@ function M.new(opts)
         cl.chase = m
       end,
       autoWalk = function(dirs)
-        -- game.cpp Game::autoWalk: GameNewWalking yoksa (8.6) 127 adimdan uzun yol reddedilir
+        -- game.cpp Game::autoWalk: without GameNewWalking (8.6) paths longer than 127 steps are rejected
         if #dirs > 127 then
           cl.tooLong = (cl.tooLong or 0) + 1
           return
@@ -541,7 +541,7 @@ function M.new(opts)
         for i, d in ipairs(dirs) do
           cl.player.queue[i] = d
         end
-        -- W.autoWalkLatency: 8.6 autoWalk on-yurume yapmaz; ilk adim sunucu cevabini bekler (ping)
+        -- W.autoWalkLatency: 8.6 autoWalk does no pre-walking; the first step waits for the server reply (ping)
         cl.player.queueAt = W.now + (W.autoWalkLatency or 0)
         cl.autowalks = cl.autowalks + 1
       end,
@@ -562,7 +562,7 @@ function M.new(opts)
         return cl.player.lastWalkDir
       end,
     }
-    -- bu clientin gozunden creature: lider beni davet ettiyse kalkani 1 (WhiteYellow) gorunur
+    -- creature as seen by this client: if the leader invited me its shield shows as 1 (WhiteYellow)
     local function viewOf(c)
       if cl.player.invitedBy == c and cl.player.shield == 0 then
         return setmetatable({
@@ -586,7 +586,7 @@ function M.new(opts)
             return walkable(p) and (ignoreCreatures or not creatureAt(p))
           end,
           isPathable = function()
-            -- W.itemNotPathable: Box/Orb karesi "pathable" degil (Eldervale'de oyle gorunuyor: yanina kadar gelip duruyordu)
+            -- W.itemNotPathable: the Box/Orb tile is not "pathable" (looks like that on Eldervale: it walked up next to it and stopped)
             return not (W.stairs[pk(p)] or W.portals[pk(p)] or (W.itemNotPathable and W.items[pk(p)]))
           end,
           getCreatures = function()
@@ -628,8 +628,8 @@ function M.new(opts)
         end
         return r
       end,
-      -- minimap: gorulen kare renkli (yurunur 121, duvar 186). Gorulmeyen kare 255 (minimap.h:46 MinimapTile
-      -- varsayilan color(255)); renksiz zemin de 255 (tile.cpp:472) -> W.nocolor
+      -- minimap: a seen tile has a color (walkable 121, wall 186). An unseen tile is 255 (minimap.h:46 MinimapTile
+      -- default color(255)); colorless ground is 255 too (tile.cpp:472) -> W.nocolor
       isSightClear = function()
         return true
       end,
@@ -641,12 +641,12 @@ function M.new(opts)
           return 255
         end
         if W.pzTiles[pk(p)] then
-          return 86 -- spawn platformu (tas): ayri renk
+          return 86 -- spawn platform (stone): separate color
         end
         return walkable(p) and 121 or 186
       end,
-      -- map.cpp isWalkable: ekran disinda sadece minimap NotPathable bayragi -> duvar da "true"
-      -- olabilir (en kotu durum). W.strictOffscreen = false ise eski davranis.
+      -- map.cpp isWalkable: off screen only the minimap NotPathable flag -> a wall can also be "true"
+      -- (worst case). With W.strictOffscreen = false the old behaviour.
       isWalkable = function(p, ignoreCreatures)
         if not W.seen[pk(p)] then
           return true
@@ -684,7 +684,7 @@ function M.new(opts)
       end
       return nil
     end
-    -- acik canta: cl.inv'deki esyalar (id sirasiyla)
+    -- open bag: the items in cl.inv (in id order)
     ctx.getContainers = function()
       local items, ids = {}, {}
       for id, n in pairs(cl.inv) do
@@ -710,7 +710,7 @@ function M.new(opts)
         },
       }
     end
-    -- canta ac/kapat (tek canta modeli: hepsi birlikte)
+    -- open/close bag (single bag model: all together)
     ctx.g_game.open = function(item)
       if item and item.isBag then
         cl.bagClosed = false
@@ -722,7 +722,7 @@ function M.new(opts)
       cl.bagClosed = true
     end
     ctx.g_game.getContainers = ctx.getContainers
-    -- hotkey kullanimi (konum 0xFFFF): canta kapali olsa da sunucu bulur; yoksa "Sorry, not possible."
+    -- hotkey use (position 0xFFFF): the server finds it even with the bag closed; otherwise "Sorry, not possible."
     ctx.g_game.useInventoryItemWith = function(id, target)
       cl.hotkeyUses = (cl.hotkeyUses or 0) + 1
       if (cl.inv[id] or 0) > 0 and W.runeDb[id] then
@@ -731,7 +731,7 @@ function M.new(opts)
         W:fire(cl, "onTextMessage", 17, "Sorry, not possible.")
       end
     end
-    -- look: sunucu 100 ms sonra "You see ..." (MessageInfoDescription) yollar
+    -- look: the server sends "You see ..." (MessageInfoDescription) after 100 ms
     ctx.g_game.look = function(thing)
       local id = thing and thing.getId and thing.getId()
       local seen = id and W.itemNames[id] or "a strange object"
@@ -756,7 +756,7 @@ function M.new(opts)
         W:step(cl.player, d)
       end
     end
-    -- sunucu kendi sozunu geri yollar (onTalk); 3 kare icindeki NPC 300 ms sonra cevap verir
+    -- the server echoes your own speech (onTalk); an NPC within 3 tiles replies after 300 ms
     cl.spellCd, cl.learned, cl.inv = {}, {}, {}
     local function fail(msg)
       W:fire(cl, "onTextMessage", 17, msg)
@@ -773,7 +773,7 @@ function M.new(opts)
         end
       end
     end
-    -- buyu/rune etkisi (sunucu): bekleme kontrol, mana, bildirimler, mermi, hasar/heal
+    -- spell/rune effect (server): cooldown check, mana, notifications, missile, damage/heal
     local function cast(key, sp, target)
       local p = cl.player
       local gkey = "g" .. (sp.grp or 0)
@@ -781,7 +781,7 @@ function M.new(opts)
         fail("You are exhausted.")
         return false
       end
-      -- p.realMana: sunucudaki gercek mana (istemciye 0-100 yuzde gidiyorsa)
+      -- p.realMana: the real mana on the server (if the client gets a 0-100 percentage)
       if sp.mana and (p.realMana or p.mana) < sp.mana then
         fail("You do not have enough mana.")
         return false
@@ -790,7 +790,7 @@ function M.new(opts)
         fail("This potion can only be consumed by knights of level 80 or higher.")
         return false
       end
-      if sp.kind == "tek" and (not target or target.dead) then
+      if sp.kind == "single" and (not target or target.dead) then
         fail("You can only use it on creatures.")
         return false
       end
@@ -808,8 +808,8 @@ function M.new(opts)
         W:fire(cl, "onGroupSpellCooldown", sp.grp or 1, sp.gcd or 2000)
       end
       table.insert(W.casts, { by = cl.name, w = key, at = W.now })
-      -- mermi: tek hedef (yakin dovus vurusu haric: missile = false), alan rune (missile = true)
-      if (sp.kind == "tek" and sp.missile ~= false) or (sp.kind == "alan" and target and sp.missile) then
+      -- missile: single target (except melee hits: missile = false), area rune (missile = true)
+      if (sp.kind == "single" and sp.missile ~= false) or (sp.kind == "area" and target and sp.missile) then
         local src = { x = p.pos.x, y = p.pos.y, z = p.pos.z }
         local dst = target.getPosition and target:getPosition() or src
         W:fire(cl, "onMissle", {
@@ -821,9 +821,9 @@ function M.new(opts)
           end,
         })
       end
-      if sp.kind == "tek" then
+      if sp.kind == "single" then
         hit(target, sp.dmg)
-      elseif sp.kind == "alan" then
+      elseif sp.kind == "area" then
         local center = (target and target.pos) or p.pos
         for _, c in pairs(W.creatures) do
           if c.kind == "monster" and not c.dead and c.pos.z == center.z and dist(c.pos, center) <= (sp.radius or 3) then
@@ -842,7 +842,7 @@ function M.new(opts)
         W:fire(cl, "onManaChange", p, p.mana, p.maxMana, old, p.maxMana)
       end
       if sp.after then
-        W:fire(cl, "onTextMessage", 19, sp.after) -- buyu sonrasi alakasiz mesaj
+        W:fire(cl, "onTextMessage", 19, sp.after) -- unrelated message after the spell
       end
       return true
     end
@@ -879,19 +879,19 @@ function M.new(opts)
           table.insert(cl.said, { t = W.now, text = t, mode = mode, failed = true })
           return fail("Your level is too low.")
         end
-        if not cast(lw, sp, sp.kind == "tek" and cl.attacked or (sp.kind ~= "heal" and cl.attacked) or nil) then
+        if not cast(lw, sp, sp.kind == "single" and cl.attacked or (sp.kind ~= "heal" and cl.attacked) or nil) then
           table.insert(cl.said, { t = W.now, text = t, mode = mode, failed = true })
           return
         end
       end
       table.insert(cl.said, { t = W.now, text = t, mode = mode })
       local p = cl.player.pos
-      -- NPC kanali (11) geri yansimaz: TFS playerSpeakToNpc sadece NPC'ye iletir, istemci kendisi yazar
+      -- the NPC channel (11) is not echoed: TFS playerSpeakToNpc only forwards to the NPC, the client writes it itself
       if mode ~= 11 then
         W:fire(cl, "onTalk", cl.name, 100, mode, t, 0, { x = p.x, y = p.y, z = p.z })
       end
       for _, c in pairs(W.creatures) do
-        -- NPC: NPC kanali (11) ya da selam; buyulere cevap vermez
+        -- NPC: NPC channel (11) or a greeting; does not reply to spells
         if c.kind == "npc" and c.pos.z == p.z and dist(c.pos, p) <= 3 and (mode == 11 or t:lower():match("^hi")) then
           table.insert(W.later, {
             at = W.now + 300,
@@ -924,7 +924,7 @@ function M.new(opts)
       return cl.inFight == true
     end
     ctx.setDefaultTab = function() end
-    -- her alan/metod ayni sahte widget'i doner (widget.right:setText(...) gibi zincirler icin)
+    -- every field/method returns the same fake widget (for chains like widget.right:setText(...))
     local widget
     widget = setmetatable({}, {
       __index = function()
@@ -941,9 +941,9 @@ function M.new(opts)
         end
       end,
     })
-    -- addIcon: tiklama ve yazi/renk kaydi (testler icin)
+    -- addIcon: click and text/color record (for tests)
     cl.icons = {}
-    -- icon.lua: ilk yer storage._icons[id]'de kalici; sonraki varsayilanlar yok sayilir
+    -- icon.lua: the first position persists in storage._icons[id]; later defaults are ignored
     ctx.addIcon = function(id, iconOpts, cb)
       local st = ctx.storage
       st._icons = type(st._icons) == "table" and st._icons or {}
@@ -1053,7 +1053,7 @@ function M.new(opts)
     end
   end
 
-  ------------------------------------------------------------ sahte uzak sunucu (online guncelleme)
+  ------------------------------------------------------------ fake remote server (online update)
   local function djb2(str)
     local h = 5381
     for i = 1, #str do
@@ -1078,13 +1078,13 @@ function M.new(opts)
     f:write(d)
     f:close()
   end
-  -- uzak sunucuyu repo'daki bot/ ile baslat (manifest dahil)
+  -- start the remote server with the repo's bot/ (manifest included)
   function W:serve()
     self.remoteDir = self.tmp .. "/remote"
     os.execute("mkdir -p " .. self.remoteDir .. " && cp -r " .. ROOT .. "/bot/. " .. self.remoteDir .. "/")
     os.execute("rm -rf " .. self.remoteDir .. "/party/sync " .. self.remoteDir .. "/party/config.json")
   end
-  -- uzakta dosya degistir/ekle (false = sil) ve manifest'i yeniden uret
+  -- change/add a remote file (false = delete) and regenerate the manifest
   function W:publish(changes, version)
     for rel, data in pairs(changes) do
       if data == false then
@@ -1108,8 +1108,8 @@ function M.new(opts)
     self.remoteVersion = version or ("test-" .. tostring(self.now))
     writeAll(self.remoteDir .. "/party/manifest.json", dkjson.encode({ version = self.remoteVersion, files = files }))
   end
-  -- GitHub: dal adresi CDN'de 5 dk eski kalabilir (sorgu parametresi yok sayilir);
-  -- commit sha'li adres degismez. W.sha = dalin son commit'i, W.stale = CDN'deki eski manifest.
+  -- GitHub: the branch URL can stay 5 min stale on the CDN (the query parameter is ignored);
+  -- the commit-sha URL never changes. W.sha = latest commit of the branch, W.stale = stale manifest on the CDN.
   W.apiRef = "https://api.github.com/repos/Nihilstein/tibia-otcv8/git/ref/heads/main"
   W.sha = "0123456789abcdef0123456789abcdef01234567"
   local function respond(req)
@@ -1138,15 +1138,15 @@ function M.new(opts)
     end
     local d = (W.corrupt and W.corrupt[rel]) or readAll(W.remoteDir .. "/" .. rel)
     if not d then
-      if W.http404AsError then -- gercek istemci (ekran goruntusu): hata metni
+      if W.http404AsError then -- real client (screenshot): error text
         return req.cb("", "Invalid http status code (404)")
       end
-      return req.cb("404: Not Found", nil) -- govde olarak 404
+      return req.cb("404: Not Found", nil) -- 404 as the body
     end
     req.cb(d, nil)
   end
 
-  -- sahte saat: 10 ms adimlarla ilerle, yuruyus kuyruklari + macro'lar
+  -- fake clock: advance in 10 ms steps, walk queues + macros
   function W:run(ms, each)
     local stop = self.now + ms
     while self.now < stop do
@@ -1173,8 +1173,8 @@ function M.new(opts)
           end
         end
       end
-      -- W.serverChase: sunucu takip modu (chase 1) oyuncuyu saldirilan canavara yurutur (PZ'den de gecer);
-      -- PZ karesine girince sunucu saldiriyi iptal eder (TFS Player::onChangeZone)
+      -- W.serverChase: server chase mode (chase 1) walks the player to the attacked monster (also through PZ);
+      -- on entering a PZ tile the server cancels the attack (TFS Player::onChangeZone)
       if self.serverChase then
         for _, cl in ipairs(self.clients) do
           local p, c = cl.player, cl.attacked
@@ -1196,7 +1196,7 @@ function M.new(opts)
           end
         end
       end
-      -- W.killMs: saldirilan canavar bu surede olur (oyuncular vurur)
+      -- W.killMs: the attacked monster dies within this time (the players hit it)
       if self.killMs then
         for _, cl in ipairs(self.clients) do
           local c = cl.attacked
@@ -1223,7 +1223,7 @@ function M.new(opts)
           table.insert(self.failures, "http callback: " .. tostring(err))
         end
       end
-      -- W.deathDisconnect: 8.6 sunucu olumde baglantiyi keser -> onGameEnd -> bot temizlenir (macro/callback yok)
+      -- W.deathDisconnect: the 8.6 server drops the connection on death -> onGameEnd -> bot is cleaned up (no macros/callbacks)
       if self.deathDisconnect then
         for _, cl in ipairs(self.clients) do
           if cl.loggedIn and cl.player.hp <= 0 then
