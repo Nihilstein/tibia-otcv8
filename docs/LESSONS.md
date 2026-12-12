@@ -219,3 +219,9 @@ Yeni hata gelince once burada ara. Her kayit kisa olsun.
 - Sebep: takipcilerin yol vermesi sadece liderin YON TUSU niyetiyle calisiyordu; gezgin (bot) yururken niyet yok -> takipci onde kalir. Lider de uyeyi dolanan uzun yola sapar (koridorda etrafindan ~28 sn) ya da takilir.
 - Cozum: liderin F.goTo'su yurume emrinde niyeti yayinlar (F.setIntent, tus gibi); onu sadece parti uyesi kapatiyorsa dolambac (> duz + 4) yerine duz yol. Gezgin takilinca konsola "Gezgin takildi: ... yanimda: ..." teshis satiri.
 - Test: formation_spec "gezgin (bot yuruyusu) koridorda geri donunce...".
+
+## Takipciler liderin yanina degil baska spawnlara gidiyor
+- Belirti: lider gezerken takipciler baska spawn'a (portalla) gidiyor.
+- Sebep: 5.0.0-07e2f685'te "uzak" = 8 kareden fazla oldu ve uzakken kayitli rota plani (Dijkstra) kullaniliyordu. Yurume maliyeti duz mesafe (duvar bilmez): yakindaki bir portalin varisi lidere kus ucusu yakinsa (ama kapali baska spawn) portal secildi.
+- Cozum: ayni katta rota plani sadece dogrudan yurume 15 sn ilerlemediyse; liderin kendi gecisi bile lidere yurumekten uzaksa once yuru.
+- Test: lost_spec "ayni katta uzak lider: yakindaki baska spawn portalina girmez...".

@@ -105,4 +105,31 @@ describe("kayip takipci", function()
     )
     assert.are.same({}, W.failures)
   end)
+  -- oyunda: takipciler liderin yanina degil baska spawnlara gidiyordu (rota hafizasindaki yakin portal)
+  it("ayni katta uzak lider: yakindaki baska spawn portalina girmez, yuruyerek gelir", function()
+    W = fake.new({ config = fake.PARTY_CONFIG })
+    for x = 55, 61 do
+      for y = 38, 46 do
+        if x == 55 or x == 61 or y == 38 or y == 46 then
+          W.blocked[fake.pk({ x = x, y = y, z = 7 })] = true
+        end
+      end
+    end
+    W.portals[fake.pk({ x = 51, y = 52, z = 7 })] = { x = 58, y = 42, z = 7 }
+    local tank = W:client("Tank", { x = 63, y = 48, z = 7 })
+    local sup = W:client("Support", { x = 50, y = 51, z = 7 })
+    W:bootAll()
+    W:run(500)
+    local F = sup.ctx.Party.Follow
+    F.addRoute({
+      kind = "portal",
+      from = { x = 51, y = 51, z = 7 },
+      enter = { x = 51, y = 52, z = 7 },
+      to = { x = 58, y = 42, z = 7 },
+    })
+    F.plan = nil
+    W:run(15000)
+    assert.is_true(dist(sup.player.pos, tank.player.pos) <= 3, "uzaklik " .. dist(sup.player.pos, tank.player.pos))
+    assert.are.same({}, W.failures)
+  end)
 end)

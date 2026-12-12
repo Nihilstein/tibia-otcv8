@@ -1028,7 +1028,14 @@ P.every("follow", cfg.interval, function(t)
   elseif t - F.farAt > (cfg.directStuckMs or 15000) then
     F.directBadUntil, F.farBest, F.farAt = t + 120000, ad, t
   end
-  if far then
+  -- ayni katta lider sadece uzaksa YURU: kayitli rota (duvar bilmez) yakindaki baska spawn portalini secebilir.
+  -- Rota plani: farkli kat ya da dogrudan yurume 15 sn ilerlemedi (ayri bolge).
+  local sameZ = a.pos.z == my.z
+  local directBad = (F.directBadUntil or 0) >= t
+  if x and sameZ and not directBad and P.dist(my, x.from) >= P.dist(my, a.pos) then
+    x = nil -- liderin gecisi lidere yurumekten uzak: once yuru
+  end
+  if far and (not sameZ or directBad) then
     if not F.plan or t - F.plan.at > 2000 then
       F.plan = { at = t, x = planRoute(t, my, a.pos) }
     end
