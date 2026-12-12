@@ -1,17 +1,17 @@
 {
   "files": {
-    "ai/combat.lua": "f837ddd1e9421198486bc6578702bddc1f8a7257b2dc4b92be3e8df2e3190497",
+    "ai/combat.lua": "3d8c19430b382dc68beea835e62b279d5c6a129bf45da6628ffb576dec758776",
     "ai/hash.lua": "b1eaf6b7897c6f9ffb3090ba7ced7935981d98f7f4cbf7e4f23012dfceb30fe1",
     "ai/learn.lua": "49ab32f370dfc020c8849ae0a84aef06e3e7d5324b58eecefc05a66337bcbcab",
-    "ai/panel.lua": "0e68f8165661a5cdd5fd28107a9e81e34b2f8e536dba0a1bb8a0911ab9f3a4fd",
-    "ai/quest.lua": "b371c54bf13ee8c16097e576e55e34d103dccddd3ca957fcbc1dce76c5208e10",
-    "ai/route.lua": "e4a40acc9a4b2f3343b6ce9f045fad7678ffe91d56c8f6d3ebb9ab5afd0e1db5",
+    "ai/panel.lua": "bdec293962713590d4163afc3e0a5861b3c3ade2ba4dea73713ec523b4ab68f0",
+    "ai/quest.lua": "49af79fe9bb15a32b1fe1cd46d66f5f7256820941135909f8677d681a5ed8027",
+    "ai/route.lua": "0518093633e3cc55d33de9303e0a2190d46b04d65784ddb0d53839caa5b3b316",
     "ai/team.lua": "a6d0fab91e6b7724804d733614f2bf444f370aa7993d89e49e49220a8213a931",
     "ai/update.lua": "938663a26ffd9c659ea2762bd592dbcf4cf42d3107d121c7b45f8fb4a039ccee",
     "party/core.lua": "a3a0f1847d9bc08d4d1a5ba16379f052e0bd55c022a2fedee926517185365d71",
     "party/modules/10_sync.lua": "34e5e311018be70a12223bbbcd0bf11f3528980b105b31caa5e2b75b934abecc",
     "party/modules/20_party.lua": "e68d53376228ebaf24f42c89a3aec431bd68e04fd7861c0e076b651f9d97a053",
-    "party/modules/30_follow.lua": "c97f0d27b98722769c292419b1d4b5a256f65dc3f7bbba74865b2f0ea7f70198",
+    "party/modules/30_follow.lua": "435be24a323f194fa4b83d2d6d247355387fb706a2b9e65dc0aa2a4690c01c35",
     "party/modules/54_spelllist.lua": "e76bfce3ae9e5e3dfed8bca6525ced34e40a102ece0fad4616ae8fd411a83153",
     "party/modules/55_book.lua": "112ea1cad6f5c1264907a124875885707aba802de778ca9e67e474e5b25df78f",
     "party/modules/56_identify.lua": "7fb75db5c0b29ba166177352bfd9799869c9debf85c96f2a60da5fba1191f760",
@@ -20,5 +20,5 @@
     "party/modules/76_talent.lua": "233fb50e4c51451b44892e2387fba04f51b7fc176c5af68aaa96685147c25355",
     "start.lua": "d99d5352d1dd37810abf7567de8ec9f45032f0ef9271f5f9e4721fcd4a47ebe9"
   },
-  "serial": 2026121214
+  "serial": 2026121215
 }

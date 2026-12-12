@@ -78,7 +78,17 @@ function F.path(from, dest, steps, opts)
   return findPath(from, dest, steps, F.options(opts))
 end
 -- itemOk: skip the "not pathable" check (a Box/Orb tile is not pathable but can be stepped on)
+function F.portalTile(pos)
+  local tile=g_map.getTile(pos)
+  if tile and tile.getItems then
+    for _,it in ipairs(tile:getItems() or {}) do
+      if it.getId and it:getId()==1949 then return true end
+    end
+  end
+  return false
+end
 function F.isUnsafe(pos, itemOk)
+  if F.portalTile(pos) then return true end
   if unsafe[P.posKey(pos)] then
     return true
   end
@@ -534,6 +544,7 @@ end
 -- dead-end corridor: nowhere to dodge ahead, the tile in front is a stair (floor change, not portal) -> step on it.
 -- Followers must not line up in front of the stairs and block the leader turning back to descend (seen in game).
 local function isStair(p)
+  if F.portalTile(p) then return false end
   local ok, color = pcall(g_map.getMinimapColor, p)
   if
     ok

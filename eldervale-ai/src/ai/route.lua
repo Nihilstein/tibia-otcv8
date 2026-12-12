@@ -251,6 +251,7 @@ end
 local function label(thing,text)
   if not expedition() or type(text)~="string" or #text>90 then return end
   local s=text:lower()
+  if s:find("says:",1,true) or s:match("^[%+%-]?%d+$") or s:find("do you see me") then return end
   local topic=A.wikiInfo(s)
   if topic then A.wikiNote(s) end
   if not (topic or (J.data and J.data.nextQuest) or s:find("mission") or s:find("quest") or s:find("teleport") or s:find("portal") or s:find("temple") or s:find("return")
@@ -629,6 +630,19 @@ local function survey(t)
             end
             probe(t,p,it,false,true)
           end
+        end
+      end
+    end
+  end
+  if hall() and isInPz() and A.screen then
+    for _,c in ipairs(A.screen.monsters) do
+      if A.mobs(c) and c:getPosition() then
+        local m=c:getPosition()
+        local p={x=m.x,y=m.y+1,z=m.z}
+        local k=P.posKey(p)
+        if J.gates[k] then
+          local name=P.key(c:getName()):gsub("^%s+",""):gsub("%s+$","")
+          J.gates[k].hunt=name
         end
       end
     end
@@ -1076,10 +1090,9 @@ local function hallTasks(t,my,g)
   if not expedition() or not hall() or #J.npcOrder==0 or not C.autoTalk then return false end
   if g then
     if g.kind=="hunt" then
-      if task(t,my,g) then return true end
       for k,gate in pairs(J.gates) do
         local caption=J.labels[k] or map.signs[k] or ""
-        if #caption>0 and (A.matches(caption,g.name) or caption:find(g.name,1,true)) and
+        if (A.matches(gate.hunt,g.name) or (#caption>0 and A.matches(caption,g.name))) and
           gateAllowed(caption) and A.distance(my,gate.pos)<=24 then
           J.assignment={key=k,name=g.name,pos=gate.pos}
           return false
@@ -1180,7 +1193,7 @@ P.every("ai.route",100,function(t)
     if not explore(t,my) then A.travel="Ara "..(action.area or action.name) end
     return
   end
-  if g and task(t,my,g) then return end
+  if g and not (hall() and g.kind=="hunt") and task(t,my,g) then return end
   if hallTasks(t,my,g) then return end
   if not g and expedition() and hall() and not J.intent and task(t,my,nil,true) then return end
   if advance(t,my) then A.dest=nil;return end

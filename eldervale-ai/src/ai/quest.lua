@@ -491,7 +491,8 @@ P.on("talk",function(name,_,mode,text)
   if mode~=10 and mode~=51 and mode~=1 then return end
   d.reply=((d.reply or "").." "..tostring(text)):sub(1,900)
   d.replied=now
-  P.state.npcLine={name=d.name,at=os.time(),text=d.reply:sub(1,420)}
+  P.state.npcLine={name=d.name,at=os.time(),text=d.reply:sub(1,420),word=d.word}
+  if d.word=="hi" then P.state.npcIntro=P.state.npcLine end
 end)
 P.on("text",function(_,text)
   if not A.active or A.mode~="auto" then return end
@@ -535,6 +536,15 @@ local function talk(t,job)
   if t-d.sent<950 or t-d.replied<400 then return end
   local s=clean(d.reply)
   if not s:find("?",1,true) and not (s:find("do not") or s:find("avoid ") or s:find("don't")) and parseActions(s,d.name,"npc") then return finish(d,"ok") end
+  if d.word=="hi" then
+    -- Explicit task branches offered by the Hunting Room NPCs. No trade action.
+    if d.name=="daily tasker" and s:match("^do you want to start an? daily task or trade%?$") then
+      return send(d,"task")
+    end
+    if d.name=="cedrik" and s:find("do you want to start an? mission%?$") and not risk(s) then
+      return send(d,"mission")
+    end
+  end
   if risk(s) then return finish(d,"riskli teklif") end
   local context=s:find("quest") or s:find("mission") or s:find("task")
   local question=s:find("?",1,true) or s:find("say yes")
