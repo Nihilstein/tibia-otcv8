@@ -243,3 +243,19 @@ When a new bug arrives, search here first. Keep each entry short.
 - Cause: off screen, walking relies on the client's long path search (LocalPlayer:autoWalk -> map.cpp newFindPath: 50000-node limit, gives up after > 50 unseen tiles); when it fails nothing moves.
 - Fix: every member publishes footprints (`state.crumbs`, every 3 tiles, last 40); a far follower that makes no progress for 4 s walks to the leader's newest footprint on screen it can path to, step by step. Footprints are cleared on death.
 - Test: lost_spec "left behind far away and the long path search fails..." (fake `W.longWalkFails`).
+
+## Characters cast a weaker spell instead of their strongest (e.g. paladin exevo mas san instead of exevo judgement)
+- Symptom: all vocations; the level-100 custom spell is rarely cast, a lower one is spammed.
+- Cause: the kind of custom words is guessed ("exevo ..." = area) and corrected by hits ("single"); single targets were limited to 4 tiles, and followers stand 4-6 tiles from the target -> the strongest was skipped every time.
+- Fix: single target range default 7 (shrinks by itself on "too far"; old 4 migrated); an area spell whose kind is only guessed is also cast when the target is in range.
+- Test: profile_spec "strongest listed spell is spammed even when its words look like another kind (single/area)".
+
+## The tank never used UH
+- Cause: with UH and MR both at 99%, "lower percent first" always picked MR (the tank's mana is always below its hp).
+- Fix: both needed -> UH first below potHp, otherwise they take turns.
+- Test: profile_spec "UH and MR both needed for long...".
+
+## Runes not used while the bag is closed
+- Cause: some servers refuse hotkey use (useInventoryItemWith, position 0xFFFF) -> "Sorry, not possible."; the login scan closed the bags again.
+- Fix: bags holding a rune/potion stay open after the login scan (profile.keepRuneBags); on "Sorry, not possible." for a rune/potion the bags are opened again (at most once a minute) and the item is used from the bag.
+- Test: rotation_spec "server refuses hotkey use and the bag was closed by hand..." (fake `W.noHotkey`).

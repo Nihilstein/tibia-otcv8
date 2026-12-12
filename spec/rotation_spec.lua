@@ -119,7 +119,7 @@ describe("Auto rotation", function()
   end)
 
   it(
-    "bag closed: opens it at game start to check the ids, identifies the mana rune, closes it; then uses it like a hotkey",
+    "bag closed: opens it at game start, identifies the mana rune, keeps the rune bag open; closed by hand: hotkey use",
     function()
       world()
       W.runeDb[2273] = { kind = "heal", heal = 50 }
@@ -129,7 +129,8 @@ describe("Auto rotation", function()
       druid.bagClosed = true -- bag closed at login
       W:run(12000)
       assert.equal(1, druid.bagOpens or 0, "bag not opened")
-      assert.is_true(druid.bagClosed, "bag not closed")
+      assert.is_false(druid.bagClosed, "rune bag closed")
+      druid.bagClosed = true -- the user closes it
       assert.equal("potmana", druid.ctx.Party.Book.book["#8888"].kind)
       druid.player.hp = 30
       W:run(2000)
@@ -146,6 +147,21 @@ describe("Auto rotation", function()
       assert.are.same({}, W.failures)
     end
   )
+
+  -- in game: with the bag closed the characters used no runes (the server refuses hotkey use)
+  it("server refuses hotkey use and the bag was closed by hand: opens it again and uses the rune from it", function()
+    world()
+    W.noHotkey = true
+    W.runeDb[2273] = { kind = "heal", heal = 50 }
+    druid.inv[2273] = 5
+    W:run(12000) -- login scan: the rune bag stays open
+    druid.bagClosed = true -- closed by hand
+    druid.player.hp = 30
+    W:run(8000)
+    assert.is_false(druid.bagClosed, "bag not opened again")
+    assert.is_true(castsBy(W, "Support", "#2273") >= 1, "UH not used")
+    assert.are.same({}, W.failures)
+  end)
 
   it(
     "strongest: learns its long cooldown from 'exhausted', spams the next ready spell in between, no strike",

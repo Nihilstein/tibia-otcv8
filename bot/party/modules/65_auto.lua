@@ -28,8 +28,9 @@ local DEF_CD = { [1] = 2000, [2] = 1000, [3] = 2000 }
 -- "Edit config" writes every setting to the file: old defaults stay frozen there. User rule
 -- (UH/MR at 99%, heal spells under heavy damage): old default values are migrated to the new defaults.
 do
-  local OLD = { healRuneHp = { 40, 50 }, manaPct = { 50, 60 }, healHigh = { 80 }, healLow = { 50 } }
-  local NEW = { healRuneHp = 99, manaPct = 99, healHigh = 60, healLow = 60 }
+  local OLD =
+    { healRuneHp = { 40, 50 }, manaPct = { 50, 60 }, healHigh = { 80 }, healLow = { 50 }, singleRange = { 4 } }
+  local NEW = { healRuneHp = 99, manaPct = 99, healHigh = 60, healLow = 60, singleRange = 7 }
   for k, olds in pairs(OLD) do
     for _, v in ipairs(olds) do
       if cfg[k] == v then
@@ -268,10 +269,11 @@ P.every("auto", 100, function(t)
   -- 1) items (own gap)
   if t - (A.itemAt or -1e9) >= (cfg.itemGap or 1000) then
     local e, what
-    -- if both are needed, the lower percent first (with UH constantly at 99% MR never got a turn)
+    -- both needed: low hp (< potHp) -> UH first; otherwise they take turns (with mana always below 99% and
+    -- below hp, "lower percent first" starved UH: the tank never used it)
     local uh = hp < (cfg.healRuneHp or 99) and has("healrune")
     local mr = mp < (cfg.manaPct or 99) and has("potmana")
-    if uh and (not mr or hp <= mp) then
+    if uh and (not mr or hp < (cfg.potHp or 50) or A.lastItem ~= "uh") then
       e, what = best(L.healrune), "heal rune"
     elseif hp < (cfg.potHp or 50) and has("potheal") then
       e, what = best(L.potheal), "health potion"
@@ -282,6 +284,7 @@ P.every("auto", 100, function(t)
     end
     if e and act(e, t, me, what) then
       A.itemAt = t
+      A.lastItem = (what == "heal rune") and "uh" or (what == "mana") and "mr" or A.lastItem
       return
     end
   end
@@ -368,13 +371,18 @@ P.every("auto", 100, function(t)
       table.sort(all, function(a, b)
         return byPower(a.e, b.e)
       end)
+      -- a target in range: single target spells, and area spells whose kind is only guessed from the words
+      -- (Eldervale custom "exevo judgement" hits the target: guessed area, it was skipped for exevo mas san)
+      local function inRange(e)
+        return tp and clear and d <= (e.range or cfg.singleRange or 7)
+      end
       for _, x in ipairs(all) do
         if x.ready then
           if x.cat == "area" then
-            if P.countMonsters(x.e.radius or cfg.areaRange or 3) >= 1 then
+            if P.countMonsters(x.e.radius or cfg.areaRange or 3) >= 1 or (not x.e.kindSure and inRange(x.e)) then
               return act(x.e, t, nil, "area")
             end
-          elseif tp and clear and d <= (x.e.range or cfg.singleRange or 4) then
+          elseif inRange(x.e) then
             return act(x.e, t, att, "single")
           end
         end

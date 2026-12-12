@@ -64,6 +64,26 @@ describe("Party Controller 4 client simulation", function()
     assert.equal(6, tank.player.shield)
   end)
 
+  -- user: the leader died, leadership passed on, the others stayed in that party. Not led by the configured
+  -- leader -> leave; the leader invites again
+  it("party led by someone else (leader died): followers leave, then rejoin the leader's party", function()
+    W:run(8000)
+    assert.is_true(druid.player.shield ~= 0)
+    -- leadership passed to Support, Tank is out of the party
+    druid.player.shield, tank.player.shield = 4, 0
+    W:run(1000)
+    assert.equal(0, druid.partyLeaves or 0) -- not at once (shields arrive one by one)
+    W:run(4000)
+    assert.equal(1, druid.partyLeaves)
+    W:run(6000)
+    assert.is_true(druid.player.shield == 3 or druid.player.shield == 5, "rejoined " .. druid.player.shield)
+    -- member of a party whose leader is not Tank (Tank in view without a leader shield)
+    druid.player.shield, tank.player.shield = 3, 0
+    W:run(5000)
+    assert.equal(2, druid.partyLeaves)
+    assert.are.same({}, W.failures)
+  end)
+
   it("follows within 1 tile in the open, does not block the leader", function()
     blocked = 0
     leaderWalk(1, 12)

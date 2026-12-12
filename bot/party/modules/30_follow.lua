@@ -1088,6 +1088,30 @@ P.every("follow", cfg.interval, function(t)
   -- other floor / far off screen / same floor but no path (portal behind a wall) -> use the leader's transition
   local x = pickTransition(akey, my, a.pos)
   local far = a.pos.z ~= my.z or P.dist(a.pos, my) > 8 or (not a.visible and P.dist(a.pos, my) > 7)
+  -- diagnostics: separated from the leader for long -> one console line (send it when reporting "lost")
+  if far then
+    F.farSince = F.farSince or t
+    if t - F.farSince > (cfg.lostLogMs or 30000) then
+      P.log(
+        string.format(
+          "Follow: separated %ds | %s | me %d,%d,%d leader %d,%d,%d | transitions %d",
+          math.floor((t - F.farSince) / 1000),
+          tostring(F.status),
+          my.x,
+          my.y,
+          my.z,
+          a.pos.x,
+          a.pos.y,
+          a.pos.z,
+          #transitionsOf(akey)
+        ),
+        "follow:lost",
+        15000
+      )
+    end
+  else
+    F.farSince = nil
+  end
   -- far away and not getting closer to the leader (separate area): drop the direct path for a while -> saved route
   local ad = P.dist(a.pos, my) + (a.pos.z ~= my.z and 100 or 0)
   if not far or not F.farBest or ad < F.farBest - 2 then

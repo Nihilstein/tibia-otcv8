@@ -207,6 +207,16 @@ P.DEFAULT_CONFIG = {
   npc = { hearRange = 4, range = 3, gapMs = 900, replyWaitMs = 2500, staggerMs = 2500, staleSec = 30, reachMs = 12000 },
   -- Box/Orb: picked up by stepping on it. Leader first (if idle and reachable), else the nearest follower (75_pickup)
   pickup = { ids = { 32612, 35575 }, radius = 8, maxPath = 30, leader = true, leaderIdleMs = 1500 },
+  -- empty neck (amulet of loss used up on death) -> buy one with the server command
+  aol = {
+    enabled = true,
+    cmd = "!aol",
+    checkMs = 1000,
+    settleMs = 3000,
+    retryMs = 15000,
+    maxTries = 2,
+    backoffMs = 600000,
+  },
   -- Roam (leader, 80_roam): explores the map by itself, then goes to monster-rich areas. Off by default.
   roam = {
     radius = 30, -- look for a frontier within this radius first, else 2x, then maxRadius (not tied to the start)
@@ -252,7 +262,7 @@ P.DEFAULT_CONFIG = {
     areaMin = 2, -- 1 monster -> single target, areaMin+ monsters -> area
     areaRange = 3, -- area spell: distance of the monsters around me
     runeArea = 2, -- area rune: around the target
-    singleRange = 4, -- single-target spell range (shortened automatically if the server says "too far")
+    singleRange = 7, -- single-target spell range (shortened automatically if the server says "too far")
     runeRange = 7,
     gap = 250, -- minimum ms between two spells
     retryMin = 30, -- retry an "unlearned" spell after this many minutes
